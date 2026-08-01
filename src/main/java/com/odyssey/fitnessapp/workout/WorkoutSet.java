@@ -1,0 +1,121 @@
+package com.odyssey.fitnessapp.workout;
+
+import com.odyssey.fitnessapp.exercise.Exercise;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+@Entity
+@Table(name = "workout_sets")
+public class WorkoutSet {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @NotNull
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "session_id", nullable = false)
+    private WorkoutSession session;
+
+    @NotNull
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "exercise_id", nullable = false)
+    private Exercise exercise;
+
+    @Positive
+    @Column(name = "set_number", nullable = false)
+    private int setNumber;
+
+    @NotNull
+    @PositiveOrZero
+    @Column(nullable = false, precision = 6, scale = 2)
+    private BigDecimal weight;
+
+    @Positive
+    @Column(nullable = false)
+    private int reps;
+
+    @Column(name = "is_warmup", nullable = false)
+    private boolean warmup;
+
+    protected WorkoutSet() {
+    }
+
+    WorkoutSet(WorkoutSession session, Exercise exercise, int setNumber, BigDecimal weight, int reps, boolean warmup) {
+        this.session = session;
+        this.exercise = exercise;
+        this.setNumber = setNumber;
+        this.weight = weight;
+        this.reps = reps;
+        this.warmup = warmup;
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public WorkoutSession getSession() {
+        return session;
+    }
+
+    public Exercise getExercise() {
+        return exercise;
+    }
+
+    public int getSetNumber() {
+        return setNumber;
+    }
+
+    public void setSetNumber(int setNumber) {
+        this.setNumber = setNumber;
+    }
+
+    public BigDecimal getWeight() {
+        return weight;
+    }
+
+    public void setWeight(BigDecimal weight) {
+        this.weight = weight;
+    }
+
+    public int getReps() {
+        return reps;
+    }
+
+    public void setReps(int reps) {
+        this.reps = reps;
+    }
+
+    public boolean isWarmup() {
+        return warmup;
+    }
+
+    public void setWarmup(boolean warmup) {
+        this.warmup = warmup;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof WorkoutSet other)) return false;
+        return id != null && id.equals(other.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return getClass().hashCode();
+    }
+}
