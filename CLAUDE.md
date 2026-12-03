@@ -2,20 +2,20 @@
 
 ## Proiect
 
-Aplicație de fitness tracking (workout + nutriție + progres), în stilul Strong dar completă. Backend Spring Boot, client mobil Kotlin Multiplatform, hostat pe server propriu.
+Aplicație de fitness tracking (workout + nutriție + progres), în stilul Strong dar completă. Backend Spring Boot, client mobil Kotlin Multiplatform, hostat pe un VPS.
 
 ## Stack
 
 - Backend: Java 21, Spring Boot, PostgreSQL, Flyway pentru migrări (necesită explicit `spring-boot-starter-flyway`, auto-configurarea Flyway nu mai vine din `flyway-core` singur — modularizare Spring Boot 4.x)
 - Client mobil: Kotlin Multiplatform + Compose Multiplatform (Android + iOS din același codebase)
-- Hosting: server propriu (laptop dedicat, always-on)
+- Hosting: VPS (mașină virtuală Hyper-V, Ubuntu, accesat prin SSH) — vezi secțiunea 8 din spec
 
 ## ⚠️ Medii și porturi
 
 Postgres pentru acest proiect rulează **în Docker pe portul 5433 în toate mediile** (default-ul din `docker-compose.yml`), ca setup-ul să fie identic peste tot. Motivul pentru 5433 diferă însă de la mașină la mașină:
 
 - **Laptop de dezvoltare (Windows)**: 5432 e ocupat de o instanță Postgres nativă (serviciu Windows, `postgresql-x64-17`) folosită de alt proiect (`glink`). Verifică `.env`/`docker-compose.yml` dacă apar erori de conexiune sau tabele lipsă.
-- **Server de hosting (laptop separat, Ubuntu, accesat prin SSH)**: 5432 e **liber** (verificat pe 2026-12-03). Pe server rulează și alte containere (listmonk, caddy pe 80/443, ziff-portal); `listmonk-db` folosește 5432 doar intern în rețeaua lui Docker, nu pe host. Proiectul ăsta e izolat în compose project-ul `fitness-app`. Postgres e legat doar pe `127.0.0.1:5433` (Docker ocolește `ufw`, deci nu expunem DB-ul în rețea); acces din pgAdmin prin tunel SSH. Secretele (`DB_PASSWORD`, `JWT_SECRET`) sunt în `.env` (gitignored, `chmod 600`). Spring nu citește `.env` singur: rulează cu `set -a && . ./.env && set +a` înainte de `./mvnw`.
+- **Server de hosting (VPS: mașină virtuală Hyper-V, Ubuntu 26.04, 4 vCPU Xeon E5-2698 v4, 7 GB RAM, accesat prin SSH)**: 5432 e **liber** (verificat pe 2026-12-03). Pe server rulează și alte containere (listmonk, caddy pe 80/443, ziff-portal); `listmonk-db` folosește 5432 doar intern în rețeaua lui Docker, nu pe host. Proiectul ăsta e izolat în compose project-ul `fitness-app`. Postgres e legat doar pe `127.0.0.1:5433` (Docker ocolește `ufw`, deci nu expunem DB-ul în rețea); acces din pgAdmin prin tunel SSH. Secretele (`DB_PASSWORD`, `JWT_SECRET`) sunt în `.env` (gitignored, `chmod 600`). Spring nu citește `.env` singur: rulează cu `set -a && . ./.env && set +a` înainte de `./mvnw`. Android SDK (linie de comandă) e în `~/android-sdk` (`ANDROID_HOME` în `~/.bashrc`): pe server se compilează și se testează clientul, dar **emulatorul nu poate rula aici** (VM fără KVM/virtualizare imbricată, RAM insuficient) — emulatorul rulează în Android Studio pe laptopul Windows, codul ajunge acolo prin GitHub.
 
 ## Convenții
 

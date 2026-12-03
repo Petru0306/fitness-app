@@ -2,7 +2,7 @@
 
 ## 1. Rezumat
 
-Aplicație mobilă (Android/iOS) pentru urmărirea antrenamentelor (în stilul Strong, cu focus pe progressive overload), a nutriției, și a progresului fizic general. Backend Spring Boot + PostgreSQL, posibil hostat pe infrastructura proprie (similar cu setup-ul de la RAL).
+Aplicație mobilă (Android/iOS) pentru urmărirea antrenamentelor (în stilul Strong, cu focus pe progressive overload), a nutriției, și a progresului fizic general. Backend Spring Boot + PostgreSQL, hostat pe un VPS propriu (vezi secțiunea 8).
 
 ---
 
@@ -12,7 +12,7 @@ Aplicație mobilă (Android/iOS) pentru urmărirea antrenamentelor (în stilul S
 |---|---|
 | Backend | Java 21 + Spring Boot + PostgreSQL |
 | Mobile client | Kotlin Multiplatform + Compose Multiplatform — vezi secțiunea 7 |
-| Hosting | Laptop dedicat (Ubuntu), Postgres în Docker — vezi secțiunea 8 |
+| Hosting | VPS (VM Hyper-V, Ubuntu), Postgres în Docker — vezi secțiunea 8 |
 | Autentificare | JWT / OAuth2 (presupunere — de confirmat) |
 | Sincronizare | Necesară cont de user + API remote (nu doar local storage, fiindcă vrei grafice de evoluție pe termen lung) |
 
@@ -131,7 +131,13 @@ Decizie: construim **toate** feature-urile cerute, la calitate de producție de 
 
 ## 8. Hosting — DECIS
 
-Laptop dedicat exclusiv ca server (nu cel de facultate), ținut mereu pornit. Fără conflict de utilizare. Networking-ul (acces remote la nevoie, port-uri deschise pentru API) se configurează când ajungem la etapa de deployment.
+**Corectat 2026-12-03:** serverul real nu e un laptop fizic, ci un **VPS** — mașină virtuală pe Hyper-V (hypervisor Microsoft), Ubuntu 26.04, 4 vCPU (Intel Xeon E5-2698 v4), 7 GB RAM, ~150 GB disc liber, accesat prin SSH. Pe el rulează și alte servicii (listmonk, Caddy pe 80/443, ziff-portal).
+
+Implicații:
+- RAM-ul e limitat (~3 GB liberi cu tot ce rulează) — de ținut cont la deployment (limite de memorie pentru JVM) și la build-uri Gradle/Maven pe server.
+- VM-ul nu expune virtualizare hardware (KVM), deci **emulatorul Android nu poate rula pe server**; rulează în Android Studio pe laptopul Windows de dezvoltare.
+- Caddy, deja pornit pe 80/443, poate servi API-ul prin HTTPS (subdomeniu + certificat automat) când ajungem la deployment / testare pe telefon real.
+- Backup-urile DB trebuie să plece de pe VPS (dacă VM-ul se pierde, se pierd și datele) — de decis la deployment.
 
 ---
 
@@ -172,7 +178,7 @@ Flux per pas:
 | 1 | **Schema completă Etapa 1 (8 tabele)** | ✅ Toate migrările + entitățile + testele confirmate pe DB real |
 | 1 | Endpoint-uri REST — Exerciții + Rutine (batch 1/3) | ✅ Confirmat pe DB real. 3 bug-uri reale găsite prin testare (`@Transactional` lipsă → `LazyInitializationException`; `createdAt`/`id` null din `save()` fără flush; `UNIQUE(routine_id, order_index)` ciocnind pe INSERT-before-DELETE la `replaceExercises` → fix cu `DEFERRABLE INITIALLY DEFERRED`). Gap de autorizare (vizibilitate exerciții custom) — corectat retroactiv cu `findVisibleExercise`, testat cu 2 useri |
 | 1 | Endpoint-uri REST — Sesiuni + Seturi + Personal Records (batch 2/3) | ✅ Confirmat pe DB real. Bug real prins prin testare: `save()`/`merge()` pe entitate deja managed crea copie separată pentru copilul nou din colecția `cascade=ALL` → `id: null` local + `TransientPropertyValueException` la `PersonalRecordService`. Fix: `entityManager.flush()` direct (persist, nu merge) |
-| 1 | Server de hosting (Ubuntu, laptop separat) | ✅ 2026-12-02/03: Java 21 (OpenJDK, apt), Docker deja prezent; Postgres 17 în Docker pe `127.0.0.1:5433` cu `restart: unless-stopped`; `.env` cu secrete generate (gitignored, `chmod 600`). Acces din pgAdmin prin tunel SSH |
+| 1 | Server de hosting (VPS, VM Hyper-V, Ubuntu) | ✅ 2026-12-02/03: Java 21 (OpenJDK, apt), Docker deja prezent; Postgres 17 în Docker pe `127.0.0.1:5433` cu `restart: unless-stopped`; `.env` cu secrete generate (gitignored, `chmod 600`). Acces din pgAdmin prin tunel SSH |
 | 1 | Audit spec vs. cod (2026-12-03) | ⚠️ Statusul anterior „Etapa 1 completă” era incorect: lipseau progressive overload, superseturi, istoric per exercițiu, PR per grup muscular, kg/lbs efectiv, durată de odihnă, endpoint grupe musculare. Toate implementate în rândurile de mai jos |
 | 1 | Migrări `V10` (rest + superset pe `routine_exercises`), `V11` (greutăți `NUMERIC(7,3)`, PR `NUMERIC(11,3)`), `V12` (indexuri istoric) | ✅ Confirmat pe DB real. V11 necesar pentru kg/lbs: cu 2 zecimale, 225 lbs → 102.06 kg → 225.01 lbs; cu 3 zecimale orice valoare introdusă cu ≤2 zecimale revine exact (test parametrizat) |
 | 1 | Unități kg/lbs | ✅ `GET/PATCH /api/users/me` (`weightUnit`: `kg`/`lbs`). Request-urile primesc greutatea în unitatea userului, stocarea e mereu kg, răspunsurile convertesc și includ `weightUnit`. Validare: max 2000, max 2 zecimale |
@@ -185,6 +191,7 @@ Flux per pas:
 | 1 | `DELETE /api/workout-sessions/{id}` + recalculare PR | ✅ **Bug real (existent dinainte) reparat**: ștergerea unui set care deținea un PR ștergea PR-ul prin `ON DELETE CASCADE` fără recalculare → următorul set, oricât de slab, devenea „PR”. Acum PR-urile se recalculează din seturile rămase (`PersonalRecordService.recomputeRecords`). Validat prin mutation testing (fără recalculare, ambele teste pică) |
 | 1 | **Etapa 1 completă (backend)** | ✅ 2026-12-03: 38 teste (unit + integrare pe DB real) + 36 verificări end-to-end cu curl pe aplicația pornită (2 useri, inclusiv autorizare cross-user). Rămâne pentru client: UI, timer-ul propriu-zis, notificări |
 | 1 | Backend pregătit pentru sync (offline-first) | ✅ 2026-12-03. Migrare `V13` (`modified_at` + `updated_at` pe `exercises`/`routines`/`workout_sessions`, tabel `sync_tombstones`, unicitatea seturilor `DEFERRABLE`). ID-uri date de client (`SyncableEntity` + `Persistable`), `POST /api/sync/push` (per element, tranzacție proprie, last-write-wins), `GET /api/sync/pull?since=`. Ștergerile din REST lasă și ele tombstone. 7 teste de integrare (idempotență, LWW, renumerotare seturi, tombstone vs. editări vechi/noi, cursor incremental, ID-uri străine, exercițiu în uz) + mutation testing pe LWW și tombstone + 19 verificări e2e HTTP; regresia REST (36 verificări) curată. Bug evitat: `saveAndFlush` pe rutina managed din `PUT /api/routines/{id}` → `flush()` (regula din CLAUDE.md, critică acum cu ID-uri date de client) |
+| 1 | Android SDK pe server | ✅ 2026-12-03: command-line tools în `~/android-sdk` (platform 36, build-tools 37.0.0, platform-tools); fără emulator (VM fără KVM). Ecranele se verifică pe server prin randare JVM (Roborazzi), interacțiunea în emulatorul de pe laptopul Windows |
 | 1 | Client mobil Etapa 1 (KMP, offline-first) | ⏳ Neînceput. Următorul pas: proiectul KMP în `mobile/` (Android întâi) |
 | 2 | Nutriție | Neînceput |
 | 3 | Progres vizual | Neînceput |
