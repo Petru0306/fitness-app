@@ -66,9 +66,9 @@ class PersonalRecordServiceIntegrationTest {
         assertThat(maxVolume).isPresent();
         assertThat(maxVolume.get().getValue()).isEqualByComparingTo("500.00");
 
-        // Epley: 100 * (1 + 5/30) = 100 * 1.1667 = 116.67
+        // Epley: 100 * (1 + 5/30) = 116.666..., stored at 3 decimals (V11)
         assertThat(estimated1rm).isPresent();
-        assertThat(estimated1rm.get().getValue()).isEqualByComparingTo("116.67");
+        assertThat(estimated1rm.get().getValue()).isEqualByComparingTo("116.667");
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.odyssey.fitnessapp.workout;
 
 import com.odyssey.fitnessapp.auth.UserPrincipal;
+import com.odyssey.fitnessapp.user.WeightUnit;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -31,19 +32,19 @@ public class WorkoutSessionController {
     public ResponseEntity<WorkoutSessionResponse> startSession(@AuthenticationPrincipal UserPrincipal principal,
                                                                  @RequestBody StartSessionRequest request) {
         WorkoutSession session = workoutSessionService.startSession(principal.getUser(), request.routineId());
-        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(session));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(session, unitOf(principal)));
     }
 
     @GetMapping
     public List<WorkoutSessionResponse> listSessions(@AuthenticationPrincipal UserPrincipal principal) {
         return workoutSessionService.listSessions(principal.getUser()).stream()
-                .map(this::toResponse)
+                .map(session -> toResponse(session, unitOf(principal)))
                 .toList();
     }
 
     @GetMapping("/{id}")
     public WorkoutSessionResponse getSession(@AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
-        return toResponse(workoutSessionService.getSession(id, principal.getUser()));
+        return toResponse(workoutSessionService.getSession(id, principal.getUser()), unitOf(principal));
     }
 
     @PostMapping("/{id}/sets")
@@ -51,7 +52,7 @@ public class WorkoutSessionController {
                                                        @PathVariable UUID id,
                                                        @Valid @RequestBody LogSetRequest request) {
         WorkoutSet set = workoutSessionService.logSet(id, principal.getUser(), request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(set));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(set, unitOf(principal)));
     }
 
     @DeleteMapping("/{id}/sets/{setId}")
@@ -64,20 +65,31 @@ public class WorkoutSessionController {
 
     @PatchMapping("/{id}/end")
     public WorkoutSessionResponse endSession(@AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
-        return toResponse(workoutSessionService.endSession(id, principal.getUser()));
+        return toResponse(workoutSessionService.endSession(id, principal.getUser()), unitOf(principal));
     }
 
-    private WorkoutSessionResponse toResponse(WorkoutSession session) {
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteSession(@AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
+        workoutSessionService.deleteSession(id, principal.getUser());
+        return ResponseEntity.noContent().build();
+    }
+
+    private static WeightUnit unitOf(UserPrincipal principal) {
+        return principal.getUser().getWeightUnitPref();
+    }
+
+    private WorkoutSessionResponse toResponse(WorkoutSession session, WeightUnit unit) {
         List<WorkoutSetResponse> sets = session.getWorkoutSets().stream()
-                .map(this::toResponse)
+                .map(set -> toResponse(set, unit))
                 .toList();
         Routine routine = session.getRoutine();
         return new WorkoutSessionResponse(session.getId(), routine == null ? null : routine.getId(),
-                routine == null ? null : routine.getName(), session.getStartedAt(), session.getEndedAt(), sets);
+                routine == null ? null : routine.getName(), session.getStartedAt(), session.getEndedAt(),
+                unit.toDbValue(), sets);
     }
 
-    private WorkoutSetResponse toResponse(WorkoutSet set) {
+    private WorkoutSetResponse toResponse(WorkoutSet set, WeightUnit unit) {
         return new WorkoutSetResponse(set.getId(), set.getExercise().getId(), set.getExercise().getName(),
-                set.getSetNumber(), set.getWeight(), set.getReps(), set.isWarmup());
+                set.getSetNumber(), unit.fromKg(set.getWeight()), unit.toDbValue(), set.getReps(), set.isWarmup());
     }
 }

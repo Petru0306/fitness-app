@@ -41,7 +41,7 @@ public class WorkoutSet {
 
     @NotNull
     @PositiveOrZero
-    @Column(nullable = false, precision = 6, scale = 2)
+    @Column(nullable = false, precision = 7, scale = 3)
     private BigDecimal weight;
 
     @Positive

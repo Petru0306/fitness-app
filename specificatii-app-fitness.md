@@ -11,8 +11,8 @@ Aplicație mobilă (Android/iOS) pentru urmărirea antrenamentelor (în stilul S
 | Componentă | Decizie |
 |---|---|
 | Backend | Java 21 + Spring Boot + PostgreSQL |
-| Mobile client | **⚠️ Decizie deschisă** — vezi secțiunea 7 |
-| Hosting | De decis: VM propriu (ca la RAL) vs cloud (ex: Hetzner, Railway, Fly.io) |
+| Mobile client | Kotlin Multiplatform + Compose Multiplatform — vezi secțiunea 7 |
+| Hosting | Laptop dedicat (Ubuntu), Postgres în Docker — vezi secțiunea 8 |
 | Autentificare | JWT / OAuth2 (presupunere — de confirmat) |
 | Sincronizare | Necesară cont de user + API remote (nu doar local storage, fiindcă vrei grafice de evoluție pe termen lung) |
 
@@ -99,6 +99,23 @@ Decizie: construim **toate** feature-urile cerute, la calitate de producție de 
 
 **Kotlin Multiplatform + Compose Multiplatform.** Rămâi în ecosistemul JVM, un singur codebase pentru Android + iOS, și poți partaja logică de business (nu doar UI) cu backend-ul Spring Boot.
 
+**Decizii (2026-12-03):**
+- **Când:** clientul pentru Etapa 1 se face **acum, înainte de Etapa 2**. Apoi fiecare etapă (2, 3, 4) se livrează complet: backend + ecranele ei împreună. Motiv: timer-ul de odihnă cu notificare și istoricul „ultima dată” din timpul antrenamentului sunt feature-uri de client, iar un client real validează contractele API înainte ca etapele următoare să le copieze pattern-urile.
+- **Platforme:** iOS e țintă principală, alături de Android. Dezvoltarea de zi cu zi se face pe **laptopul Windows, în emulatorul Android**. UI-ul și logica sunt în cod comun (`commonMain`), deci se comportă la fel pe iOS. Build-ul și testarea iOS cer macOS (simulatorul iOS și Xcode există doar pe Mac); instalarea pe iPhone peste limita de 7 zile cere cont Apple Developer (99 $/an).
+- **Offline-first:** aplicația funcționează complet offline în timpul antrenamentului. Arhitectura:
+  - bază de date locală pe telefon (**SQLDelight**, KMP); UI-ul citește doar din DB-ul local, sync-ul cu serverul rulează în fundal;
+  - **ID-uri UUID generate de client**, ca retrimiterea aceluiași set după o reconectare să fie idempotentă (fără duplicate);
+  - sync incremental: `updated_at` + `deleted_at` (tombstones) pe tabelele sincronizate + endpoint „schimbări de la momentul X”;
+  - PR-urile și sugestiile de progresie rămân calculate pe server (are istoricul complet); offline clientul afișează valori provizorii (1RM Epley local), înlocuite la sync;
+  - merge offline: antrenament complet (sesiuni, seturi, timer, rutine, exerciții, istoric din cache). Cere internet: login-ul inițial, iar în Etapa 2 căutarea de alimente.
+
+- **Repo:** clientul stă în același repo, în folderul `mobile/` (backend-ul rămâne în rădăcină). Contractele API și clientul evoluează împreună.
+- **Conflicte de sync:** „ultima scriere câștigă” (last-write-wins), per entitate — suficient pentru un singur user pe cont.
+- **macOS:** nu există Mac disponibil. Se dezvoltă și se testează întâi pe Android; codul iOS-specific (`iosMain`) se ține minim. Build-urile iOS se vor face prin GitHub Actions cu runner macOS (sau Mac în cloud) când ajungem acolo.
+
+**Deschis:**
+- Cont Apple Developer (99 $/an) — necesar abia pentru instalarea pe iPhone / TestFlight.
+
 ---
 
 ## 8. Hosting — DECIS
@@ -144,7 +161,19 @@ Flux per pas:
 | 1 | **Schema completă Etapa 1 (8 tabele)** | ✅ Toate migrările + entitățile + testele confirmate pe DB real |
 | 1 | Endpoint-uri REST — Exerciții + Rutine (batch 1/3) | ✅ Confirmat pe DB real. 3 bug-uri reale găsite prin testare (`@Transactional` lipsă → `LazyInitializationException`; `createdAt`/`id` null din `save()` fără flush; `UNIQUE(routine_id, order_index)` ciocnind pe INSERT-before-DELETE la `replaceExercises` → fix cu `DEFERRABLE INITIALLY DEFERRED`). Gap de autorizare (vizibilitate exerciții custom) — corectat retroactiv cu `findVisibleExercise`, testat cu 2 useri |
 | 1 | Endpoint-uri REST — Sesiuni + Seturi + Personal Records (batch 2/3) | ✅ Confirmat pe DB real. Bug real prins prin testare: `save()`/`merge()` pe entitate deja managed crea copie separată pentru copilul nou din colecția `cascade=ALL` → `id: null` local + `TransientPropertyValueException` la `PersonalRecordService`. Fix: `entityManager.flush()` direct (persist, nu merge) |
-| 1 | **Etapa 1 completă** (auth, schema, entități, service-uri, toate endpoint-urile REST) | ✅ Toate cele 3 batch-uri de endpoint-uri confirmate pe DB real, cu 6 bug-uri reale găsite și reparate prin testare end-to-end (nu doar compilare), plus gap de autorizare pe vizibilitate exerciții corectat |
+| 1 | Server de hosting (Ubuntu, laptop separat) | ✅ 2026-12-02/03: Java 21 (OpenJDK, apt), Docker deja prezent; Postgres 17 în Docker pe `127.0.0.1:5433` cu `restart: unless-stopped`; `.env` cu secrete generate (gitignored, `chmod 600`). Acces din pgAdmin prin tunel SSH |
+| 1 | Audit spec vs. cod (2026-12-03) | ⚠️ Statusul anterior „Etapa 1 completă” era incorect: lipseau progressive overload, superseturi, istoric per exercițiu, PR per grup muscular, kg/lbs efectiv, durată de odihnă, endpoint grupe musculare. Toate implementate în rândurile de mai jos |
+| 1 | Migrări `V10` (rest + superset pe `routine_exercises`), `V11` (greutăți `NUMERIC(7,3)`, PR `NUMERIC(11,3)`), `V12` (indexuri istoric) | ✅ Confirmat pe DB real. V11 necesar pentru kg/lbs: cu 2 zecimale, 225 lbs → 102.06 kg → 225.01 lbs; cu 3 zecimale orice valoare introdusă cu ≤2 zecimale revine exact (test parametrizat) |
+| 1 | Unități kg/lbs | ✅ `GET/PATCH /api/users/me` (`weightUnit`: `kg`/`lbs`). Request-urile primesc greutatea în unitatea userului, stocarea e mereu kg, răspunsurile convertesc și includ `weightUnit`. Validare: max 2000, max 2 zecimale |
+| 1 | `GET /api/muscle-groups` + `PUT`/`DELETE /api/exercises/{id}` (doar custom, doar owner) | ✅ Ștergerea unui exercițiu folosit în rutine/istoric → 409 cu mesaj clar; predefinite / ale altui user → 404 |
+| 1 | Timer odihnă (`restSeconds` per exercițiu în rutină, default 90, 0–3600) | ✅ Backend-ul stochează durata; timer-ul + notificarea/vibrația sunt în clientul mobil |
+| 1 | Superseturi/circuite (`supersetGroup` în rutină) | ✅ Exercițiile cu același `supersetGroup` se fac back-to-back, odihna după ultimul membru. Validat în agregatul `Routine`: ≥2 membri, adiacenți după `orderIndex`. Limitare: doar la nivel de rutină (sesiunile libere nu au superseturi) |
+| 1 | Istoric „ultima dată” — `GET /api/exercises/{id}/history?limit=&excludeSessionId=` | ✅ Sesiuni newest-first cu seturile exercițiului; `excludeSessionId` = sesiunea în curs, ca să nu apară ea însăși ca „ultima dată” |
+| 1 | Sugestii progressive overload — `GET /api/routines/{id}/suggestions?excludeSessionId=` | ✅ Toate seturile de lucru ≥ target reps și ≥ target sets → `INCREASE_WEIGHT` (+2.5 kg / +5 lbs); altfel `HOLD_WEIGHT` (aceeași greutate, +1 rep față de cel mai slab set, plafonat la target); bodyweight (0 kg) atins → `INCREASE_REPS`; fără istoric → `NO_HISTORY` |
+| 1 | PR per grup muscular — `GET /api/personal-records/by-muscle-group` | ✅ Pentru fiecare grupă + tip de record: cel mai bun record dintre exercițiile grupei, cu exercițiul care îl deține (derivat din `personal_records`, fără tabel nou) |
+| 1 | `DELETE /api/workout-sessions/{id}` + recalculare PR | ✅ **Bug real (existent dinainte) reparat**: ștergerea unui set care deținea un PR ștergea PR-ul prin `ON DELETE CASCADE` fără recalculare → următorul set, oricât de slab, devenea „PR”. Acum PR-urile se recalculează din seturile rămase (`PersonalRecordService.recomputeRecords`). Validat prin mutation testing (fără recalculare, ambele teste pică) |
+| 1 | **Etapa 1 completă (backend)** | ✅ 2026-12-03: 38 teste (unit + integrare pe DB real) + 36 verificări end-to-end cu curl pe aplicația pornită (2 useri, inclusiv autorizare cross-user). Rămâne pentru client: UI, timer-ul propriu-zis, notificări |
+| 1 | Client mobil Etapa 1 (KMP, offline-first) | ⏳ Decis 2026-12-03 (vezi secțiunea 7). Neînceput. Întâi: backend pregătit pentru sync (UUID-uri de la client, `updated_at`/`deleted_at`, endpoint de sync) |
 | 2 | Nutriție | Neînceput |
 | 3 | Progres vizual | Neînceput |
 | 4 | AI photo scan + wearables | Neînceput |
@@ -153,4 +182,4 @@ Flux per pas:
 
 ## 11. Status final
 
-Toate deciziile majore sunt confirmate. Următorul pas: schema bazei de date (Etapa 1 — auth + workout tracking) și structura de bază a proiectului (Spring Boot backend + Kotlin Multiplatform client).
+Backend-ul Etapei 1 (auth + workout tracking) e complet și verificat pe serverul de hosting (2026-12-03). Următorul pas: clientul mobil pentru Etapa 1 (KMP, offline-first, dezvoltat în emulatorul Android pe Windows, iOS ca țintă) — începând cu pregătirea backend-ului pentru sync. Etapa 2 (nutriție) vine după, livrată împreună cu ecranele ei.

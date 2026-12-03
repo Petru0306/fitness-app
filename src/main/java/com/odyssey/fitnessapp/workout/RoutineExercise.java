@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -46,15 +47,27 @@ public class RoutineExercise {
     @Column(name = "target_reps", nullable = false)
     private int targetReps;
 
+    @PositiveOrZero
+    @Max(3600)
+    @Column(name = "rest_seconds", nullable = false)
+    private int restSeconds;
+
+    @Positive
+    @Column(name = "superset_group")
+    private Integer supersetGroup;
+
     protected RoutineExercise() {
     }
 
-    RoutineExercise(Routine routine, Exercise exercise, int orderIndex, int targetSets, int targetReps) {
+    RoutineExercise(Routine routine, Exercise exercise, int orderIndex, int targetSets, int targetReps,
+                    int restSeconds, Integer supersetGroup) {
         this.routine = routine;
         this.exercise = exercise;
         this.orderIndex = orderIndex;
         this.targetSets = targetSets;
         this.targetReps = targetReps;
+        this.restSeconds = restSeconds;
+        this.supersetGroup = supersetGroup;
     }
 
     public UUID getId() {
@@ -91,6 +104,23 @@ public class RoutineExercise {
 
     public void setTargetReps(int targetReps) {
         this.targetReps = targetReps;
+    }
+
+    public int getRestSeconds() {
+        return restSeconds;
+    }
+
+    public void setRestSeconds(int restSeconds) {
+        this.restSeconds = restSeconds;
+    }
+
+    /** Non-null when this exercise is part of a superset/circuit; members share the same value. */
+    public Integer getSupersetGroup() {
+        return supersetGroup;
+    }
+
+    public void setSupersetGroup(Integer supersetGroup) {
+        this.supersetGroup = supersetGroup;
     }
 
     @Override

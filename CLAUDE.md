@@ -10,9 +10,12 @@ Aplicație de fitness tracking (workout + nutriție + progres), în stilul Stron
 - Client mobil: Kotlin Multiplatform + Compose Multiplatform (Android + iOS din același codebase)
 - Hosting: server propriu (laptop dedicat, always-on)
 
-## ⚠️ Mediu local (Windows)
+## ⚠️ Medii și porturi
 
-- Postgres pentru acest proiect rulează în Docker pe **portul 5433**, NU 5432 — 5432 e ocupat de o instanță Postgres nativă (serviciu Windows, `postgresql-x64-17`) folosită de alt proiect (`glink`). Verifică `.env`/`docker-compose.yml` dacă apar erori de conexiune sau tabele lipsă.
+Postgres pentru acest proiect rulează **în Docker pe portul 5433 în toate mediile** (default-ul din `docker-compose.yml`), ca setup-ul să fie identic peste tot. Motivul pentru 5433 diferă însă de la mașină la mașină:
+
+- **Laptop de dezvoltare (Windows)**: 5432 e ocupat de o instanță Postgres nativă (serviciu Windows, `postgresql-x64-17`) folosită de alt proiect (`glink`). Verifică `.env`/`docker-compose.yml` dacă apar erori de conexiune sau tabele lipsă.
+- **Server de hosting (laptop separat, Ubuntu, accesat prin SSH)**: 5432 e **liber** (verificat pe 2026-12-03). Pe server rulează și alte containere (listmonk, caddy pe 80/443, ziff-portal); `listmonk-db` folosește 5432 doar intern în rețeaua lui Docker, nu pe host. Proiectul ăsta e izolat în compose project-ul `fitness-app`. Postgres e legat doar pe `127.0.0.1:5433` (Docker ocolește `ufw`, deci nu expunem DB-ul în rețea); acces din pgAdmin prin tunel SSH. Secretele (`DB_PASSWORD`, `JWT_SECRET`) sunt în `.env` (gitignored, `chmod 600`). Spring nu citește `.env` singur: rulează cu `set -a && . ./.env && set +a` înainte de `./mvnw`.
 
 ## Convenții
 
@@ -31,7 +34,7 @@ Aplicație de fitness tracking (workout + nutriție + progres), în stilul Stron
 
 ## Status curent
 
-**Etapa 1 (auth + workout tracking) — COMPLETĂ.** Schema (8 tabele), toate entitățile, `PersonalRecordService`, toate endpoint-urile REST (exerciții, rutine, sesiuni, seturi, personal records) — confirmate pe DB real, cu teste de integrare. Următorul pas: Etapa 2 (nutriție), sau discuție despre client mobil Kotlin Multiplatform.
+**Etapa 1 (auth + workout tracking) — COMPLETĂ (backend), verificată pe server 2026-12-03.** 12 migrări (V1–V12), auth JWT, exerciții (predefinite + custom CRUD), grupe musculare, rutine (cu `restSeconds` + superseturi), sesiuni/seturi, PR-uri (per exercițiu + per grup muscular, recalculate la ștergere), istoric per exercițiu, sugestii progressive overload, kg/lbs (stocare kg cu 3 zecimale, conversie la margine API). 38 teste + 36 verificări e2e. Următorul pas: **client mobil Etapa 1** (KMP, offline-first cu SQLDelight + sync, dev în emulator Android pe Windows, iOS țintă — vezi secțiunea 7 din spec), începând cu pregătirea backend-ului pentru sync. Etapele 2–4 se livrează apoi fiecare cu backend + UI împreună.
 
 Vezi tabelul de status din specificațiile complete pentru detalii pe fiecare piesă.
 

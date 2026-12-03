@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -28,10 +29,13 @@ public class RoutineController {
 
     private final RoutineRepository routineRepository;
     private final ExerciseRepository exerciseRepository;
+    private final ProgressionService progressionService;
 
-    public RoutineController(RoutineRepository routineRepository, ExerciseRepository exerciseRepository) {
+    public RoutineController(RoutineRepository routineRepository, ExerciseRepository exerciseRepository,
+                             ProgressionService progressionService) {
         this.routineRepository = routineRepository;
         this.exerciseRepository = exerciseRepository;
+        this.progressionService = progressionService;
     }
 
     @GetMapping
@@ -45,10 +49,7 @@ public class RoutineController {
     public ResponseEntity<RoutineResponse> createRoutine(@AuthenticationPrincipal UserPrincipal principal,
                                                            @Valid @RequestBody RoutineRequest request) {
         Routine routine = new Routine(principal.getUser(), request.name());
-        for (RoutineExerciseRequest exerciseRequest : request.exercises()) {
-            Exercise exercise = resolveExercise(exerciseRequest.exerciseId(), principal);
-            routine.addExercise(exercise, exerciseRequest.orderIndex(), exerciseRequest.targetSets(), exerciseRequest.targetReps());
-        }
+        routine.replaceExercises(toSpecs(request, principal));
         // saveAndFlush, not save: @CreationTimestamp is only populated on the in-memory
         // entity once the INSERT actually runs, which a plain save() defers until commit.
         routineRepository.saveAndFlush(routine);
@@ -61,6 +62,19 @@ public class RoutineController {
         return toResponse(findOwnedRoutine(id, principal));
     }
 
+    /**
+     * Progressive overload targets for each exercise of the routine, based on the last time it was performed.
+     *
+     * @param excludeSessionId pass the in-progress session so its own sets don't count as "last time"
+     */
+    @GetMapping("/{id}/suggestions")
+    @Transactional(readOnly = true)
+    public List<ProgressionSuggestionResponse> getSuggestions(@AuthenticationPrincipal UserPrincipal principal,
+                                                              @PathVariable UUID id,
+                                                              @RequestParam(required = false) UUID excludeSessionId) {
+        return progressionService.suggestForRoutine(id, principal.getUser(), excludeSessionId);
+    }
+
     @PutMapping("/{id}")
     public RoutineResponse updateRoutine(@AuthenticationPrincipal UserPrincipal principal,
                                           @PathVariable UUID id,
@@ -68,10 +82,7 @@ public class RoutineController {
         Routine routine = findOwnedRoutine(id, principal);
         routine.setName(request.name());
 
-        List<Routine.ExerciseSpec> specs = request.exercises().stream()
-                .map(er -> new Routine.ExerciseSpec(resolveExercise(er.exerciseId(), principal), er.orderIndex(), er.targetSets(), er.targetReps()))
-                .toList();
-        routine.replaceExercises(specs);
+        routine.replaceExercises(toSpecs(request, principal));
 
         // flush, not just rely on commit-time dirty-checking: the new RoutineExercise
         // rows need their generated ids populated before we read them for the response.
@@ -91,6 +102,13 @@ public class RoutineController {
                 .orElseThrow(() -> new ResourceNotFoundException("Routine not found: " + id));
     }
 
+    private List<Routine.ExerciseSpec> toSpecs(RoutineRequest request, UserPrincipal principal) {
+        return request.exercises().stream()
+                .map(er -> new Routine.ExerciseSpec(resolveExercise(er.exerciseId(), principal), er.orderIndex(),
+                        er.targetSets(), er.targetReps(), er.restSecondsOrDefault(), er.supersetGroup()))
+                .toList();
+    }
+
     private Exercise resolveExercise(UUID exerciseId, UserPrincipal principal) {
         return exerciseRepository.findVisibleExercise(exerciseId, principal.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Exercise not found: " + exerciseId));
@@ -99,7 +117,8 @@ public class RoutineController {
     private RoutineResponse toResponse(Routine routine) {
         List<RoutineExerciseResponse> exercises = routine.getRoutineExercises().stream()
                 .map(re -> new RoutineExerciseResponse(re.getId(), re.getExercise().getId(), re.getExercise().getName(),
-                        re.getOrderIndex(), re.getTargetSets(), re.getTargetReps()))
+                        re.getOrderIndex(), re.getTargetSets(), re.getTargetReps(), re.getRestSeconds(),
+                        re.getSupersetGroup()))
                 .toList();
         return new RoutineResponse(routine.getId(), routine.getName(), exercises, routine.getCreatedAt());
     }

@@ -8,7 +8,10 @@ import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -52,7 +55,9 @@ public class WorkoutSessionService {
         Exercise exercise = exerciseRepository.findVisibleExercise(request.exerciseId(), user.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Exercise not found: " + request.exerciseId()));
 
-        WorkoutSet set = session.addSet(exercise, request.setNumber(), request.weight(), request.reps(), request.warmup());
+        // The client sends weight in the user's unit; storage is always kg.
+        BigDecimal weightKg = user.getWeightUnitPref().toKg(request.weight());
+        WorkoutSet set = session.addSet(exercise, request.setNumber(), weightKg, request.reps(), request.warmup());
         // session is already managed (fetched above), so saveAndFlush() here would call
         // merge() under the hood, which returns a detached COPY rather than attaching this
         // exact `set` instance - flush() alone lets the normal cascade=ALL persist happen
@@ -71,7 +76,24 @@ public class WorkoutSessionService {
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Set not found: " + setId));
 
+        personalRecordService.deleteRecordsAchievedIn(List.of(set));
         session.removeSet(set);
+        // Execute the DELETEs before recomputing, so the removed set is no longer a candidate.
+        entityManager.flush();
+        personalRecordService.recomputeRecords(session.getUser(), set.getExercise());
+    }
+
+    public void deleteSession(UUID sessionId, User user) {
+        WorkoutSession session = findOwnedSession(sessionId, user);
+        List<WorkoutSet> sets = List.copyOf(session.getWorkoutSets());
+        Set<Exercise> affectedExercises = new LinkedHashSet<>();
+        sets.forEach(s -> affectedExercises.add(s.getExercise()));
+        User owner = session.getUser();
+
+        personalRecordService.deleteRecordsAchievedIn(sets);
+        workoutSessionRepository.delete(session);
+        entityManager.flush();
+        affectedExercises.forEach(exercise -> personalRecordService.recomputeRecords(owner, exercise));
     }
 
     public WorkoutSession endSession(UUID sessionId, User user) {

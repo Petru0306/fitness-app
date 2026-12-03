@@ -12,6 +12,8 @@ public interface ExerciseRepository extends JpaRepository<Exercise, UUID> {
 
     List<Exercise> findByCreatedByUserIsNullOrCreatedByUserId(UUID userId);
 
+    Optional<Exercise> findByIdAndCreatedByUserId(UUID id, UUID userId);
+
     @Query("SELECT e FROM Exercise e WHERE e.id = :id AND (e.createdByUser IS NULL OR e.createdByUser.id = :userId)")
     Optional<Exercise> findVisibleExercise(@Param("id") UUID id, @Param("userId") UUID userId);
 }

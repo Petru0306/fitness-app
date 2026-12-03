@@ -40,7 +40,7 @@ public class PersonalRecord {
     private RecordType recordType;
 
     @NotNull
-    @Column(nullable = false, precision = 8, scale = 2)
+    @Column(nullable = false, precision = 11, scale = 3)
     private BigDecimal value;
 
     @NotNull

@@ -6,5 +6,5 @@ import java.util.UUID;
 
 public record WorkoutSessionResponse(UUID id, UUID routineId, String routineName,
                                       OffsetDateTime startedAt, OffsetDateTime endedAt,
-                                      List<WorkoutSetResponse> sets) {
+                                      String weightUnit, List<WorkoutSetResponse> sets) {
 }
