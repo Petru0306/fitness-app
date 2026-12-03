@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +18,14 @@ public interface WorkoutSessionRepository extends JpaRepository<WorkoutSession, 
 
     @EntityGraph(attributePaths = {"routine", "workoutSets", "workoutSets.exercise"})
     List<WorkoutSession> findAllByUserIdOrderByStartedAtDesc(UUID userId);
+
+    @EntityGraph(attributePaths = {"routine", "workoutSets", "workoutSets.exercise"})
+    @Query("""
+            SELECT s FROM WorkoutSession s
+            WHERE s.user.id = :userId
+              AND s.updatedAt > :since
+            """)
+    List<WorkoutSession> findChangedSince(@Param("userId") UUID userId, @Param("since") OffsetDateTime since);
 
     /**
      * The user's most recent sessions that contain the exercise, newest first.

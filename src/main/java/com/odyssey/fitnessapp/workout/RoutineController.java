@@ -4,6 +4,8 @@ import com.odyssey.fitnessapp.auth.UserPrincipal;
 import com.odyssey.fitnessapp.common.ResourceNotFoundException;
 import com.odyssey.fitnessapp.exercise.Exercise;
 import com.odyssey.fitnessapp.exercise.ExerciseRepository;
+import com.odyssey.fitnessapp.sync.SyncEntityType;
+import com.odyssey.fitnessapp.sync.TombstoneService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,12 +32,14 @@ public class RoutineController {
     private final RoutineRepository routineRepository;
     private final ExerciseRepository exerciseRepository;
     private final ProgressionService progressionService;
+    private final TombstoneService tombstoneService;
 
     public RoutineController(RoutineRepository routineRepository, ExerciseRepository exerciseRepository,
-                             ProgressionService progressionService) {
+                             ProgressionService progressionService, TombstoneService tombstoneService) {
         this.routineRepository = routineRepository;
         this.exerciseRepository = exerciseRepository;
         this.progressionService = progressionService;
+        this.tombstoneService = tombstoneService;
     }
 
     @GetMapping
@@ -84,9 +88,10 @@ public class RoutineController {
 
         routine.replaceExercises(toSpecs(request, principal));
 
-        // flush, not just rely on commit-time dirty-checking: the new RoutineExercise
-        // rows need their generated ids populated before we read them for the response.
-        routineRepository.saveAndFlush(routine);
+        // flush(), never save()/saveAndFlush() here: the routine is already managed, and save()
+        // would merge() it, copying the new RoutineExercise children instead of persisting them
+        // (see CLAUDE.md). Flushing also makes the deferred order_index check run now, not at commit.
+        routineRepository.flush();
 
         return toResponse(routine);
     }
@@ -94,6 +99,7 @@ public class RoutineController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteRoutine(@AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
         routineRepository.delete(findOwnedRoutine(id, principal));
+        tombstoneService.recordNow(principal.getId(), SyncEntityType.ROUTINE, id);
         return ResponseEntity.noContent().build();
     }
 
@@ -104,7 +110,7 @@ public class RoutineController {
 
     private List<Routine.ExerciseSpec> toSpecs(RoutineRequest request, UserPrincipal principal) {
         return request.exercises().stream()
-                .map(er -> new Routine.ExerciseSpec(resolveExercise(er.exerciseId(), principal), er.orderIndex(),
+                .map(er -> new Routine.ExerciseSpec(null, resolveExercise(er.exerciseId(), principal), er.orderIndex(),
                         er.targetSets(), er.targetReps(), er.restSecondsOrDefault(), er.supersetGroup()))
                 .toList();
     }

@@ -1,35 +1,31 @@
 package com.odyssey.fitnessapp.workout;
 
+import com.odyssey.fitnessapp.common.SyncableEntity;
 import com.odyssey.fitnessapp.exercise.Exercise;
 import com.odyssey.fitnessapp.user.User;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
-import org.hibernate.annotations.CreationTimestamp;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
 @Table(name = "workout_sessions")
-public class WorkoutSession {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
+public class WorkoutSession extends SyncableEntity {
 
     @NotNull
     @ManyToOne(fetch = FetchType.LAZY)
@@ -40,8 +36,9 @@ public class WorkoutSession {
     @JoinColumn(name = "routine_id")
     private Routine routine;
 
-    @CreationTimestamp
-    @Column(name = "started_at", nullable = false, updatable = false)
+    /** Set by the server for REST-started sessions, or by the device that started it offline. */
+    @NotNull
+    @Column(name = "started_at", nullable = false)
     private OffsetDateTime startedAt;
 
     @Column(name = "ended_at")
@@ -54,26 +51,87 @@ public class WorkoutSession {
     }
 
     public WorkoutSession(User user, Routine routine) {
+        this(UUID.randomUUID(), user, routine, OffsetDateTime.now());
+    }
+
+    public WorkoutSession(UUID id, User user, Routine routine, OffsetDateTime startedAt) {
+        super(id);
         this.user = user;
         this.routine = routine;
+        this.startedAt = Objects.requireNonNull(startedAt, "startedAt");
     }
 
     public WorkoutSet addSet(Exercise exercise, int setNumber, BigDecimal weight, int reps, boolean isWarmup) {
-        WorkoutSet workoutSet = new WorkoutSet(this, exercise, setNumber, weight, reps, isWarmup);
+        return addSet(new SetSpec(UUID.randomUUID(), exercise, setNumber, weight, reps, isWarmup));
+    }
+
+    private WorkoutSet addSet(SetSpec spec) {
+        WorkoutSet workoutSet = new WorkoutSet(spec.id(), this, spec.exercise(), spec.setNumber(), spec.weightKg(),
+                spec.reps(), spec.warmup());
         workoutSets.add(workoutSet);
+        touch();
         return workoutSet;
     }
 
     public void removeSet(WorkoutSet workoutSet) {
         workoutSets.remove(workoutSet);
+        touch();
+    }
+
+    /**
+     * Makes the set list match {@code specs}, matching sets by id: existing sets are updated in
+     * place, missing ones removed, unknown ids added. Returns the removed sets, so callers can
+     * release records that point at them before the flush deletes them.
+     */
+    public List<WorkoutSet> syncSets(List<SetSpec> specs) {
+        Map<UUID, SetSpec> specsById = new HashMap<>();
+        for (SetSpec spec : specs) {
+            if (specsById.put(spec.id(), spec) != null) {
+                throw new IllegalArgumentException("Duplicate set id: " + spec.id());
+            }
+        }
+
+        List<WorkoutSet> removed = workoutSets.stream().filter(s -> !specsById.containsKey(s.getId())).toList();
+        workoutSets.removeAll(removed);
+
+        Map<UUID, WorkoutSet> existingById = new HashMap<>();
+        workoutSets.forEach(s -> existingById.put(s.getId(), s));
+        for (SetSpec spec : specs) {
+            WorkoutSet existing = existingById.get(spec.id());
+            if (existing == null) {
+                addSet(spec);
+            } else {
+                existing.apply(spec);
+            }
+        }
+        touch();
+        return removed;
+    }
+
+    /** A set as described by a client; weight in kg. */
+    public record SetSpec(UUID id, Exercise exercise, int setNumber, BigDecimal weightKg, int reps, boolean warmup) {
+        public SetSpec {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(exercise, "exercise");
+            Objects.requireNonNull(weightKg, "weightKg");
+        }
     }
 
     public void endSession() {
         this.endedAt = OffsetDateTime.now();
+        touch();
     }
 
-    public UUID getId() {
-        return id;
+    public void setRoutine(Routine routine) {
+        this.routine = routine;
+    }
+
+    public void setStartedAt(OffsetDateTime startedAt) {
+        this.startedAt = Objects.requireNonNull(startedAt, "startedAt");
+    }
+
+    public void setEndedAt(OffsetDateTime endedAt) {
+        this.endedAt = endedAt;
     }
 
     public User getUser() {
@@ -100,7 +158,7 @@ public class WorkoutSession {
     public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof WorkoutSession other)) return false;
-        return id != null && id.equals(other.id);
+        return getId() != null && getId().equals(other.getId());
     }
 
     @Override

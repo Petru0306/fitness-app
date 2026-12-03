@@ -1,14 +1,12 @@
 package com.odyssey.fitnessapp.workout;
 
+import com.odyssey.fitnessapp.common.SyncableEntity;
 import com.odyssey.fitnessapp.exercise.Exercise;
 import com.odyssey.fitnessapp.user.User;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
@@ -33,13 +31,9 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "routines")
-public class Routine {
+public class Routine extends SyncableEntity {
 
     public static final int DEFAULT_REST_SECONDS = 90;
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
 
     @NotNull
     @ManyToOne(fetch = FetchType.LAZY)
@@ -63,12 +57,17 @@ public class Routine {
     }
 
     public Routine(User user, String name) {
+        this(UUID.randomUUID(), user, name);
+    }
+
+    public Routine(UUID id, User user, String name) {
+        super(id);
         this.user = user;
         this.name = name;
     }
 
     public RoutineExercise addExercise(Exercise exercise, int orderIndex, int targetSets, int targetReps) {
-        return addExercise(new ExerciseSpec(exercise, orderIndex, targetSets, targetReps, DEFAULT_REST_SECONDS, null));
+        return addExercise(new ExerciseSpec(null, exercise, orderIndex, targetSets, targetReps, DEFAULT_REST_SECONDS, null));
     }
 
     /**
@@ -77,22 +76,56 @@ public class Routine {
      * through this method are responsible for keeping its members adjacent.
      */
     public RoutineExercise addExercise(ExerciseSpec spec) {
-        RoutineExercise routineExercise = new RoutineExercise(this, spec.exercise(), spec.orderIndex(),
+        RoutineExercise routineExercise = new RoutineExercise(
+                spec.id() == null ? UUID.randomUUID() : spec.id(), this, spec.exercise(), spec.orderIndex(),
                 spec.targetSets(), spec.targetReps(), spec.restSeconds(), spec.supersetGroup());
         routineExercises.add(routineExercise);
+        touch();
         return routineExercise;
     }
 
     public void removeExercise(RoutineExercise routineExercise) {
         routineExercises.remove(routineExercise);
+        touch();
     }
 
+    /** Replaces the whole exercise list with new rows (REST API: the client sends no child ids). */
     public void replaceExercises(List<ExerciseSpec> specs) {
         validate(specs);
         routineExercises.clear();
         for (ExerciseSpec spec : specs) {
             addExercise(spec);
         }
+        touch();
+    }
+
+    /**
+     * Makes the exercise list match {@code specs}, matching rows by id: existing rows are updated
+     * in place, missing ones removed, unknown ids added (sync: child ids come from the client, so
+     * a delete + re-insert of the same id within one flush must be avoided).
+     */
+    public void syncExercises(List<ExerciseSpec> specs) {
+        validate(specs);
+        Map<UUID, ExerciseSpec> specsById = new HashMap<>();
+        for (ExerciseSpec spec : specs) {
+            if (spec.id() == null || specsById.put(spec.id(), spec) != null) {
+                throw new IllegalArgumentException("Routine exercise ids must be present and unique");
+            }
+        }
+
+        routineExercises.removeIf(existing -> !specsById.containsKey(existing.getId()));
+        Map<UUID, RoutineExercise> existingById = new HashMap<>();
+        routineExercises.forEach(re -> existingById.put(re.getId(), re));
+
+        for (ExerciseSpec spec : specs) {
+            RoutineExercise existing = existingById.get(spec.id());
+            if (existing == null) {
+                addExercise(spec);
+            } else {
+                existing.apply(spec);
+            }
+        }
+        touch();
     }
 
     /**
@@ -137,15 +170,12 @@ public class Routine {
         });
     }
 
-    public record ExerciseSpec(Exercise exercise, int orderIndex, int targetSets, int targetReps,
+    /** {@code id} is the routine exercise's own id: null for a new row created by the server. */
+    public record ExerciseSpec(UUID id, Exercise exercise, int orderIndex, int targetSets, int targetReps,
                                int restSeconds, Integer supersetGroup) {
         public ExerciseSpec {
             Objects.requireNonNull(exercise, "exercise");
         }
-    }
-
-    public UUID getId() {
-        return id;
     }
 
     public User getUser() {
@@ -158,6 +188,7 @@ public class Routine {
 
     public void setName(String name) {
         this.name = name;
+        touch();
     }
 
     public List<RoutineExercise> getRoutineExercises() {
@@ -172,7 +203,7 @@ public class Routine {
     public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof Routine other)) return false;
-        return id != null && id.equals(other.id);
+        return getId() != null && getId().equals(other.getId());
     }
 
     @Override

@@ -4,8 +4,6 @@ import com.odyssey.fitnessapp.exercise.Exercise;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -21,8 +19,8 @@ import java.util.UUID;
 @Table(name = "routine_exercises")
 public class RoutineExercise {
 
+    /** Assigned (client-generated when synced), see {@link com.odyssey.fitnessapp.common.SyncableEntity}. */
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @NotNull
@@ -59,8 +57,9 @@ public class RoutineExercise {
     protected RoutineExercise() {
     }
 
-    RoutineExercise(Routine routine, Exercise exercise, int orderIndex, int targetSets, int targetReps,
+    RoutineExercise(UUID id, Routine routine, Exercise exercise, int orderIndex, int targetSets, int targetReps,
                     int restSeconds, Integer supersetGroup) {
+        this.id = id;
         this.routine = routine;
         this.exercise = exercise;
         this.orderIndex = orderIndex;
@@ -72,6 +71,15 @@ public class RoutineExercise {
 
     public UUID getId() {
         return id;
+    }
+
+    void apply(Routine.ExerciseSpec spec) {
+        this.exercise = spec.exercise();
+        this.orderIndex = spec.orderIndex();
+        this.targetSets = spec.targetSets();
+        this.targetReps = spec.targetReps();
+        this.restSeconds = spec.restSeconds();
+        this.supersetGroup = spec.supersetGroup();
     }
 
     public Routine getRoutine() {

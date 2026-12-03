@@ -1,0 +1,27 @@
+package com.odyssey.fitnessapp.sync;
+
+import com.odyssey.fitnessapp.exercise.MuscleGroupResponse;
+import com.odyssey.fitnessapp.user.UserResponse;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+
+/**
+ * Changes since the requested cursor. Exercises, routines and sessions are full aggregates and
+ * replace the local copy; {@code deletions} lists entities to remove locally. Muscle groups and
+ * personal records are always complete (small, and records are recomputed server-side), so the
+ * client replaces them wholesale.
+ *
+ * @param cursor pass as {@code since} on the next pull. It deliberately overlaps the previous
+ *               window a little, so the client may receive an unchanged item twice; applying a
+ *               pulled aggregate must therefore be idempotent (upsert by id).
+ */
+public record SyncPullResponse(OffsetDateTime cursor,
+                               UserResponse user,
+                               List<MuscleGroupResponse> muscleGroups,
+                               List<SyncExercise> exercises,
+                               List<SyncRoutine> routines,
+                               List<SyncSession> sessions,
+                               List<SyncPersonalRecord> personalRecords,
+                               List<SyncDeletion> deletions) {
+}

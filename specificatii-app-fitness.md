@@ -113,6 +113,17 @@ Decizie: construim **toate** feature-urile cerute, la calitate de producție de 
 - **Conflicte de sync:** „ultima scriere câștigă” (last-write-wins), per entitate — suficient pentru un singur user pe cont.
 - **macOS:** nu există Mac disponibil. Se dezvoltă și se testează întâi pe Android; codul iOS-specific (`iosMain`) se ține minim. Build-urile iOS se vor face prin GitHub Actions cu runner macOS (sau Mac în cloud) când ajungem acolo.
 
+**Contract sync (implementat 2026-12-03):**
+- **Flux client:** la fiecare sincronizare, întâi `POST /api/sync/push` cu outbox-ul local, apoi `GET /api/sync/pull?since=<cursor>` (fără `since` la prima pornire). Se salvează `cursor`-ul din răspuns pentru următorul pull.
+- **Push:** `exercises` (doar custom), `routines` și `sessions` ca agregate întregi (cu exercițiile/seturile lor, potrivite după id), plus `deletions` (`entityType`: `exercise`/`routine`/`session`). Fiecare element are `modifiedAt` (ceasul telefonului). Se aplică în ordinea exerciții → rutine → sesiuni → ștergeri, fiecare în tranzacția lui. Rezultat per element:
+  - `APPLIED`: salvat (sau era deja identic — retrimiterea e idempotentă) → se scoate din outbox;
+  - `STALE`: serverul are o modificare mai nouă (editare sau ștergere) → se scoate din outbox, versiunea serverului vine la următorul pull;
+  - `REJECTED` (cu `message`): invalid/nepermis → se scoate din outbox (retrimis neschimbat ar pica din nou) și se semnalează în UI.
+- **Pull:** agregatele schimbate de la cursor (inclusiv exercițiile predefinite), lista completă de grupe musculare și de PR-uri (recalculate pe server), plus `deletions` de aplicat local. Cursorul se suprapune intenționat 30 s cu fereastra anterioară, deci aplicarea pe client trebuie să fie upsert după id.
+- **Greutăți în sync: mereu kg** (`weightKg`, 3 zecimale); conversia în lbs e doar la afișare.
+- **Reguli de conflict:** câștigă `modifiedAt` mai mare; la egalitate e același push retrimis. O editare mai veche decât o ștergere nu readuce entitatea; una mai nouă o readuce. Timestamp-uri cu peste 10 min în viitor sunt respinse (ceas greșit pe telefon ar câștiga orice conflict).
+- **Rutină ștearsă:** sesiunile care o referă rămân, cu `routineId = null` pe server; clientul face la fel local când primește ștergerea rutinei.
+
 **Deschis:**
 - Cont Apple Developer (99 $/an) — necesar abia pentru instalarea pe iPhone / TestFlight.
 
@@ -173,7 +184,8 @@ Flux per pas:
 | 1 | PR per grup muscular — `GET /api/personal-records/by-muscle-group` | ✅ Pentru fiecare grupă + tip de record: cel mai bun record dintre exercițiile grupei, cu exercițiul care îl deține (derivat din `personal_records`, fără tabel nou) |
 | 1 | `DELETE /api/workout-sessions/{id}` + recalculare PR | ✅ **Bug real (existent dinainte) reparat**: ștergerea unui set care deținea un PR ștergea PR-ul prin `ON DELETE CASCADE` fără recalculare → următorul set, oricât de slab, devenea „PR”. Acum PR-urile se recalculează din seturile rămase (`PersonalRecordService.recomputeRecords`). Validat prin mutation testing (fără recalculare, ambele teste pică) |
 | 1 | **Etapa 1 completă (backend)** | ✅ 2026-12-03: 38 teste (unit + integrare pe DB real) + 36 verificări end-to-end cu curl pe aplicația pornită (2 useri, inclusiv autorizare cross-user). Rămâne pentru client: UI, timer-ul propriu-zis, notificări |
-| 1 | Client mobil Etapa 1 (KMP, offline-first) | ⏳ Decis 2026-12-03 (vezi secțiunea 7). Neînceput. Întâi: backend pregătit pentru sync (UUID-uri de la client, `updated_at`/`deleted_at`, endpoint de sync) |
+| 1 | Backend pregătit pentru sync (offline-first) | ✅ 2026-12-03. Migrare `V13` (`modified_at` + `updated_at` pe `exercises`/`routines`/`workout_sessions`, tabel `sync_tombstones`, unicitatea seturilor `DEFERRABLE`). ID-uri date de client (`SyncableEntity` + `Persistable`), `POST /api/sync/push` (per element, tranzacție proprie, last-write-wins), `GET /api/sync/pull?since=`. Ștergerile din REST lasă și ele tombstone. 7 teste de integrare (idempotență, LWW, renumerotare seturi, tombstone vs. editări vechi/noi, cursor incremental, ID-uri străine, exercițiu în uz) + mutation testing pe LWW și tombstone + 19 verificări e2e HTTP; regresia REST (36 verificări) curată. Bug evitat: `saveAndFlush` pe rutina managed din `PUT /api/routines/{id}` → `flush()` (regula din CLAUDE.md, critică acum cu ID-uri date de client) |
+| 1 | Client mobil Etapa 1 (KMP, offline-first) | ⏳ Neînceput. Următorul pas: proiectul KMP în `mobile/` (Android întâi) |
 | 2 | Nutriție | Neînceput |
 | 3 | Progres vizual | Neînceput |
 | 4 | AI photo scan + wearables | Neînceput |

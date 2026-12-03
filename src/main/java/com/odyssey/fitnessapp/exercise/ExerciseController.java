@@ -3,6 +3,8 @@ package com.odyssey.fitnessapp.exercise;
 import com.odyssey.fitnessapp.auth.UserPrincipal;
 import com.odyssey.fitnessapp.common.ConflictException;
 import com.odyssey.fitnessapp.common.ResourceNotFoundException;
+import com.odyssey.fitnessapp.sync.SyncEntityType;
+import com.odyssey.fitnessapp.sync.TombstoneService;
 import jakarta.validation.Valid;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -28,10 +30,13 @@ public class ExerciseController {
 
     private final ExerciseRepository exerciseRepository;
     private final MuscleGroupRepository muscleGroupRepository;
+    private final TombstoneService tombstoneService;
 
-    public ExerciseController(ExerciseRepository exerciseRepository, MuscleGroupRepository muscleGroupRepository) {
+    public ExerciseController(ExerciseRepository exerciseRepository, MuscleGroupRepository muscleGroupRepository,
+                              TombstoneService tombstoneService) {
         this.exerciseRepository = exerciseRepository;
         this.muscleGroupRepository = muscleGroupRepository;
+        this.tombstoneService = tombstoneService;
     }
 
     @GetMapping
@@ -58,6 +63,7 @@ public class ExerciseController {
         Exercise exercise = findOwnedCustomExercise(id, principal);
         exercise.setName(request.name());
         exercise.setMuscleGroup(resolveMuscleGroup(request.muscleGroupId()));
+        exercise.touch();
         return toResponse(exercise);
     }
 
@@ -71,6 +77,7 @@ public class ExerciseController {
         } catch (DataIntegrityViolationException e) {
             throw new ConflictException("Exercise is used in routines or workout history and cannot be deleted: " + id);
         }
+        tombstoneService.recordNow(principal.getId(), SyncEntityType.EXERCISE, id);
         return ResponseEntity.noContent().build();
     }
 

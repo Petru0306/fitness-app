@@ -3,12 +3,15 @@ package com.odyssey.fitnessapp.workout;
 import com.odyssey.fitnessapp.common.ResourceNotFoundException;
 import com.odyssey.fitnessapp.exercise.Exercise;
 import com.odyssey.fitnessapp.exercise.ExerciseRepository;
+import com.odyssey.fitnessapp.sync.SyncEntityType;
+import com.odyssey.fitnessapp.sync.TombstoneService;
 import com.odyssey.fitnessapp.user.User;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -22,17 +25,20 @@ public class WorkoutSessionService {
     private final RoutineRepository routineRepository;
     private final ExerciseRepository exerciseRepository;
     private final PersonalRecordService personalRecordService;
+    private final TombstoneService tombstoneService;
     private final EntityManager entityManager;
 
     public WorkoutSessionService(WorkoutSessionRepository workoutSessionRepository,
                                   RoutineRepository routineRepository,
                                   ExerciseRepository exerciseRepository,
                                   PersonalRecordService personalRecordService,
+                                  TombstoneService tombstoneService,
                                   EntityManager entityManager) {
         this.workoutSessionRepository = workoutSessionRepository;
         this.routineRepository = routineRepository;
         this.exerciseRepository = exerciseRepository;
         this.personalRecordService = personalRecordService;
+        this.tombstoneService = tombstoneService;
         this.entityManager = entityManager;
     }
 
@@ -84,7 +90,15 @@ public class WorkoutSessionService {
     }
 
     public void deleteSession(UUID sessionId, User user) {
-        WorkoutSession session = findOwnedSession(sessionId, user);
+        delete(findOwnedSession(sessionId, user), OffsetDateTime.now());
+    }
+
+    /**
+     * Deletes a session, recomputes the records its sets held, and records the deletion for sync.
+     *
+     * @param deletedAt when the deletion happened (client clock when it comes from sync)
+     */
+    public void delete(WorkoutSession session, OffsetDateTime deletedAt) {
         List<WorkoutSet> sets = List.copyOf(session.getWorkoutSets());
         Set<Exercise> affectedExercises = new LinkedHashSet<>();
         sets.forEach(s -> affectedExercises.add(s.getExercise()));
@@ -94,6 +108,7 @@ public class WorkoutSessionService {
         workoutSessionRepository.delete(session);
         entityManager.flush();
         affectedExercises.forEach(exercise -> personalRecordService.recomputeRecords(owner, exercise));
+        tombstoneService.record(owner.getId(), SyncEntityType.SESSION, session.getId(), deletedAt);
     }
 
     public WorkoutSession endSession(UUID sessionId, User user) {

@@ -23,6 +23,8 @@ Postgres pentru acest proiect rulează **în Docker pe portul 5433 în toate med
 - Exercițiile predefinite nu au owner (`exercises.created_by_user_id` = NULL); cele custom au owner
 - Migrările Flyway: numerotare secvențială `V{n}__{descriere}.sql`, niciodată editate după ce au fost aplicate — orice schimbare e o migrare nouă
 - Cod de producție de la prima linie — fără shortcut-uri sau cod de prototip
+- **Entități sincronizate (offline-first)** — `Exercise`, `Routine`, `WorkoutSession` extind `SyncableEntity`: ID-ul e atribuit (generat de client la sync, `UUID.randomUUID()` în constructor pe REST), nu de DB; copiii (`RoutineExercise`, `WorkoutSet`) au tot ID-uri atribuite. Orice mutator de agregat apelează `touch()` (altfel `updated_at` nu se schimbă și clienții nu primesc modificarea la pull). Orice ștergere a unei entități sincronizate trebuie să treacă prin `TombstoneService` (altfel celelalte dispozitive nu află). O entitate sincronizată nouă: extinde `SyncableEntity` + intră în push/pull din `SyncService`
+- Migrările care modifică exerciții predefinite trebuie să seteze și `updated_at = now()`, altfel clienții nu le primesc la pull
 - **Niciodată `repository.save()`/`saveAndFlush()` pe o entitate deja managed (fetch-uită în aceeași tranzacție) după ce i-ai mutat o colecție `cascade=ALL`, dacă ai nevoie de id-ul generat al copilului nou imediat** — `save()` pe o entitate non-nouă apelează `merge()`, iar `merge()` creează o copie internă separată pentru orice element nou/tranzient din colecție (referința ta locală rămâne cu id `null` pentru totdeauna). Folosește `entityManager.flush()` direct — declanșează `PERSIST` normal pe colecția deja dirty, care atașează chiar obiectul tău, nu o copie
 
 ## Ordine de construcție (dependințe tehnice, nu MVP)
@@ -34,7 +36,7 @@ Postgres pentru acest proiect rulează **în Docker pe portul 5433 în toate med
 
 ## Status curent
 
-**Etapa 1 (auth + workout tracking) — COMPLETĂ (backend), verificată pe server 2026-12-03.** 12 migrări (V1–V12), auth JWT, exerciții (predefinite + custom CRUD), grupe musculare, rutine (cu `restSeconds` + superseturi), sesiuni/seturi, PR-uri (per exercițiu + per grup muscular, recalculate la ștergere), istoric per exercițiu, sugestii progressive overload, kg/lbs (stocare kg cu 3 zecimale, conversie la margine API). 38 teste + 36 verificări e2e. Următorul pas: **client mobil Etapa 1** (KMP, offline-first cu SQLDelight + sync, dev în emulator Android pe Windows, iOS țintă — vezi secțiunea 7 din spec), începând cu pregătirea backend-ului pentru sync. Etapele 2–4 se livrează apoi fiecare cu backend + UI împreună.
+**Etapa 1 (auth + workout tracking) — COMPLETĂ (backend), verificată pe server 2026-12-03.** 13 migrări (V1–V13), auth JWT, exerciții (predefinite + custom CRUD), grupe musculare, rutine (cu `restSeconds` + superseturi), sesiuni/seturi, PR-uri (per exercițiu + per grup muscular, recalculate la ștergere), istoric per exercițiu, sugestii progressive overload, kg/lbs (stocare kg cu 3 zecimale, conversie la margine API). Backend pregătit pentru sync (V13, `/api/sync/push` + `/api/sync/pull`, last-write-wins, tombstones). 45 teste + e2e. Următorul pas: **client mobil Etapa 1** în `mobile/` (KMP, offline-first cu SQLDelight + sync, dev în emulator Android pe Windows, iOS țintă — vezi secțiunea 7 din spec, inclusiv contractul de sync). Etapele 2–4 se livrează apoi fiecare cu backend + UI împreună.
 
 Vezi tabelul de status din specificațiile complete pentru detalii pe fiecare piesă.
 

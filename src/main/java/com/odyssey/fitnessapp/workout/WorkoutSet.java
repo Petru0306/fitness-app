@@ -4,8 +4,6 @@ import com.odyssey.fitnessapp.exercise.Exercise;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -21,8 +19,8 @@ import java.util.UUID;
 @Table(name = "workout_sets")
 public class WorkoutSet {
 
+    /** Assigned (client-generated when synced), see {@link com.odyssey.fitnessapp.common.SyncableEntity}. */
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @NotNull
@@ -54,7 +52,9 @@ public class WorkoutSet {
     protected WorkoutSet() {
     }
 
-    WorkoutSet(WorkoutSession session, Exercise exercise, int setNumber, BigDecimal weight, int reps, boolean warmup) {
+    WorkoutSet(UUID id, WorkoutSession session, Exercise exercise, int setNumber, BigDecimal weight, int reps,
+               boolean warmup) {
+        this.id = id;
         this.session = session;
         this.exercise = exercise;
         this.setNumber = setNumber;
@@ -65,6 +65,14 @@ public class WorkoutSet {
 
     public UUID getId() {
         return id;
+    }
+
+    void apply(WorkoutSession.SetSpec spec) {
+        this.exercise = spec.exercise();
+        this.setNumber = spec.setNumber();
+        this.weight = spec.weightKg();
+        this.reps = spec.reps();
+        this.warmup = spec.warmup();
     }
 
     public WorkoutSession getSession() {
