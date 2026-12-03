@@ -1,0 +1,53 @@
+package com.odyssey.fitnessapp.data.local
+
+import app.cash.sqldelight.adapter.primitive.IntColumnAdapter
+import app.cash.sqldelight.db.SqlDriver
+import com.odyssey.fitnessapp.db.FitnessDatabase
+import com.odyssey.fitnessapp.db.Routine_exercise
+import com.odyssey.fitnessapp.db.User_profile
+import com.odyssey.fitnessapp.db.Workout_set
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+
+/** Owns the SQLDelight database; every blocking query runs on [io]. */
+class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher) {
+
+    val db = FitnessDatabase(
+        driver = driver,
+        routine_exerciseAdapter = Routine_exercise.Adapter(
+            order_indexAdapter = IntColumnAdapter,
+            target_setsAdapter = IntColumnAdapter,
+            target_repsAdapter = IntColumnAdapter,
+            rest_secondsAdapter = IntColumnAdapter,
+            superset_groupAdapter = IntColumnAdapter,
+        ),
+        workout_setAdapter = Workout_set.Adapter(
+            set_numberAdapter = IntColumnAdapter,
+            repsAdapter = IntColumnAdapter,
+        ),
+    )
+
+    suspend fun profile(): User_profile? = withContext(io) {
+        db.localStateQueries.selectProfile().executeAsOneOrNull()
+    }
+
+    suspend fun saveProfile(id: String, email: String, weightUnit: String) = withContext(io) {
+        db.localStateQueries.upsertProfile(id, email, weightUnit)
+    }
+
+    /** Removes everything this device holds for the signed-in account, including the sync cursor. */
+    suspend fun wipe() = withContext(io) {
+        db.transaction {
+            db.outboxQueries.deleteAll()
+            db.personalRecordQueries.deleteAll()
+            db.workoutSessionQueries.deleteAllSets()
+            db.workoutSessionQueries.deleteAll()
+            db.routineQueries.deleteAllExercises()
+            db.routineQueries.deleteAll()
+            db.exerciseQueries.deleteAll()
+            db.muscleGroupQueries.deleteAll()
+            db.localStateQueries.deleteAllValues()
+            db.localStateQueries.deleteProfile()
+        }
+    }
+}

@@ -1,0 +1,30 @@
+-- The signed-in account whose data this database holds (single row).
+CREATE TABLE user_profile (
+    singleton INTEGER NOT NULL PRIMARY KEY CHECK (singleton = 1),
+    id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    weight_unit TEXT NOT NULL
+);
+
+CREATE TABLE sync_state (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+selectProfile:
+SELECT * FROM user_profile WHERE singleton = 1;
+
+upsertProfile:
+INSERT OR REPLACE INTO user_profile (singleton, id, email, weight_unit) VALUES (1, ?, ?, ?);
+
+deleteProfile:
+DELETE FROM user_profile;
+
+selectValue:
+SELECT value FROM sync_state WHERE key = ?;
+
+putValue:
+INSERT OR REPLACE INTO sync_state (key, value) VALUES (?, ?);
+
+deleteAllValues:
+DELETE FROM sync_state;

@@ -1,0 +1,14 @@
+-- Reference data, always replaced wholesale by a pull.
+CREATE TABLE muscle_group (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL
+);
+
+selectAll:
+SELECT * FROM muscle_group ORDER BY name;
+
+insert:
+INSERT INTO muscle_group (id, name) VALUES (?, ?);
+
+deleteAll:
+DELETE FROM muscle_group;

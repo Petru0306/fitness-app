@@ -1,0 +1,28 @@
+-- Local changes not yet accepted by the server, one row per entity (the latest operation wins).
+-- The payload is not stored: a push sends the entity's current local state.
+CREATE TABLE outbox (
+    entity_type TEXT NOT NULL,       -- 'exercise' | 'routine' | 'session'
+    entity_id TEXT NOT NULL,
+    operation TEXT NOT NULL,         -- 'upsert' | 'delete'
+    deleted_at INTEGER,              -- epoch micros, set for 'delete'
+    queued_at INTEGER NOT NULL,
+    PRIMARY KEY (entity_type, entity_id)
+);
+
+enqueue:
+INSERT OR REPLACE INTO outbox (entity_type, entity_id, operation, deleted_at, queued_at) VALUES (?, ?, ?, ?, ?);
+
+selectAll:
+SELECT * FROM outbox ORDER BY queued_at;
+
+selectOne:
+SELECT * FROM outbox WHERE entity_type = ? AND entity_id = ?;
+
+countPending:
+SELECT count(*) FROM outbox;
+
+remove:
+DELETE FROM outbox WHERE entity_type = ? AND entity_id = ?;
+
+deleteAll:
+DELETE FROM outbox;

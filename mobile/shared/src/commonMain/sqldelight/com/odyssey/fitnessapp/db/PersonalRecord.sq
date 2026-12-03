@@ -1,0 +1,16 @@
+-- Computed by the server and replaced wholesale on every pull.
+-- value_milli: kg x 1000 for max_weight / estimated_1rm, kg x reps x 1000 for max_set_volume.
+CREATE TABLE personal_record (
+    exercise_id TEXT NOT NULL,
+    record_type TEXT NOT NULL,
+    value_milli INTEGER NOT NULL,
+    achieved_at INTEGER NOT NULL,
+    workout_set_id TEXT NOT NULL,
+    PRIMARY KEY (exercise_id, record_type)
+);
+
+insert:
+INSERT INTO personal_record (exercise_id, record_type, value_milli, achieved_at, workout_set_id) VALUES (?, ?, ?, ?, ?);
+
+deleteAll:
+DELETE FROM personal_record;

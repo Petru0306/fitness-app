@@ -1,0 +1,29 @@
+-- Predefined (custom = 0) and the user's own exercises. Timestamps are epoch microseconds:
+-- the server keeps microsecond precision, so finer values would never compare equal on re-push.
+CREATE TABLE exercise (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    muscle_group_id TEXT NOT NULL,
+    custom INTEGER AS kotlin.Boolean NOT NULL,
+    modified_at INTEGER NOT NULL
+);
+
+CREATE INDEX exercise_muscle_group ON exercise (muscle_group_id);
+
+selectLibrary:
+SELECT e.id, e.name, e.custom, mg.id AS muscle_group_id, mg.name AS muscle_group_name
+FROM exercise e
+JOIN muscle_group mg ON mg.id = e.muscle_group_id
+ORDER BY mg.name, e.name COLLATE NOCASE;
+
+selectById:
+SELECT * FROM exercise WHERE id = ?;
+
+upsert:
+INSERT OR REPLACE INTO exercise (id, name, muscle_group_id, custom, modified_at) VALUES (?, ?, ?, ?, ?);
+
+deleteById:
+DELETE FROM exercise WHERE id = ?;
+
+deleteAll:
+DELETE FROM exercise;

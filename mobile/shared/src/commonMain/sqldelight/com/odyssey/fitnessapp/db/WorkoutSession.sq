@@ -1,0 +1,49 @@
+CREATE TABLE workout_session (
+    id TEXT NOT NULL PRIMARY KEY,
+    routine_id TEXT,
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER,
+    modified_at INTEGER NOT NULL
+);
+
+-- Weights in grams (kg x 1000): the server stores kg with 3 decimals, so this is exact.
+CREATE TABLE workout_set (
+    id TEXT NOT NULL PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    exercise_id TEXT NOT NULL,
+    set_number INTEGER AS kotlin.Int NOT NULL,
+    weight_grams INTEGER NOT NULL,
+    reps INTEGER AS kotlin.Int NOT NULL,
+    warmup INTEGER AS kotlin.Boolean NOT NULL
+);
+
+CREATE INDEX workout_set_session ON workout_set (session_id);
+CREATE INDEX workout_set_exercise ON workout_set (exercise_id);
+
+selectById:
+SELECT * FROM workout_session WHERE id = ?;
+
+selectSets:
+SELECT * FROM workout_set WHERE session_id = ? ORDER BY set_number, id;
+
+upsert:
+INSERT OR REPLACE INTO workout_session (id, routine_id, started_at, ended_at, modified_at) VALUES (?, ?, ?, ?, ?);
+
+insertSet:
+INSERT INTO workout_set (id, session_id, exercise_id, set_number, weight_grams, reps, warmup) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+deleteSets:
+DELETE FROM workout_set WHERE session_id = ?;
+
+deleteById:
+DELETE FROM workout_session WHERE id = ?;
+
+-- Mirrors the server's ON DELETE SET NULL when a routine is deleted.
+detachRoutine:
+UPDATE workout_session SET routine_id = NULL WHERE routine_id = ?;
+
+deleteAllSets:
+DELETE FROM workout_set;
+
+deleteAll:
+DELETE FROM workout_session;

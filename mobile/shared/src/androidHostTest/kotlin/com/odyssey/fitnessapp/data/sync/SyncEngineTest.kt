@@ -1,0 +1,227 @@
+package com.odyssey.fitnessapp.data.sync
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.odyssey.fitnessapp.core.toEpochMicros
+import com.odyssey.fitnessapp.data.local.LocalDatabase
+import com.odyssey.fitnessapp.data.remote.ApiJson
+import com.odyssey.fitnessapp.data.remote.ApiException
+import com.odyssey.fitnessapp.data.remote.FitnessApi
+import com.odyssey.fitnessapp.data.remote.MuscleGroupDto
+import com.odyssey.fitnessapp.data.remote.SyncDeletionDto
+import com.odyssey.fitnessapp.data.remote.SyncExerciseDto
+import com.odyssey.fitnessapp.data.remote.SyncItemResultDto
+import com.odyssey.fitnessapp.data.remote.SyncPullResponseDto
+import com.odyssey.fitnessapp.data.remote.SyncPushRequestDto
+import com.odyssey.fitnessapp.data.remote.SyncPushResponseDto
+import com.odyssey.fitnessapp.data.remote.SyncSessionDto
+import com.odyssey.fitnessapp.data.remote.SyncSetDto
+import com.odyssey.fitnessapp.data.remote.UserDto
+import com.odyssey.fitnessapp.data.repository.ExerciseRepository
+import com.odyssey.fitnessapp.db.FitnessDatabase
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.respondError
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+class SyncEngineTest {
+
+    private val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, schema = FitnessDatabase.Schema)
+    private val user = UserDto("u-1", "a@b.c", "kg")
+    private val chest = MuscleGroupDto("mg-chest", "chest")
+    private val t0 = Instant.parse("2026-12-01T10:00:00Z")
+
+    /** What the fake server answers; tests replace these. */
+    private var onPush: (SyncPushRequestDto) -> SyncPushResponseDto = { request -> appliedAll(request) }
+    private var nextPull = pullResponse()
+    private val pushes = mutableListOf<SyncPushRequestDto>()
+    private val pullSinces = mutableListOf<String?>()
+
+    @AfterTest
+    fun close() = driver.close()
+
+    private fun TestScope.fixture(): Triple<LocalDatabase, SyncEngine, ExerciseRepository> {
+        val database = LocalDatabase(driver, UnconfinedTestDispatcher(testScheduler))
+        val engine = MockEngine { request -> route(request) }
+        val api = FitnessApi("http://test", tokenProvider = { "token" }, engine = engine)
+        val clock = object : Clock {
+            override fun now() = t0.plusSeconds(60)
+        }
+        return Triple(database, SyncEngine(database, api), ExerciseRepository(database, clock))
+    }
+
+    private fun MockRequestHandleScope.route(request: HttpRequestData): HttpResponseData = when (request.url.encodedPath) {
+        "/api/sync/push" -> {
+            val body = ApiJson.decodeFromString<SyncPushRequestDto>(request.bodyText())
+            pushes += body
+            json(ApiJson.encodeToString(onPush(body)))
+        }
+        "/api/sync/pull" -> {
+            pullSinces += request.url.parameters["since"]
+            json(ApiJson.encodeToString(nextPull))
+        }
+        else -> respondError(HttpStatusCode.NotFound)
+    }
+
+    @Test
+    fun firstSyncStoresTheLibraryAndTheNextPullIsIncremental() = runTest {
+        val (database, engine) = fixture()
+        nextPull = pullResponse(exercises = listOf(predefined("ex-bench", "Bench Press")), cursor = t0)
+
+        engine.sync()
+        engine.sync()
+
+        assertEquals(listOf(null, t0.toString()), pullSinces)
+        assertEquals("Bench Press", database.db.exerciseQueries.selectById("ex-bench").executeAsOne().name)
+        assertEquals(user.id, database.profile()?.id)
+    }
+
+    @Test
+    fun anOfflineChangeIsPushedAndLeavesTheOutboxOnceApplied() = runTest {
+        val (_, engine, exercises) = fixture()
+        engine.sync() // muscle groups
+        val id = exercises.createCustomExercise("  Cable Fly ", chest.id)
+        assertEquals(1, engine.pendingChanges())
+
+        val report = engine.sync()
+
+        val pushed = pushes.single().exercises.single()
+        assertEquals(id, pushed.id)
+        assertEquals("Cable Fly", pushed.name)
+        assertEquals(t0.plusSeconds(60), pushed.modifiedAt)
+        assertEquals(1, report.pushed)
+        assertEquals(0, engine.pendingChanges())
+    }
+
+    @Test
+    fun aChangeMadeWhileItsPushIsInFlightStaysQueued() = runTest {
+        val (database, engine, exercises) = fixture()
+        engine.sync()
+        val id = exercises.createCustomExercise("Cable Fly", chest.id)
+        onPush = { request ->
+            // The user renames the exercise while the request is on the wire.
+            database.db.exerciseQueries.upsert(id, "Cable Crossover", chest.id, true, t0.plusSeconds(90).toEpochMicros())
+            appliedAll(request)
+        }
+
+        engine.sync()
+
+        assertEquals(1, engine.pendingChanges())
+    }
+
+    @Test
+    fun rejectedChangesAreReportedAndDropped() = runTest {
+        val (_, engine, exercises) = fixture()
+        engine.sync()
+        val id = exercises.createCustomExercise("Cable Fly", chest.id)
+        onPush = { SyncPushResponseDto(listOf(SyncItemResultDto("exercise", id, "REJECTED", "Unknown muscle group"))) }
+
+        val report = engine.sync()
+
+        assertEquals(listOf(RejectedChange(EntityType.EXERCISE, id, "Unknown muscle group")), report.rejected)
+        assertEquals(0, engine.pendingChanges())
+    }
+
+    @Test
+    fun aPulledVersionNeverOverwritesANewerPendingLocalChange() = runTest {
+        val (database, engine, exercises) = fixture()
+        engine.sync()
+        val id = exercises.createCustomExercise("Local name", chest.id) // modified at t0 + 60 s
+        onPush = { throw IllegalStateException("server down") }
+        nextPull = pullResponse(exercises = listOf(custom(id, "Older server name", t0)))
+
+        assertFailsWith<ApiException> { engine.sync() }
+        onPush = { SyncPushResponseDto(emptyList()) } // push "succeeds" without results: the entry stays
+        engine.sync()
+
+        assertEquals("Local name", database.db.exerciseQueries.selectById(id).executeAsOne().name)
+        assertEquals(1, engine.pendingChanges())
+    }
+
+    @Test
+    fun aNewerPulledVersionWinsAndDropsTheOlderPendingChange() = runTest {
+        val (database, engine, exercises) = fixture()
+        engine.sync()
+        val id = exercises.createCustomExercise("Local name", chest.id)
+        onPush = { SyncPushResponseDto(emptyList()) }
+        nextPull = pullResponse(exercises = listOf(custom(id, "Newer server name", t0.plusSeconds(120))))
+
+        engine.sync()
+
+        assertEquals("Newer server name", database.db.exerciseQueries.selectById(id).executeAsOne().name)
+        assertEquals(0, engine.pendingChanges())
+    }
+
+    @Test
+    fun setWeightsRoundTripExactlyInKilograms() = runTest {
+        val (database, engine) = fixture()
+        val session = SyncSessionDto(
+            id = "s-1", routineId = null, startedAt = t0, endedAt = null, modifiedAt = t0,
+            sets = listOf(SyncSetDto("set-1", "ex-bench", 1, 102.058, 5, false)),
+        )
+        nextPull = pullResponse(exercises = listOf(predefined("ex-bench", "Bench Press")), sessions = listOf(session))
+        engine.sync()
+        assertEquals(102_058, database.db.workoutSessionQueries.selectSets("s-1").executeAsOne().weight_grams)
+
+        database.db.outboxQueries.enqueue("session", "s-1", "upsert", null, 0)
+        engine.sync()
+
+        assertEquals(102.058, pushes.last().sessions.single().sets.single().weightKg)
+    }
+
+    @Test
+    fun aPulledRoutineDeletionDetachesItsSessions() = runTest {
+        val (database, engine) = fixture()
+        database.db.routineQueries.upsert("r-1", "Push", t0.toEpochMicros())
+        database.db.workoutSessionQueries.upsert("s-1", "r-1", t0.toEpochMicros(), null, t0.toEpochMicros())
+        nextPull = pullResponse(deletions = listOf(SyncDeletionDto("routine", "r-1", t0.plusSeconds(5))))
+
+        engine.sync()
+
+        assertNull(database.db.routineQueries.selectById("r-1").executeAsOneOrNull())
+        assertNull(database.db.workoutSessionQueries.selectById("s-1").executeAsOne().routine_id)
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private fun pullResponse(
+        exercises: List<SyncExerciseDto> = emptyList(),
+        sessions: List<SyncSessionDto> = emptyList(),
+        deletions: List<SyncDeletionDto> = emptyList(),
+        cursor: Instant = t0,
+    ) = SyncPullResponseDto(cursor, user, listOf(chest), exercises, emptyList(), sessions, emptyList(), deletions)
+
+    private fun predefined(id: String, name: String) = SyncExerciseDto(id, name, chest.id, false, t0)
+
+    private fun custom(id: String, name: String, modifiedAt: Instant) = SyncExerciseDto(id, name, chest.id, true, modifiedAt)
+
+    private fun appliedAll(request: SyncPushRequestDto) = SyncPushResponseDto(
+        request.exercises.map { SyncItemResultDto("exercise", it.id, "APPLIED") } +
+            request.routines.map { SyncItemResultDto("routine", it.id, "APPLIED") } +
+            request.sessions.map { SyncItemResultDto("session", it.id, "APPLIED") } +
+            request.deletions.map { SyncItemResultDto(it.entityType, it.id, "APPLIED") }
+    )
+
+    private fun MockRequestHandleScope.json(body: String) =
+        respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+
+    private fun HttpRequestData.bodyText(): String =
+        (body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+}
+
+private fun Instant.plusSeconds(seconds: Long) = this + kotlin.time.Duration.parse("${seconds}s")
