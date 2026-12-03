@@ -70,18 +70,16 @@ class AuthRepository(
     }
 
     private suspend fun signIn(token: String) = mutex.withLock {
-        cachedToken = token
-        val user = try {
-            api.currentUser()
-        } catch (e: Exception) {
-            cachedToken = null
-            throw e
-        }
+        // The token is passed explicitly: going through the API's token provider would call
+        // currentToken(), which waits on this mutex (not reentrant) — a deadlock.
+        val user = api.currentUser(token)
         // Another account's data (and its unsynced changes) must never leak into this one.
         val previous = database.profile()
         if (previous != null && previous.id != user.id) database.wipe()
         database.saveProfile(user.id, user.email, user.weightUnit)
         tokenStore.write(token)
+        // Published last, so a sync can never run with this token against the previous account's data.
+        cachedToken = token
         _state.value = AuthState.SignedIn(user.email)
     }
 }

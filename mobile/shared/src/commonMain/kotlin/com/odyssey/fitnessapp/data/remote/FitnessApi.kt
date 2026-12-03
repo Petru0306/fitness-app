@@ -64,8 +64,12 @@ class FitnessApi(
         }
     }
 
-    suspend fun currentUser(): UserDto = call {
-        client.get("$baseUrl/api/users/me") { authorize() }.bodyOrThrow()
+    /**
+     * Takes the token explicitly rather than through [tokenProvider]: it is called while signing in,
+     * before the new token is published, and the provider may wait on that very sign-in.
+     */
+    suspend fun currentUser(token: String): UserDto = call {
+        client.get("$baseUrl/api/users/me") { bearerAuth(token) }.bodyOrThrow()
     }
 
     suspend fun push(request: SyncPushRequestDto): SyncPushResponseDto = call {
