@@ -1,0 +1,9 @@
+-- v1 -> v2: workout screens (local exercise order per session, history index).
+CREATE INDEX workout_session_started_at ON workout_session (started_at);
+
+CREATE TABLE session_exercise (
+    session_id TEXT NOT NULL,
+    exercise_id TEXT NOT NULL,
+    position INTEGER AS kotlin.Int NOT NULL,
+    PRIMARY KEY (session_id, exercise_id)
+);

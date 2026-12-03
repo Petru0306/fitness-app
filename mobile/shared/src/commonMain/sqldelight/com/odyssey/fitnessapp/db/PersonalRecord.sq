@@ -9,6 +9,9 @@ CREATE TABLE personal_record (
     PRIMARY KEY (exercise_id, record_type)
 );
 
+selectForExercise:
+SELECT * FROM personal_record WHERE exercise_id = ?;
+
 insert:
 INSERT INTO personal_record (exercise_id, record_type, value_milli, achieved_at, workout_set_id) VALUES (?, ?, ?, ?, ?);
 

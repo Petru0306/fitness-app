@@ -19,6 +19,12 @@ ORDER BY mg.name, e.name COLLATE NOCASE;
 selectById:
 SELECT * FROM exercise WHERE id = ?;
 
+selectWithGroup:
+SELECT e.id, e.name, e.custom, mg.name AS muscle_group_name
+FROM exercise e
+LEFT JOIN muscle_group mg ON mg.id = e.muscle_group_id
+WHERE e.id = ?;
+
 upsert:
 INSERT OR REPLACE INTO exercise (id, name, muscle_group_id, custom, modified_at) VALUES (?, ?, ?, ?, ?);
 

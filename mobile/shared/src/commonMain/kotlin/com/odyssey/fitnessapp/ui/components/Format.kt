@@ -1,0 +1,38 @@
+package com.odyssey.fitnessapp.ui.components
+
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Duration
+import kotlin.time.Instant
+
+private val months = listOf("ian", "feb", "mar", "apr", "mai", "iun", "iul", "aug", "sep", "oct", "noi", "dec")
+private val weekdays = listOf("Luni", "Marți", "Miercuri", "Joi", "Vineri", "Sâmbătă", "Duminică")
+
+private fun Instant.local(): LocalDateTime = toLocalDateTime(TimeZone.currentSystemDefault())
+
+/** "12 nov" */
+fun Instant.shortDate(): String = local().let { "${it.day} ${months[it.month.ordinal]}" }
+
+/** "Joi, 12 nov 2026 · 18:05" */
+fun Instant.longDateTime(): String = local().let {
+    "${weekdays[it.dayOfWeek.ordinal]}, ${it.day} ${months[it.month.ordinal]} ${it.year} · " +
+        "${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}"
+}
+
+/** "1:05:09" / "42:10" */
+fun Duration.clock(): String {
+    val total = inWholeSeconds.coerceAtLeast(0)
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    val mm = m.toString().padStart(2, '0')
+    val ss = s.toString().padStart(2, '0')
+    return if (h > 0) "$h:$mm:$ss" else "$m:$ss"
+}
+
+/** "1 h 5 min" / "42 min" */
+fun Duration.humanize(): String {
+    val minutes = inWholeMinutes.coerceAtLeast(0)
+    return if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
+}

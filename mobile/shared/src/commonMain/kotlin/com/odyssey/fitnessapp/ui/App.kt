@@ -14,8 +14,7 @@ import com.odyssey.fitnessapp.AppContainer
 import com.odyssey.fitnessapp.data.auth.AuthState
 import com.odyssey.fitnessapp.ui.auth.LoginScreen
 import com.odyssey.fitnessapp.ui.auth.LoginViewModel
-import com.odyssey.fitnessapp.ui.library.LibraryScreen
-import com.odyssey.fitnessapp.ui.library.LibraryViewModel
+import com.odyssey.fitnessapp.ui.navigation.MainNavigation
 import com.odyssey.fitnessapp.ui.theme.FitnessTheme
 
 /** Root composable, shared by Android and iOS. */
@@ -34,9 +33,13 @@ fun App(container: AppContainer) {
                 viewModel = viewModel { LoginViewModel(container.auth, container.sync) },
                 sessionExpired = state == AuthState.SessionExpired,
             )
-            is AuthState.SignedIn -> LibraryScreen(
-                viewModel = viewModel { LibraryViewModel(container.exercises, container.sync, container.auth) },
-            )
+            is AuthState.SignedIn -> {
+                LaunchedEffect(Unit) {
+                    container.restTimer.restore()
+                    container.sync.requestSync()
+                }
+                MainNavigation(container)
+            }
         }
     }
 }

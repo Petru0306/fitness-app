@@ -4,6 +4,7 @@ import app.cash.sqldelight.adapter.primitive.IntColumnAdapter
 import app.cash.sqldelight.db.SqlDriver
 import com.odyssey.fitnessapp.db.FitnessDatabase
 import com.odyssey.fitnessapp.db.Routine_exercise
+import com.odyssey.fitnessapp.db.Session_exercise
 import com.odyssey.fitnessapp.db.User_profile
 import com.odyssey.fitnessapp.db.Workout_set
 import kotlinx.coroutines.CoroutineDispatcher
@@ -21,6 +22,7 @@ class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher) {
             rest_secondsAdapter = IntColumnAdapter,
             superset_groupAdapter = IntColumnAdapter,
         ),
+        session_exerciseAdapter = Session_exercise.Adapter(positionAdapter = IntColumnAdapter),
         workout_setAdapter = Workout_set.Adapter(
             set_numberAdapter = IntColumnAdapter,
             repsAdapter = IntColumnAdapter,
@@ -40,6 +42,7 @@ class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher) {
         db.transaction {
             db.outboxQueries.deleteAll()
             db.personalRecordQueries.deleteAll()
+            db.workoutSessionQueries.deleteAllSessionExercises()
             db.workoutSessionQueries.deleteAllSets()
             db.workoutSessionQueries.deleteAll()
             db.routineQueries.deleteAllExercises()

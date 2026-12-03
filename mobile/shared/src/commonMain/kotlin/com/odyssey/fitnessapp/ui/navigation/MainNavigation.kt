@@ -1,0 +1,174 @@
+package com.odyssey.fitnessapp.ui.navigation
+
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.odyssey.fitnessapp.AppContainer
+import com.odyssey.fitnessapp.ui.Strings
+import com.odyssey.fitnessapp.ui.components.AppIcons
+import com.odyssey.fitnessapp.ui.history.HistoryScreen
+import com.odyssey.fitnessapp.ui.history.HistoryViewModel
+import com.odyssey.fitnessapp.ui.history.SessionDetailScreen
+import com.odyssey.fitnessapp.ui.history.SessionDetailViewModel
+import com.odyssey.fitnessapp.ui.library.ExerciseDetailScreen
+import com.odyssey.fitnessapp.ui.library.ExerciseDetailViewModel
+import com.odyssey.fitnessapp.ui.library.ExercisePickerScreen
+import com.odyssey.fitnessapp.ui.library.LibraryScreen
+import com.odyssey.fitnessapp.ui.library.LibraryViewModel
+import com.odyssey.fitnessapp.ui.profile.ProfileScreen
+import com.odyssey.fitnessapp.ui.profile.ProfileViewModel
+import com.odyssey.fitnessapp.ui.routine.RoutineEditorScreen
+import com.odyssey.fitnessapp.ui.routine.RoutineEditorViewModel
+import com.odyssey.fitnessapp.ui.workout.ActiveWorkoutScreen
+import com.odyssey.fitnessapp.ui.workout.ActiveWorkoutViewModel
+import com.odyssey.fitnessapp.ui.workout.WorkoutHomeScreen
+import com.odyssey.fitnessapp.ui.workout.WorkoutHomeViewModel
+
+private data class Tab(val route: Any, val label: String, val icon: ImageVector)
+
+private val tabs = listOf(
+    Tab(WorkoutTab, Strings.tabWorkout, AppIcons.Fitness),
+    Tab(HistoryTab, Strings.tabHistory, AppIcons.History),
+    Tab(ExercisesTab, Strings.tabExercises, AppIcons.List),
+    Tab(ProfileTab, Strings.tabProfile, AppIcons.Person),
+)
+
+/** The signed-in app: four tabs, plus full-screen flows (workout, editor, details) on top of them. */
+@Composable
+fun MainNavigation(container: AppContainer) {
+    val navController = rememberNavController()
+    val backStack by navController.currentBackStackEntryAsState()
+    val destination = backStack?.destination
+    val onTab = tabs.any { tab -> destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true }
+
+    Scaffold(
+        bottomBar = {
+            if (onTab) {
+                NavigationBar {
+                    tabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true,
+                            onClick = { navController.openTab(tab.route) },
+                            icon = { Icon(tab.icon, contentDescription = null) },
+                            label = { Text(tab.label) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(
+            navController = navController,
+            startDestination = WorkoutTab,
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+        ) {
+            composable<WorkoutTab> {
+                WorkoutHomeScreen(
+                    viewModel = viewModel { WorkoutHomeViewModel(container.routines, container.workouts, container.sync) },
+                    onOpenWorkout = { navController.navigate(ActiveWorkoutRoute) { launchSingleTop = true } },
+                    onEditRoutine = { navController.navigate(RoutineEditorRoute(it)) },
+                )
+            }
+            composable<HistoryTab> {
+                HistoryScreen(
+                    viewModel = viewModel { HistoryViewModel(container.workouts, container.profile) },
+                    onOpen = { navController.navigate(SessionDetailRoute(it)) },
+                )
+            }
+            composable<ExercisesTab> {
+                LibraryScreen(
+                    viewModel = viewModel { LibraryViewModel(container.exercises, container.sync) },
+                    onExerciseClick = { navController.navigate(ExerciseDetailRoute(it)) },
+                )
+            }
+            composable<ProfileTab> {
+                ProfileScreen(viewModel { ProfileViewModel(container.profile, container.auth, container.sync, container.syncEngine) })
+            }
+            composable<ActiveWorkoutRoute> { entry ->
+                val picked by entry.savedStateHandle.getStateFlow<String?>(PICKED_EXERCISE_KEY, null).collectAsStateWithLifecycle()
+                ActiveWorkoutScreen(
+                    viewModel = viewModel {
+                        ActiveWorkoutViewModel(container.workouts, container.profile, container.restTimer, container.sync)
+                    },
+                    pickedExerciseId = picked,
+                    onPickedExerciseConsumed = { entry.savedStateHandle[PICKED_EXERCISE_KEY] = null },
+                    onPickExercise = { navController.navigate(ExercisePickerRoute) },
+                    onClose = { navController.popBackStack() },
+                )
+            }
+            composable<RoutineEditorRoute> { entry ->
+                val route = entry.toRoute<RoutineEditorRoute>()
+                val viewModel = viewModel {
+                    RoutineEditorViewModel(route.routineId, container.routines, container.exercises, container.sync)
+                }
+                val picked by entry.savedStateHandle.getStateFlow<String?>(PICKED_EXERCISE_KEY, null).collectAsStateWithLifecycle()
+                LaunchedEffect(picked) {
+                    picked?.let {
+                        viewModel.addExercise(it)
+                        entry.savedStateHandle[PICKED_EXERCISE_KEY] = null
+                    }
+                }
+                RoutineEditorScreen(
+                    viewModel = viewModel,
+                    onPickExercise = { navController.navigate(ExercisePickerRoute) },
+                    onDone = { navController.popBackStack() },
+                )
+            }
+            composable<ExercisePickerRoute> {
+                ExercisePickerScreen(
+                    viewModel = viewModel { LibraryViewModel(container.exercises, container.sync) },
+                    onPicked = { id ->
+                        navController.previousBackStackEntry?.savedStateHandle?.set(PICKED_EXERCISE_KEY, id)
+                        navController.popBackStack()
+                    },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<SessionDetailRoute> { entry ->
+                val route = entry.toRoute<SessionDetailRoute>()
+                SessionDetailScreen(
+                    viewModel = viewModel { SessionDetailViewModel(route.sessionId, container.workouts, container.profile, container.sync) },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<ExerciseDetailRoute> { entry ->
+                val route = entry.toRoute<ExerciseDetailRoute>()
+                ExerciseDetailScreen(
+                    viewModel = viewModel {
+                        ExerciseDetailViewModel(route.exerciseId, container.exercises, container.workouts, container.profile)
+                    },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+    }
+}
+
+/** Standard bottom-navigation behaviour: one copy of each tab, state kept when switching. */
+private fun NavHostController.openTab(route: Any) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}

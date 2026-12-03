@@ -10,6 +10,7 @@ import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -70,6 +71,13 @@ class FitnessApi(
      */
     suspend fun currentUser(token: String): UserDto = call {
         client.get("$baseUrl/api/users/me") { bearerAuth(token) }.bodyOrThrow()
+    }
+
+    suspend fun updateWeightUnit(weightUnit: String): UserDto = call {
+        client.patch("$baseUrl/api/users/me") {
+            authorize()
+            json(UpdateUserDto(weightUnit))
+        }.bodyOrThrow()
     }
 
     suspend fun push(request: SyncPushRequestDto): SyncPushResponseDto = call {

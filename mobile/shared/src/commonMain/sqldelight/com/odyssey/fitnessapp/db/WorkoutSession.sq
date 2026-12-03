@@ -19,9 +19,90 @@ CREATE TABLE workout_set (
 
 CREATE INDEX workout_set_session ON workout_set (session_id);
 CREATE INDEX workout_set_exercise ON workout_set (exercise_id);
+CREATE INDEX workout_session_started_at ON workout_session (started_at);
+
+-- Local only (not synced): the order of exercises on the workout screen, including exercises
+-- added to a workout that have no sets yet.
+CREATE TABLE session_exercise (
+    session_id TEXT NOT NULL,
+    exercise_id TEXT NOT NULL,
+    position INTEGER AS kotlin.Int NOT NULL,
+    PRIMARY KEY (session_id, exercise_id)
+);
 
 selectById:
 SELECT * FROM workout_session WHERE id = ?;
+
+selectActive:
+SELECT * FROM workout_session WHERE ended_at IS NULL ORDER BY started_at DESC LIMIT 1;
+
+selectFinished:
+SELECT s.id, s.routine_id, s.started_at, s.ended_at, r.name AS routine_name,
+       (SELECT count(*) FROM workout_set ws WHERE ws.session_id = s.id AND ws.warmup = 0) AS working_sets,
+       (SELECT coalesce(sum(ws.weight_grams * ws.reps), 0) FROM workout_set ws
+        WHERE ws.session_id = s.id AND ws.warmup = 0) AS volume_milli
+FROM workout_session s
+LEFT JOIN routine r ON r.id = s.routine_id
+WHERE s.ended_at IS NOT NULL
+ORDER BY s.started_at DESC;
+
+selectFinishedExerciseNames:
+SELECT DISTINCT ws.session_id, e.name
+FROM workout_set ws
+JOIN workout_session s ON s.id = ws.session_id
+JOIN exercise e ON e.id = ws.exercise_id
+WHERE s.ended_at IS NOT NULL
+ORDER BY e.name COLLATE NOCASE;
+
+-- Most recent sessions (other than :excludeSessionId) in which the exercise was performed;
+-- with :requireWorking = 1, sessions where it only had warmup sets are skipped.
+selectRecentWithExercise:
+SELECT s.* FROM workout_session s
+WHERE s.id <> :excludeSessionId
+  AND EXISTS (SELECT 1 FROM workout_set ws
+              WHERE ws.session_id = s.id AND ws.exercise_id = :exerciseId
+                AND (:requireWorking = 0 OR ws.warmup = 0))
+ORDER BY s.started_at DESC
+LIMIT :limit;
+
+selectSetsForExercise:
+SELECT * FROM workout_set WHERE session_id = ? AND exercise_id = ? ORDER BY set_number;
+
+selectSetById:
+SELECT * FROM workout_set WHERE id = ?;
+
+finish:
+UPDATE workout_session SET ended_at = ?, modified_at = ? WHERE id = ?;
+
+touch:
+UPDATE workout_session SET modified_at = ? WHERE id = ?;
+
+updateSet:
+UPDATE workout_set SET weight_grams = ?, reps = ?, warmup = ? WHERE id = ?;
+
+renumberSet:
+UPDATE workout_set SET set_number = ? WHERE id = ?;
+
+deleteSet:
+DELETE FROM workout_set WHERE id = ?;
+
+deleteSetsForExercise:
+DELETE FROM workout_set WHERE session_id = ? AND exercise_id = ?;
+
+selectSessionExercises:
+SELECT * FROM session_exercise WHERE session_id = ? ORDER BY position;
+
+insertSessionExercise:
+INSERT OR IGNORE INTO session_exercise (session_id, exercise_id, position) VALUES (?, ?, ?);
+
+deleteSessionExercise:
+DELETE FROM session_exercise WHERE session_id = ? AND exercise_id = ?;
+
+deleteSessionExercises:
+DELETE FROM session_exercise WHERE session_id = ?;
+
+deleteAllSessionExercises:
+DELETE FROM session_exercise;
 
 selectSets:
 SELECT * FROM workout_set WHERE session_id = ? ORDER BY set_number, id;

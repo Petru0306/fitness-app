@@ -1,0 +1,204 @@
+package com.odyssey.fitnessapp.data.repository
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.odyssey.fitnessapp.core.toEpochMicros
+import com.odyssey.fitnessapp.data.MutableClock
+import com.odyssey.fitnessapp.data.inMemoryDatabase
+import com.odyssey.fitnessapp.data.local.LocalDatabase
+import com.odyssey.fitnessapp.data.seedLibrary
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+class WorkoutRepositoryTest {
+    private var driver: JdbcSqliteDriver? = null
+    private val clock = MutableClock()
+
+    @AfterTest
+    fun close() {
+        driver?.close()
+    }
+
+    private fun TestScope.setUp(): Triple<LocalDatabase, WorkoutRepository, RoutineRepository> {
+        val (d, database) = inMemoryDatabase(UnconfinedTestDispatcher(testScheduler))
+        driver = d
+        database.seedLibrary()
+        return Triple(database, WorkoutRepository(database, clock), RoutineRepository(database, clock))
+    }
+
+    private suspend fun RoutineRepository.pushDay(): String = save(
+        RoutineDraft(
+            id = null,
+            name = "Push",
+            exercises = listOf(
+                RoutineExerciseDraft(exerciseId = "ex-bench", exerciseName = "Bench Press", targetSets = 3, targetReps = 5, restSeconds = 180),
+                RoutineExerciseDraft(exerciseId = "ex-fly", exerciseName = "Cable Fly", linkedToNext = true),
+                RoutineExerciseDraft(exerciseId = "ex-dip", exerciseName = "Dip"),
+            ),
+        )
+    )
+
+    @Test
+    fun aWorkoutFromARoutineShowsItsExercisesAndTargetsInOrder() = runTest {
+        val (_, workouts, routines) = setUp()
+        val routineId = routines.pushDay()
+
+        workouts.start(routineId)
+
+        val workout = workouts.observeActive().first()!!
+        assertEquals("Push", workout.routineName)
+        assertEquals(listOf("ex-bench", "ex-fly", "ex-dip"), workout.exercises.map { it.exerciseId })
+        assertEquals(ExerciseTarget(3, 5, 180, null), workout.exercises[0].target)
+        // Fly + Dip are a superset: same group.
+        assertEquals(workout.exercises[1].target?.supersetGroup, workout.exercises[2].target?.supersetGroup)
+        assertNotNull(workout.exercises[1].target?.supersetGroup)
+    }
+
+    @Test
+    fun startingWhileAWorkoutIsInProgressResumesIt() = runTest {
+        val (_, workouts) = setUp()
+        val first = workouts.start(null)
+        assertEquals(first, workouts.start(null))
+    }
+
+    @Test
+    fun setsAreNumberedPerExerciseAndRenumberedAfterADelete() = runTest {
+        val (_, workouts) = setUp()
+        val id = workouts.start(null)
+        val s1 = workouts.logSet(id, "ex-bench", 100_000, 5, false)
+        workouts.logSet(id, "ex-bench", 100_000, 5, false)
+        workouts.logSet(id, "ex-bench", 100_000, 4, false)
+        workouts.logSet(id, "ex-fly", 20_000, 12, false)
+
+        workouts.deleteSet(s1)
+
+        val bench = workouts.observeActive().first()!!.exercises.first { it.exerciseId == "ex-bench" }
+        assertEquals(listOf(1 to 5, 2 to 4), bench.sets.map { it.setNumber to it.reps })
+    }
+
+    @Test
+    fun everyChangeQueuesTheSessionWithAStrictlyLaterStamp() = runTest {
+        val (database, workouts) = setUp()
+        val id = workouts.start(null)
+        val stamps = mutableListOf<Long>()
+        fun stamp() = database.db.workoutSessionQueries.selectById(id).executeAsOne().modified_at
+
+        stamps += stamp()
+        // Same instant on the clock: stamps must still move forward, or the server would drop the edit.
+        workouts.logSet(id, "ex-bench", 100_000, 5, false).also { stamps += stamp() }
+        workouts.logSet(id, "ex-bench", 100_000, 5, false).also { stamps += stamp() }
+
+        assertEquals(stamps.sorted().distinct(), stamps)
+        val queued = database.db.outboxQueries.selectOne("session", id).executeAsOne()
+        assertEquals("upsert", queued.operation)
+    }
+
+    @Test
+    fun finishingAnEmptyWorkoutDiscardsIt() = runTest {
+        val (database, workouts) = setUp()
+        val id = workouts.start(null)
+
+        assertFalse(workouts.finish(id))
+
+        assertNull(workouts.observeActive().first())
+        assertNull(database.db.workoutSessionQueries.selectById(id).executeAsOneOrNull())
+        assertEquals("delete", database.db.outboxQueries.selectOne("session", id).executeAsOne().operation)
+    }
+
+    @Test
+    fun lastTimeSkipsTheCurrentWorkoutAndWarmupOnlySessionsWhenAsked() = runTest {
+        val (_, workouts) = setUp()
+        val old = workouts.start(null)
+        workouts.logSet(old, "ex-bench", 90_000, 5, false)
+        assertTrue(workouts.finish(old))
+        clock.advance(10.minutes)
+        val warmupOnly = workouts.start(null)
+        workouts.logSet(warmupOnly, "ex-bench", 40_000, 10, true)
+        workouts.finish(warmupOnly)
+        clock.advance(10.minutes)
+        val current = workouts.start(null)
+        workouts.logSet(current, "ex-bench", 100_000, 5, false)
+
+        assertEquals(warmupOnly, workouts.recentPerformances("ex-bench", excludeSessionId = current).single().sessionId)
+        val forSuggestion = workouts.recentPerformances("ex-bench", excludeSessionId = current, requireWorkingSet = true).single()
+        assertEquals(old, forSuggestion.sessionId)
+        assertEquals(90_000, forSuggestion.workingSets.single().weightMilli)
+    }
+
+    @Test
+    fun historyListsFinishedWorkoutsWithTheirTotals() = runTest {
+        val (_, workouts) = setUp()
+        val id = workouts.start(null)
+        workouts.logSet(id, "ex-bench", 40_000, 10, true)
+        workouts.logSet(id, "ex-bench", 100_000, 5, false)
+        workouts.logSet(id, "ex-fly", 20_000, 10, false)
+        clock.advance(45.minutes)
+        workouts.finish(id)
+
+        val entry = workouts.observeHistory().first().single()
+        assertEquals(2, entry.workingSets)
+        assertEquals(100_000L * 5 + 20_000L * 10, entry.volumeMilli) // warmup excluded
+        assertEquals(listOf("Bench Press", "Cable Fly"), entry.exerciseNames)
+        assertEquals(45.minutes, entry.endedAt - entry.startedAt)
+    }
+
+    @Test
+    fun limitsMatchTheServer() = runTest {
+        val (_, workouts) = setUp()
+        val id = workouts.start(null)
+        assertFailsWith<WorkoutLimitException> { workouts.logSet(id, "ex-bench", 1_000_001, 5, false) }
+        assertFailsWith<WorkoutLimitException> { workouts.logSet(id, "ex-bench", 100_000, 0, false) }
+        repeat(WorkoutRepository.MAX_SETS_PER_EXERCISE) { workouts.logSet(id, "ex-bench", 100_000, 5, false) }
+        assertFailsWith<WorkoutLimitException> { workouts.logSet(id, "ex-bench", 100_000, 5, false) }
+    }
+
+    @Test
+    fun deletingARoutineKeepsItsWorkoutsButDetachesThem() = runTest {
+        val (database, workouts, routines) = setUp()
+        val routineId = routines.pushDay()
+        val id = workouts.start(routineId)
+        workouts.logSet(id, "ex-bench", 100_000, 5, false)
+        clock.advance(1.seconds)
+
+        routines.delete(routineId)
+
+        assertNull(database.db.workoutSessionQueries.selectById(id).executeAsOne().routine_id)
+        assertEquals("delete", database.db.outboxQueries.selectOne("routine", routineId).executeAsOne().operation)
+        assertEquals(clock.now().toEpochMicros(), database.db.outboxQueries.selectOne("routine", routineId).executeAsOne().deleted_at)
+    }
+
+    @Test
+    fun routinesRoundTripWithStableChildIdsAndSupersets() = runTest {
+        val (_, _, routines) = setUp()
+        val id = routines.pushDay()
+
+        val loaded = routines.load(id)!!
+        assertEquals(listOf(false, true, false), loaded.exercises.map { it.linkedToNext })
+        routines.save(loaded.copy(name = "Push A"))
+        val reloaded = routines.load(id)!!
+
+        assertEquals(loaded.exercises.map { it.id }, reloaded.exercises.map { it.id })
+        assertEquals("Push A", reloaded.name)
+    }
+
+    @Test
+    fun invalidRoutinesAreRefused() = runTest {
+        val (_, _, routines) = setUp()
+        assertEquals(RoutineProblem.NameMissing, routines.validate(RoutineDraft(null, " ", emptyList())))
+        assertEquals(RoutineProblem.NoExercises, routines.validate(RoutineDraft(null, "Push", emptyList())))
+        val badRest = RoutineExerciseDraft(exerciseId = "ex-bench", exerciseName = "Bench", restSeconds = 3601)
+        assertEquals(RoutineProblem.InvalidTarget(0), routines.validate(RoutineDraft(null, "Push", listOf(badRest))))
+        assertFailsWith<RoutineValidationException> { routines.save(RoutineDraft(null, "Push", listOf(badRest))) }
+    }
+}

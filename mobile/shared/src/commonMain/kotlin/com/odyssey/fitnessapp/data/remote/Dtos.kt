@@ -36,6 +36,9 @@ data class AuthResponseDto(val token: String)
 data class UserDto(val id: String, val email: String, val weightUnit: String)
 
 @Serializable
+data class UpdateUserDto(val weightUnit: String)
+
+@Serializable
 data class ErrorResponseDto(val message: String? = null, val fieldErrors: Map<String, String>? = null)
 
 @Serializable

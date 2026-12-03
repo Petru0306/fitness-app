@@ -16,6 +16,9 @@ import com.odyssey.fitnessapp.data.remote.SyncRoutineExerciseDto
 import com.odyssey.fitnessapp.data.remote.SyncSessionDto
 import com.odyssey.fitnessapp.data.remote.SyncSetDto
 import com.odyssey.fitnessapp.db.Outbox
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToOne
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -44,6 +47,9 @@ class SyncEngine(
         pull()
         report
     }
+
+    fun observePendingChanges(): Flow<Long> =
+        db.outboxQueries.countPending().asFlow().mapToOne(database.io)
 
     suspend fun pendingChanges(): Long = withContext(database.io) {
         db.outboxQueries.countPending().executeAsOne()
@@ -237,6 +243,7 @@ class SyncEngine(
     private fun deleteLocally(type: EntityType, id: String) {
         when (type) {
             EntityType.SESSION -> {
+                db.workoutSessionQueries.deleteSessionExercises(id)
                 db.workoutSessionQueries.deleteSets(id)
                 db.workoutSessionQueries.deleteById(id)
             }

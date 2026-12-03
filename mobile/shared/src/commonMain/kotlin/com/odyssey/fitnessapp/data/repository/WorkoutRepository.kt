@@ -1,0 +1,294 @@
+package com.odyssey.fitnessapp.data.repository
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOneOrNull
+import com.odyssey.fitnessapp.core.instantFromEpochMicros
+import com.odyssey.fitnessapp.core.newId
+import com.odyssey.fitnessapp.core.nowMicros
+import com.odyssey.fitnessapp.data.local.LocalDatabase
+import com.odyssey.fitnessapp.data.sync.EntityType
+import com.odyssey.fitnessapp.data.sync.Operation
+import com.odyssey.fitnessapp.db.Workout_session
+import com.odyssey.fitnessapp.db.Workout_set
+import com.odyssey.fitnessapp.domain.SetResult
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withContext
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+data class LoggedSet(val id: String, val setNumber: Int, val weightMilli: Long, val reps: Int, val warmup: Boolean)
+
+/** The routine's plan for an exercise; null for exercises added freely during a workout. */
+data class ExerciseTarget(val targetSets: Int, val targetReps: Int, val restSeconds: Int, val supersetGroup: Int?)
+
+data class WorkoutExercise(
+    val exerciseId: String,
+    val name: String,
+    val target: ExerciseTarget?,
+    val sets: List<LoggedSet>,
+)
+
+data class Workout(
+    val id: String,
+    val routineId: String?,
+    val routineName: String?,
+    val startedAt: Instant,
+    val endedAt: Instant?,
+    val exercises: List<WorkoutExercise>,
+)
+
+/** One earlier workout's sets for a single exercise. */
+data class Performance(val sessionId: String, val startedAt: Instant, val sets: List<LoggedSet>) {
+    val workingSets: List<SetResult> get() = sets.filter { !it.warmup }.map { SetResult(it.weightMilli, it.reps) }
+}
+
+data class HistoryEntry(
+    val id: String,
+    val routineName: String?,
+    val startedAt: Instant,
+    val endedAt: Instant,
+    val workingSets: Long,
+    val volumeMilli: Long,
+    val exerciseNames: List<String>,
+)
+
+class WorkoutLimitException(message: String) : IllegalArgumentException(message)
+
+/**
+ * Workouts are recorded entirely on the device (they must work without signal in a gym); every
+ * change bumps the session's modifiedAt and queues it for the next sync.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class WorkoutRepository(
+    private val database: LocalDatabase,
+    private val clock: Clock = Clock.System,
+) {
+    private val db get() = database.db
+
+    // ------------------------------------------------------------------ reading
+
+    /** The workout in progress (at most one), live. */
+    fun observeActive(): Flow<Workout?> =
+        db.workoutSessionQueries.selectActive().asFlow().mapToOneOrNull(database.io)
+            .flatMapLatest { session -> if (session == null) flowOf(null) else observeWorkout(session) }
+
+    fun observeWorkout(sessionId: String): Flow<Workout?> =
+        db.workoutSessionQueries.selectById(sessionId).asFlow().mapToOneOrNull(database.io)
+            .flatMapLatest { session -> if (session == null) flowOf(null) else observeWorkout(session) }
+
+    private fun observeWorkout(session: Workout_session): Flow<Workout> {
+        val routineId = session.routine_id
+        return combine(
+            db.workoutSessionQueries.selectSets(session.id).asFlow().mapToList(database.io),
+            db.workoutSessionQueries.selectSessionExercises(session.id).asFlow().mapToList(database.io),
+            db.exerciseQueries.selectLibrary().asFlow().mapToList(database.io),
+            if (routineId == null) flowOf(emptyList()) else db.routineQueries.selectExercises(routineId).asFlow().mapToList(database.io),
+            if (routineId == null) flowOf(null) else db.routineQueries.selectById(routineId).asFlow().mapToOneOrNull(database.io),
+        ) { sets, order, library, routineExercises, routine ->
+            val names = library.associate { it.id to it.name }
+            val targets = routineExercises.groupBy { it.exercise_id }.mapValues { (_, rows) ->
+                rows.first().let { ExerciseTarget(it.target_sets, it.target_reps, it.rest_seconds, it.superset_group) }
+            }
+            val setsByExercise = sets.groupBy { it.exercise_id }
+
+            // Screen order: the device's own order, then the routine's, then anything else with sets
+            // (e.g. a workout recorded on another device).
+            val ordered = LinkedHashSet<String>()
+            order.forEach { ordered += it.exercise_id }
+            routineExercises.forEach { ordered += it.exercise_id }
+            setsByExercise.keys.sortedBy { names[it]?.lowercase() ?: it }.forEach { ordered += it }
+
+            Workout(
+                id = session.id,
+                routineId = routineId,
+                routineName = routine?.name,
+                startedAt = instantFromEpochMicros(session.started_at),
+                endedAt = session.ended_at?.let(::instantFromEpochMicros),
+                exercises = ordered.map { exerciseId ->
+                    WorkoutExercise(
+                        exerciseId = exerciseId,
+                        name = names[exerciseId] ?: "?",
+                        target = targets[exerciseId],
+                        sets = setsByExercise[exerciseId].orEmpty().map { it.toLoggedSet() },
+                    )
+                },
+            )
+        }
+    }
+
+    /**
+     * The most recent earlier workouts containing the exercise, newest first. With
+     * [requireWorkingSet], workouts where it only had warmup sets are skipped (for suggestions).
+     */
+    suspend fun recentPerformances(
+        exerciseId: String,
+        excludeSessionId: String? = null,
+        requireWorkingSet: Boolean = false,
+        limit: Long = 1,
+    ): List<Performance> = withContext(database.io) {
+        db.workoutSessionQueries
+            .selectRecentWithExercise(excludeSessionId ?: "", exerciseId, if (requireWorkingSet) 1L else 0L, limit)
+            .executeAsList()
+            .map { session ->
+                Performance(
+                    sessionId = session.id,
+                    startedAt = instantFromEpochMicros(session.started_at),
+                    sets = db.workoutSessionQueries.selectSetsForExercise(session.id, exerciseId).executeAsList()
+                        .map { it.toLoggedSet() },
+                )
+            }
+    }
+
+    fun observeHistory(): Flow<List<HistoryEntry>> = combine(
+        db.workoutSessionQueries.selectFinished().asFlow().mapToList(database.io),
+        db.workoutSessionQueries.selectFinishedExerciseNames().asFlow().mapToList(database.io),
+    ) { sessions, names ->
+        val namesBySession = names.groupBy({ it.session_id }, { it.name })
+        sessions.map {
+            HistoryEntry(
+                id = it.id,
+                routineName = it.routine_name,
+                startedAt = instantFromEpochMicros(it.started_at),
+                endedAt = instantFromEpochMicros(it.ended_at),
+                workingSets = it.working_sets,
+                volumeMilli = it.volume_milli,
+                exerciseNames = namesBySession[it.id].orEmpty(),
+            )
+        }
+    }
+
+    // ------------------------------------------------------------------ changing
+
+    /** Starts a workout, optionally from a routine. If one is already in progress, returns it instead. */
+    suspend fun start(routineId: String?): String = withContext(database.io) {
+        db.transactionWithResult {
+            db.workoutSessionQueries.selectActive().executeAsOneOrNull()?.let { return@transactionWithResult it.id }
+            val id = newId()
+            val now = clock.nowMicros()
+            val routine = routineId?.let { db.routineQueries.selectById(it).executeAsOneOrNull() }
+            db.workoutSessionQueries.upsert(id, routine?.id, now, null, now)
+            routine?.let { r ->
+                db.routineQueries.selectExercises(r.id).executeAsList()
+                    .map { it.exercise_id }.distinct()
+                    .forEachIndexed { position, exerciseId ->
+                        db.workoutSessionQueries.insertSessionExercise(id, exerciseId, position)
+                    }
+            }
+            db.outboxQueries.enqueue(EntityType.SESSION.wire, id, Operation.UPSERT, null, now)
+            id
+        }
+    }
+
+    /** Adds an exercise to the workout's screen; it is synced once it has sets. */
+    suspend fun addExercise(sessionId: String, exerciseId: String) = withContext(database.io) {
+        db.transaction {
+            val position = db.workoutSessionQueries.selectSessionExercises(sessionId).executeAsList().size
+            db.workoutSessionQueries.insertSessionExercise(sessionId, exerciseId, position)
+        }
+    }
+
+    suspend fun removeExercise(sessionId: String, exerciseId: String) = withContext(database.io) {
+        db.transaction {
+            val hadSets = db.workoutSessionQueries.selectSetsForExercise(sessionId, exerciseId).executeAsList().isNotEmpty()
+            db.workoutSessionQueries.deleteSetsForExercise(sessionId, exerciseId)
+            db.workoutSessionQueries.deleteSessionExercise(sessionId, exerciseId)
+            if (hadSets) touch(sessionId)
+        }
+    }
+
+    suspend fun logSet(sessionId: String, exerciseId: String, weightMilli: Long, reps: Int, warmup: Boolean): String =
+        withContext(database.io) {
+            checkSet(weightMilli, reps)
+            db.transactionWithResult {
+                val existing = db.workoutSessionQueries.selectSetsForExercise(sessionId, exerciseId).executeAsList()
+                if (existing.size >= MAX_SETS_PER_EXERCISE) {
+                    throw WorkoutLimitException("At most $MAX_SETS_PER_EXERCISE sets per exercise")
+                }
+                if (db.workoutSessionQueries.selectSets(sessionId).executeAsList().size >= MAX_SETS_PER_WORKOUT) {
+                    throw WorkoutLimitException("At most $MAX_SETS_PER_WORKOUT sets per workout")
+                }
+                val id = newId()
+                val position = db.workoutSessionQueries.selectSessionExercises(sessionId).executeAsList().size
+                db.workoutSessionQueries.insertSessionExercise(sessionId, exerciseId, position)
+                db.workoutSessionQueries.insertSet(id, sessionId, exerciseId, existing.size + 1, weightMilli, reps, warmup)
+                touch(sessionId)
+                id
+            }
+        }
+
+    suspend fun updateSet(setId: String, weightMilli: Long, reps: Int, warmup: Boolean) = withContext(database.io) {
+        checkSet(weightMilli, reps)
+        db.transaction {
+            val set = db.workoutSessionQueries.selectSetById(setId).executeAsOneOrNull() ?: return@transaction
+            db.workoutSessionQueries.updateSet(weightMilli, reps, warmup, setId)
+            touch(set.session_id)
+        }
+    }
+
+    /** Removes a set and renumbers the exercise's remaining sets (1, 2, 3 ...). */
+    suspend fun deleteSet(setId: String) = withContext(database.io) {
+        db.transaction {
+            val set = db.workoutSessionQueries.selectSetById(setId).executeAsOneOrNull() ?: return@transaction
+            db.workoutSessionQueries.deleteSet(setId)
+            db.workoutSessionQueries.selectSetsForExercise(set.session_id, set.exercise_id).executeAsList()
+                .forEachIndexed { index, remaining ->
+                    if (remaining.set_number != index + 1) db.workoutSessionQueries.renumberSet(index + 1, remaining.id)
+                }
+            touch(set.session_id)
+        }
+    }
+
+    /** Ends the workout. One without any sets is discarded instead: there is nothing to keep. */
+    suspend fun finish(sessionId: String): Boolean = withContext(database.io) {
+        val hasSets = db.workoutSessionQueries.selectSets(sessionId).executeAsList().isNotEmpty()
+        if (!hasSets) {
+            delete(sessionId)
+            return@withContext false
+        }
+        db.transaction {
+            val previous = db.workoutSessionQueries.selectById(sessionId).executeAsOneOrNull()?.modified_at
+            val stamp = clock.nextStamp(previous)
+            db.workoutSessionQueries.finish(stamp, stamp, sessionId)
+            db.outboxQueries.enqueue(EntityType.SESSION.wire, sessionId, Operation.UPSERT, null, stamp)
+        }
+        true
+    }
+
+    /** Discards an in-progress workout or deletes a past one, here and (after sync) everywhere. */
+    suspend fun delete(sessionId: String) = withContext(database.io) {
+        val now = clock.nowMicros()
+        db.transaction {
+            db.workoutSessionQueries.deleteSessionExercises(sessionId)
+            db.workoutSessionQueries.deleteSets(sessionId)
+            db.workoutSessionQueries.deleteById(sessionId)
+            db.outboxQueries.enqueue(EntityType.SESSION.wire, sessionId, Operation.DELETE, now, now)
+        }
+    }
+
+    private fun touch(sessionId: String) {
+        val previous = db.workoutSessionQueries.selectById(sessionId).executeAsOneOrNull()?.modified_at ?: return
+        val stamp = clock.nextStamp(previous)
+        db.workoutSessionQueries.touch(stamp, sessionId)
+        db.outboxQueries.enqueue(EntityType.SESSION.wire, sessionId, Operation.UPSERT, null, stamp)
+    }
+
+    private fun checkSet(weightMilli: Long, reps: Int) {
+        if (weightMilli !in 0..MAX_WEIGHT_MILLI) throw WorkoutLimitException("Weight must be 0-1000 kg")
+        if (reps !in 1..MAX_REPS) throw WorkoutLimitException("Reps must be 1-$MAX_REPS")
+    }
+
+    private fun Workout_set.toLoggedSet() = LoggedSet(id, set_number, weight_grams, reps, warmup)
+
+    companion object {
+        /** Server limits (SyncSet / SyncSession): weightKg ≤ 1000, reps 1-1000, setNumber ≤ 100, ≤ 500 sets. */
+        const val MAX_WEIGHT_MILLI = 1_000_000L
+        const val MAX_REPS = 1000
+        const val MAX_SETS_PER_EXERCISE = 100
+        const val MAX_SETS_PER_WORKOUT = 500
+    }
+}
