@@ -38,6 +38,12 @@ public class TombstoneService {
                 .map(SyncTombstone::getDeletedAt);
     }
 
+    /** A client lost to this deletion (STALE): make sure its next pull delivers the deletion. */
+    public void requestResend(UUID userId, SyncEntityType entityType, UUID entityId) {
+        repository.findByUserIdAndEntityTypeAndEntityId(userId, entityType, entityId)
+                .ifPresent(SyncTombstone::requestResend);
+    }
+
     /** An entity re-created by an edit newer than its deletion is no longer deleted. */
     public void clear(UUID userId, SyncEntityType entityType, UUID entityId) {
         repository.findByUserIdAndEntityTypeAndEntityId(userId, entityType, entityId)

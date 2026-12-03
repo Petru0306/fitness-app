@@ -59,6 +59,11 @@ public class SyncTombstone {
         }
     }
 
+    /** See {@link com.odyssey.fitnessapp.common.SyncableEntity#requestResend()}. */
+    void requestResend() {
+        this.recordedAt = OffsetDateTime.now();
+    }
+
     public UUID getId() {
         return id;
     }

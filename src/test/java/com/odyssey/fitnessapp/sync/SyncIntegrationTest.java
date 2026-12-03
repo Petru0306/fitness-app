@@ -112,6 +112,35 @@ class SyncIntegrationTest {
     }
 
     @Test
+    void aStaleClientGetsTheServerVersionOnItsNextIncrementalPull() {
+        UUID sessionId = UUID.randomUUID();
+        push(session(sessionId, null, t0.plusMinutes(10), set(bench, 1, "100", 5)));
+        // The server version is older than this client's cursor, so a plain incremental pull would skip it.
+        jdbc.update("UPDATE workout_sessions SET updated_at = now() - interval '1 hour' WHERE id = ?", sessionId);
+        OffsetDateTime cursor = syncService.pull(user.getId(), null).cursor();
+
+        assertThat(push(session(sessionId, null, t0.plusMinutes(5), set(bench, 1, "80", 5)))).isEqualTo(Status.STALE);
+
+        assertThat(syncService.pull(user.getId(), cursor).sessions()).singleElement().satisfies(s -> {
+            assertThat(s.modifiedAt()).isEqualTo(t0.plusMinutes(10));
+            assertThat(s.sets().get(0).weightKg()).isEqualByComparingTo("100");
+        });
+    }
+
+    @Test
+    void aStaleEditOfADeletedEntityGetsTheDeletionOnItsNextIncrementalPull() {
+        UUID sessionId = UUID.randomUUID();
+        push(session(sessionId, null, t0, set(bench, 1, "100", 5)));
+        syncService.push(user, new SyncPushRequest(null, null, null, List.of(new SyncDeletion("session", sessionId, t0.plusMinutes(10)))));
+        jdbc.update("UPDATE sync_tombstones SET recorded_at = now() - interval '1 hour' WHERE entity_id = ?", sessionId);
+        OffsetDateTime cursor = syncService.pull(user.getId(), null).cursor();
+
+        assertThat(push(session(sessionId, null, t0.plusMinutes(5), set(bench, 1, "100", 5)))).isEqualTo(Status.STALE);
+
+        assertThat(syncService.pull(user.getId(), cursor).deletions()).extracting(SyncDeletion::id).containsExactly(sessionId);
+    }
+
+    @Test
     void removingAndRenumberingSetsThroughSyncRecomputesRecords() {
         UUID sessionId = UUID.randomUUID();
         SyncSet a = set(bench, 1, "100", 5);

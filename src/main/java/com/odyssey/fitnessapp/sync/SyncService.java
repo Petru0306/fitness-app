@@ -2,6 +2,7 @@ package com.odyssey.fitnessapp.sync;
 
 import com.odyssey.fitnessapp.auth.UserRepository;
 import com.odyssey.fitnessapp.common.ResourceNotFoundException;
+import com.odyssey.fitnessapp.common.SyncableEntity;
 import com.odyssey.fitnessapp.exercise.Exercise;
 import com.odyssey.fitnessapp.exercise.ExerciseRepository;
 import com.odyssey.fitnessapp.exercise.MuscleGroup;
@@ -171,7 +172,7 @@ public class SyncService {
                 return SyncItemResult.rejected(EXERCISE, dto.id(), "Not one of your custom exercises");
             }
             if (!modifiedAt.isAfter(exercise.getModifiedAt())) {
-                return notNewer(EXERCISE, dto.id(), modifiedAt, exercise.getModifiedAt());
+                return notNewer(EXERCISE, exercise, modifiedAt);
             }
             exercise.setName(dto.name());
             exercise.setMuscleGroup(muscleGroup);
@@ -181,6 +182,7 @@ public class SyncService {
 
         Optional<OffsetDateTime> deletedAt = tombstoneService.deletedAt(user.getId(), EXERCISE, dto.id());
         if (deletedAt.isPresent() && !modifiedAt.isAfter(deletedAt.get())) {
+            tombstoneService.requestResend(user.getId(), EXERCISE, dto.id());
             return SyncItemResult.stale(EXERCISE, dto.id(), "Deleted after this change");
         }
         Exercise exercise = new Exercise(dto.id(), muscleGroup, dto.name(), true);
@@ -201,11 +203,12 @@ public class SyncService {
                 return SyncItemResult.rejected(ROUTINE, dto.id(), "Not one of your routines");
             }
             if (!modifiedAt.isAfter(existing.get().getModifiedAt())) {
-                return notNewer(ROUTINE, dto.id(), modifiedAt, existing.get().getModifiedAt());
+                return notNewer(ROUTINE, existing.get(), modifiedAt);
             }
         } else {
             deletedAt = tombstoneService.deletedAt(user.getId(), ROUTINE, dto.id());
             if (deletedAt.isPresent() && !modifiedAt.isAfter(deletedAt.get())) {
+                tombstoneService.requestResend(user.getId(), ROUTINE, dto.id());
                 return SyncItemResult.stale(ROUTINE, dto.id(), "Deleted after this change");
             }
         }
@@ -244,11 +247,12 @@ public class SyncService {
                 return SyncItemResult.rejected(SESSION, dto.id(), "Not one of your sessions");
             }
             if (!modifiedAt.isAfter(existing.get().getModifiedAt())) {
-                return notNewer(SESSION, dto.id(), modifiedAt, existing.get().getModifiedAt());
+                return notNewer(SESSION, existing.get(), modifiedAt);
             }
         } else {
             deletedAt = tombstoneService.deletedAt(user.getId(), SESSION, dto.id());
             if (deletedAt.isPresent() && !modifiedAt.isAfter(deletedAt.get())) {
+                tombstoneService.requestResend(user.getId(), SESSION, dto.id());
                 return SyncItemResult.stale(SESSION, dto.id(), "Deleted after this change");
             }
         }
@@ -302,6 +306,7 @@ public class SyncService {
                     yield SyncItemResult.rejected(SESSION, dto.id(), "Not one of your sessions");
                 }
                 if (session.getModifiedAt().isAfter(deletedAt)) {
+                    session.requestResend();
                     yield SyncItemResult.stale(SESSION, dto.id(), "Changed after this deletion");
                 }
                 workoutSessionService.delete(session, deletedAt);
@@ -315,7 +320,8 @@ public class SyncService {
                         yield SyncItemResult.rejected(ROUTINE, dto.id(), "Not one of your routines");
                     }
                     if (routine.getModifiedAt().isAfter(deletedAt)) {
-                        yield SyncItemResult.stale(ROUTINE, dto.id(), "Changed after this deletion");
+                        routine.requestResend();
+                    yield SyncItemResult.stale(ROUTINE, dto.id(), "Changed after this deletion");
                     }
                     routineRepository.delete(routine);
                     routineRepository.flush();
@@ -331,7 +337,8 @@ public class SyncService {
                         yield SyncItemResult.rejected(EXERCISE, dto.id(), "Not one of your custom exercises");
                     }
                     if (exercise.getModifiedAt().isAfter(deletedAt)) {
-                        yield SyncItemResult.stale(EXERCISE, dto.id(), "Changed after this deletion");
+                        exercise.requestResend();
+                    yield SyncItemResult.stale(EXERCISE, dto.id(), "Changed after this deletion");
                     }
                     exerciseRepository.delete(exercise);
                     try {
@@ -411,11 +418,16 @@ public class SyncService {
         return normalized;
     }
 
-    /** Equal timestamps mean the same change was pushed again: idempotent success, not a conflict. */
-    private static SyncItemResult notNewer(SyncEntityType type, UUID id, OffsetDateTime incoming, OffsetDateTime stored) {
-        return incoming.isEqual(stored)
-                ? SyncItemResult.applied(type, id)
-                : SyncItemResult.stale(type, id, "The server has a newer change");
+    /**
+     * Equal timestamps mean the same change was pushed again: idempotent success, not a conflict.
+     * Otherwise the client loses; its next pull must bring the server's version, so resend it.
+     */
+    private static SyncItemResult notNewer(SyncEntityType type, SyncableEntity stored, OffsetDateTime incoming) {
+        if (incoming.isEqual(stored.getModifiedAt())) {
+            return SyncItemResult.applied(type, stored.getId());
+        }
+        stored.requestResend();
+        return SyncItemResult.stale(type, stored.getId(), "The server has a newer change");
     }
 
     private static boolean isOwnCustom(Exercise exercise, User user) {

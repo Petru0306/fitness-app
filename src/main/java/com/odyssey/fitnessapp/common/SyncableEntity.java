@@ -79,6 +79,16 @@ public abstract class SyncableEntity implements Persistable<UUID> {
         this.modifiedAt = OffsetDateTime.now();
     }
 
+    /**
+     * Makes the next incremental pull include this entity again without changing it — used when
+     * a client's push loses a conflict (STALE): the client drops its change and relies on the pull
+     * to get the server's version, which its cursor may already be past.
+     */
+    public void requestResend() {
+        // Any change to the field makes the row dirty; @UpdateTimestamp then sets it to "now" at flush.
+        this.updatedAt = OffsetDateTime.now();
+    }
+
     /** Records a change made on a client at the given (client clock) time. */
     public void markModified(OffsetDateTime clientModifiedAt) {
         this.modifiedAt = Objects.requireNonNull(clientModifiedAt, "clientModifiedAt");
