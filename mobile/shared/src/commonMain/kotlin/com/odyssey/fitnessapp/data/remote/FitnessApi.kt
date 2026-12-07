@@ -33,6 +33,11 @@ class FitnessApi(
     baseUrl: String,
     private val tokenProvider: suspend () -> String?,
     engine: HttpClientEngine? = null,
+    /**
+     * Called with a token the server rejected; returns true when a new token is available to
+     * retry with. Null: rejected requests fail with [ApiException.Unauthorized].
+     */
+    private val tokenRefresher: (suspend (rejected: String) -> Boolean)? = null,
 ) {
     private val baseUrl = baseUrl.trimEnd('/')
 
@@ -48,22 +53,36 @@ class FitnessApi(
         if (engine == null) HttpClient(config) else HttpClient(engine, config)
     }
 
-    suspend fun register(email: String, password: String): String = call {
+    suspend fun register(email: String, password: String): AuthResponseDto = call {
         val response = client.post("$baseUrl/api/auth/register") { json(CredentialsDto(email, password)) }
         when (response.status) {
-            HttpStatusCode.Created, HttpStatusCode.OK -> response.body<AuthResponseDto>().token
+            HttpStatusCode.Created, HttpStatusCode.OK -> response.body<AuthResponseDto>()
             HttpStatusCode.Conflict -> throw ApiException.EmailTaken()
             else -> throw failure(response)
         }
     }
 
-    suspend fun login(email: String, password: String): String = call {
+    suspend fun login(email: String, password: String): AuthResponseDto = call {
         val response = client.post("$baseUrl/api/auth/login") { json(CredentialsDto(email, password)) }
         when (response.status) {
-            HttpStatusCode.OK -> response.body<AuthResponseDto>().token
+            HttpStatusCode.OK -> response.body<AuthResponseDto>()
             HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden -> throw ApiException.InvalidCredentials()
             else -> throw failure(response)
         }
+    }
+
+    /**
+     * Exchanges a refresh token (used up by this call) for a new pair.
+     * [ApiException.Unauthorized]: it's no longer valid, the user must sign in again.
+     */
+    suspend fun refresh(refreshToken: String): AuthResponseDto = call {
+        client.post("$baseUrl/api/auth/refresh") { json(RefreshRequestDto(refreshToken)) }.bodyOrThrow()
+    }
+
+    /** Ends this device's session on the server. */
+    suspend fun logout(refreshToken: String): Unit = call {
+        val response = client.post("$baseUrl/api/auth/logout") { json(RefreshRequestDto(refreshToken)) }
+        if (!response.status.isSuccess()) throw failure(response)
     }
 
     /**
@@ -75,71 +94,94 @@ class FitnessApi(
     }
 
     suspend fun updateWeightUnit(weightUnit: String): UserDto = call {
-        client.patch("$baseUrl/api/users/me") {
-            authorize()
-            json(UpdateUserDto(weightUnit))
+        authorized { token ->
+            client.patch("$baseUrl/api/users/me") {
+                bearerAuth(token)
+                json(UpdateUserDto(weightUnit))
+            }
         }.bodyOrThrow()
     }
 
     suspend fun searchFoods(query: String): FoodSearchResponseDto = call {
-        client.get("$baseUrl/api/foods/search") {
-            authorize()
-            parameter("q", query)
+        authorized { token ->
+            client.get("$baseUrl/api/foods/search") {
+                bearerAuth(token)
+                parameter("q", query)
+            }
         }.bodyOrThrow()
     }
 
     /** Returns the whole goal history after the change. */
     suspend fun setNutritionGoal(goal: NutritionGoalDto): List<NutritionGoalDto> = call {
-        client.put("$baseUrl/api/nutrition/goals") {
-            authorize()
-            json(goal)
+        authorized { token ->
+            client.put("$baseUrl/api/nutrition/goals") {
+                bearerAuth(token)
+                json(goal)
+            }
         }.bodyOrThrow()
     }
 
     suspend fun push(request: SyncPushRequestDto): SyncPushResponseDto = call {
-        client.post("$baseUrl/api/sync/push") {
-            authorize()
-            json(request)
+        authorized { token ->
+            client.post("$baseUrl/api/sync/push") {
+                bearerAuth(token)
+                json(request)
+            }
         }.bodyOrThrow()
     }
 
     suspend fun pull(since: Instant?): SyncPullResponseDto = call {
-        client.get("$baseUrl/api/sync/pull") {
-            authorize()
-            if (since != null) parameter("since", since.toString())
+        authorized { token ->
+            client.get("$baseUrl/api/sync/pull") {
+                bearerAuth(token)
+                if (since != null) parameter("since", since.toString())
+            }
         }.bodyOrThrow()
     }
 
     /** Uploads a progress photo's JPEG; its metadata must already be on the server. Idempotent. */
     suspend fun uploadPhoto(id: String, jpeg: ByteArray): Unit = call {
-        val response = client.put("$baseUrl/api/photos/$id/content") {
-            authorize()
-            contentType(ContentType.Image.JPEG)
-            setBody(jpeg)
+        val response = authorized { token ->
+            client.put("$baseUrl/api/photos/$id/content") {
+                bearerAuth(token)
+                contentType(ContentType.Image.JPEG)
+                setBody(jpeg)
+            }
         }
         if (!response.status.isSuccess()) throw failure(response)
     }
 
     suspend fun downloadPhoto(id: String): ByteArray = call {
-        client.get("$baseUrl/api/photos/$id/content") { authorize() }.bodyOrThrow()
+        authorized { token -> client.get("$baseUrl/api/photos/$id/content") { bearerAuth(token) } }.bodyOrThrow()
     }
 
     suspend fun mealScanStatus(): MealScanStatusDto = call {
-        client.get("$baseUrl/api/meals/scan") { authorize() }.bodyOrThrow()
+        authorized { token -> client.get("$baseUrl/api/meals/scan") { bearerAuth(token) } }.bodyOrThrow()
     }
 
     /** Sends a meal photo for AI estimates. 429 = today's allowance is used up, 503 = scanning unavailable. */
     suspend fun scanMeal(jpeg: ByteArray): MealScanResponseDto = call {
-        client.post("$baseUrl/api/meals/scan") {
-            authorize()
-            contentType(ContentType.Image.JPEG)
-            setBody(jpeg)
+        authorized { token ->
+            client.post("$baseUrl/api/meals/scan") {
+                bearerAuth(token)
+                contentType(ContentType.Image.JPEG)
+                setBody(jpeg)
+            }
         }.bodyOrThrow()
     }
 
-    private suspend fun HttpRequestBuilder.authorize() {
+    /**
+     * Sends a request with the current access token. If the server rejects the token (expired),
+     * asks [tokenRefresher] for a new one and sends the request once more.
+     */
+    private suspend fun authorized(send: suspend (token: String) -> HttpResponse): HttpResponse {
         val token = tokenProvider() ?: throw ApiException.Unauthorized()
-        bearerAuth(token)
+        val response = send(token)
+        if (response.status != HttpStatusCode.Unauthorized && response.status != HttpStatusCode.Forbidden) return response
+        val refresher = tokenRefresher ?: return response
+        if (!refresher(token)) return response
+        val fresh = tokenProvider() ?: throw ApiException.Unauthorized()
+        return send(fresh)
     }
 
     private inline fun <reified T> HttpRequestBuilder.json(body: T) {

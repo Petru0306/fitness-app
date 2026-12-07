@@ -30,7 +30,10 @@ val ApiJson = Json {
 data class CredentialsDto(val email: String, val password: String)
 
 @Serializable
-data class AuthResponseDto(val token: String)
+data class AuthResponseDto(val token: String, val refreshToken: String? = null, val expiresInSeconds: Long? = null)
+
+@Serializable
+data class RefreshRequestDto(val refreshToken: String)
 
 @Serializable
 data class UserDto(val id: String, val email: String, val weightUnit: String)

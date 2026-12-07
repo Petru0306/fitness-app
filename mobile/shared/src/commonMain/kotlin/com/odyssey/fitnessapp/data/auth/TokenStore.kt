@@ -1,7 +1,7 @@
 package com.odyssey.fitnessapp.data.auth
 
 /**
- * Persists the auth token in the platform's secure storage
+ * Persists the session (access + refresh token, as one string) in the platform's secure storage
  * (Android Keystore-encrypted preferences, iOS Keychain).
  */
 interface TokenStore {

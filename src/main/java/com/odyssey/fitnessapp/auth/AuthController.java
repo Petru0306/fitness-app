@@ -21,15 +21,18 @@ public class AuthController {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
+    private final RefreshTokenService refreshTokens;
 
     public AuthController(UserRepository userRepository,
                            PasswordEncoder passwordEncoder,
                            JwtService jwtService,
-                           AuthenticationManager authenticationManager) {
+                           AuthenticationManager authenticationManager,
+                           RefreshTokenService refreshTokens) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.authenticationManager = authenticationManager;
+        this.refreshTokens = refreshTokens;
     }
 
     @PostMapping("/register")
@@ -41,8 +44,7 @@ public class AuthController {
         User user = new User(request.email(), passwordEncoder.encode(request.password()));
         userRepository.save(user);
 
-        String token = jwtService.generateToken(user);
-        return ResponseEntity.status(HttpStatus.CREATED).body(new AuthResponse(token));
+        return ResponseEntity.status(HttpStatus.CREATED).body(signIn(user));
     }
 
     @PostMapping("/login")
@@ -57,7 +59,26 @@ public class AuthController {
         User user = userRepository.findByEmail(request.email())
                 .orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
 
-        String token = jwtService.generateToken(user);
-        return ResponseEntity.ok(new AuthResponse(token));
+        return ResponseEntity.ok(signIn(user));
+    }
+
+    /** A new token pair for a valid refresh token (which is used up); 401 means "sign in again". */
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponse> refresh(@Valid @RequestBody RefreshRequest request) {
+        return refreshTokens.rotate(request.refreshToken())
+                .map(issued -> ResponseEntity.ok(new AuthResponse(
+                        jwtService.generateToken(issued.user()), issued.refreshToken(), jwtService.expirationSeconds())))
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
+    }
+
+    /** Ends this device's session: its refresh token stops working. Always 204. */
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@Valid @RequestBody RefreshRequest request) {
+        refreshTokens.revoke(request.refreshToken());
+        return ResponseEntity.noContent().build();
+    }
+
+    private AuthResponse signIn(User user) {
+        return new AuthResponse(jwtService.generateToken(user), refreshTokens.issue(user), jwtService.expirationSeconds());
     }
 }

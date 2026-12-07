@@ -48,8 +48,12 @@ class AppContainer(
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val database = LocalDatabase(driver, ioDispatcher, photoDirectory)
-    val auth = AuthRepository(tokenStore, database)
-    val api = FitnessApi(apiBaseUrl, tokenProvider = { auth.currentToken() }).also { auth.api = it }
+    val auth = AuthRepository(tokenStore, database, appScope)
+    val api = FitnessApi(
+        apiBaseUrl,
+        tokenProvider = { auth.currentToken() },
+        tokenRefresher = { auth.refreshAfterRejection(it) },
+    ).also { auth.api = it }
     val syncEngine = SyncEngine(database, api)
     val sync = SyncCoordinator(appScope, syncEngine, auth)
     val exercises = ExerciseRepository(database)
