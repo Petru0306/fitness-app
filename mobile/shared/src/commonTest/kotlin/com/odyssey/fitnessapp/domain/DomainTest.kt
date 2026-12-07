@@ -125,3 +125,41 @@ class RoutineRulesTest {
         assertEquals(listOf(false, false), RoutineRules.linkedToNext(listOf(1, 2)))
     }
 }
+
+class NutritionRulesTest {
+    private val n = Nutrients(kcalX100 = 129_00, proteinX100 = 6_30, carbsX100 = 3_40, fatX100 = 10_00)
+
+    @Test
+    fun portionsScaleFromPer100Grams() {
+        val p = NutritionRules.portion(150_00, n)
+        kotlin.test.assertEquals(NutritionTotals(193_50, 9_45, 5_10, 15_00), p)
+        // 33.33 g x 6.30 = 2.09979 g -> 2.10
+        kotlin.test.assertEquals(2_10, NutritionRules.portion(33_33, n).proteinX100)
+    }
+
+    @Test
+    fun totalsRoundOnceNotPerEntry() {
+        // Three portions of 0.505 hundredths each: rounding each would give 3, the exact sum 1.515 gives 2.
+        val tiny = Nutrients(0, 1_01, 0, 0)
+        val total = NutritionRules.total(List(3) { 50L to tiny })
+        kotlin.test.assertEquals(2, total.proteinX100) // 0.01515 -> 0.02
+    }
+
+    @Test
+    fun theGoalInForceIsTheLatestStartedOnOrBeforeTheDay() {
+        val goals = listOf(
+            NutritionGoal(kotlinx.datetime.LocalDate(2026, 12, 5), 2000, 1, 1, 1),
+            NutritionGoal(kotlinx.datetime.LocalDate(2026, 11, 1), 2500, 1, 1, 1),
+        )
+        kotlin.test.assertEquals(null, NutritionRules.goalFor(kotlinx.datetime.LocalDate(2026, 10, 31), goals))
+        kotlin.test.assertEquals(2500, NutritionRules.goalFor(kotlinx.datetime.LocalDate(2026, 12, 4), goals)?.kcal)
+        kotlin.test.assertEquals(2000, NutritionRules.goalFor(kotlinx.datetime.LocalDate(2026, 12, 5), goals)?.kcal)
+    }
+
+    @Test
+    fun wholeNumbersRoundHalfUp() {
+        kotlin.test.assertEquals("194", formatWhole(193_50))
+        kotlin.test.assertEquals("193", formatWhole(193_49))
+        kotlin.test.assertEquals("0", formatWhole(0))
+    }
+}

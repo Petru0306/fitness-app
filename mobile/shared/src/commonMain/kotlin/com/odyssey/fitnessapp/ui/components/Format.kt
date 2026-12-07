@@ -1,6 +1,8 @@
 package com.odyssey.fitnessapp.ui.components
 
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.daysUntil
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration
@@ -35,4 +37,15 @@ fun Duration.clock(): String {
 fun Duration.humanize(): String {
     val minutes = inWholeMinutes.coerceAtLeast(0)
     return if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
+}
+
+/** "12 nov" */
+fun LocalDate.shortDate(): String = "$day ${months[month.ordinal]}"
+
+/** "Azi" / "Ieri" / "Mâine" / "Joi, 12 nov" (with the year when it isn't this year). */
+fun LocalDate.dayLabel(today: LocalDate): String = when (daysUntil(today)) {
+    0 -> com.odyssey.fitnessapp.ui.Strings.today
+    1 -> com.odyssey.fitnessapp.ui.Strings.yesterday
+    -1 -> com.odyssey.fitnessapp.ui.Strings.tomorrow
+    else -> "${weekdays[dayOfWeek.ordinal]}, ${shortDate()}" + if (year != today.year) " $year" else ""
 }

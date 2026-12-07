@@ -24,6 +24,18 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.odyssey.fitnessapp.AppContainer
+import com.odyssey.fitnessapp.domain.Meal
+import com.odyssey.fitnessapp.ui.nutrition.BodyWeightScreen
+import com.odyssey.fitnessapp.ui.nutrition.BodyWeightViewModel
+import com.odyssey.fitnessapp.ui.nutrition.CustomFoodScreen
+import com.odyssey.fitnessapp.ui.nutrition.CustomFoodViewModel
+import com.odyssey.fitnessapp.ui.nutrition.FoodSearchScreen
+import com.odyssey.fitnessapp.ui.nutrition.FoodSearchViewModel
+import com.odyssey.fitnessapp.ui.nutrition.GoalsScreen
+import com.odyssey.fitnessapp.ui.nutrition.GoalsViewModel
+import com.odyssey.fitnessapp.ui.nutrition.NutritionScreen
+import com.odyssey.fitnessapp.ui.nutrition.NutritionViewModel
+import kotlinx.datetime.LocalDate
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.history.HistoryScreen
@@ -48,12 +60,13 @@ private data class Tab(val route: Any, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
     Tab(WorkoutTab, Strings.tabWorkout, AppIcons.Fitness),
+    Tab(NutritionTab, Strings.tabNutrition, AppIcons.Restaurant),
     Tab(HistoryTab, Strings.tabHistory, AppIcons.History),
     Tab(ExercisesTab, Strings.tabExercises, AppIcons.List),
     Tab(ProfileTab, Strings.tabProfile, AppIcons.Person),
 )
 
-/** The signed-in app: four tabs, plus full-screen flows (workout, editor, details) on top of them. */
+/** The signed-in app: five tabs, plus full-screen flows (workout, editor, details) on top of them. */
 @Composable
 fun MainNavigation(container: AppContainer) {
     val navController = rememberNavController()
@@ -87,6 +100,46 @@ fun MainNavigation(container: AppContainer) {
                     viewModel = viewModel { WorkoutHomeViewModel(container.routines, container.workouts, container.sync) },
                     onOpenWorkout = { navController.navigate(ActiveWorkoutRoute) { launchSingleTop = true } },
                     onEditRoutine = { navController.navigate(RoutineEditorRoute(it)) },
+                )
+            }
+            composable<NutritionTab> {
+                NutritionScreen(
+                    viewModel = viewModel { NutritionViewModel(container.nutrition, container.bodyWeight, container.profile, container.sync) },
+                    onAddFood = { day, meal -> navController.navigate(FoodSearchRoute(day.toString(), meal.wire)) },
+                    onEditGoals = { navController.navigate(NutritionGoalsRoute) },
+                    onOpenBodyWeight = { navController.navigate(BodyWeightRoute) },
+                )
+            }
+            composable<FoodSearchRoute> { entry ->
+                val route = entry.toRoute<FoodSearchRoute>()
+                FoodSearchScreen(
+                    viewModel = viewModel {
+                        FoodSearchViewModel(LocalDate.parse(route.day), Meal.fromWire(route.meal), container.foods,
+                            container.nutrition, container.auth, container.sync)
+                    },
+                    onNewFood = { navController.navigate(CustomFoodRoute()) },
+                    onEditFood = { navController.navigate(CustomFoodRoute(it)) },
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<CustomFoodRoute> { entry ->
+                val route = entry.toRoute<CustomFoodRoute>()
+                CustomFoodScreen(
+                    viewModel = viewModel { CustomFoodViewModel(route.foodId, container.foods, container.sync) },
+                    onDone = { navController.popBackStack() },
+                )
+            }
+            composable<NutritionGoalsRoute> {
+                GoalsScreen(
+                    viewModel = viewModel { GoalsViewModel(container.nutrition, container.auth) },
+                    onDone = { navController.popBackStack() },
+                )
+            }
+            composable<BodyWeightRoute> {
+                BodyWeightScreen(
+                    viewModel = viewModel { BodyWeightViewModel(container.bodyWeight, container.nutrition, container.profile, container.sync) },
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable<HistoryTab> {

@@ -4,7 +4,10 @@ package com.odyssey.fitnessapp.sync;
 public enum SyncEntityType {
     EXERCISE,
     ROUTINE,
-    SESSION;
+    SESSION,
+    FOOD,
+    FOOD_ENTRY,
+    BODY_WEIGHT;
 
     public String toDbValue() {
         return name().toLowerCase();
@@ -12,5 +15,14 @@ public enum SyncEntityType {
 
     public static SyncEntityType fromDbValue(String dbValue) {
         return SyncEntityType.valueOf(dbValue.toUpperCase());
+    }
+
+    /** Null for anything that isn't the wire name of a type. */
+    static SyncEntityType fromWire(String value) {
+        if (value == null) return null;
+        for (SyncEntityType type : values()) {
+            if (type.toDbValue().equals(value)) return type;
+        }
+        return null;
     }
 }

@@ -12,6 +12,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
@@ -77,6 +78,21 @@ class FitnessApi(
         client.patch("$baseUrl/api/users/me") {
             authorize()
             json(UpdateUserDto(weightUnit))
+        }.bodyOrThrow()
+    }
+
+    suspend fun searchFoods(query: String): FoodSearchResponseDto = call {
+        client.get("$baseUrl/api/foods/search") {
+            authorize()
+            parameter("q", query)
+        }.bodyOrThrow()
+    }
+
+    /** Returns the whole goal history after the change. */
+    suspend fun setNutritionGoal(goal: NutritionGoalDto): List<NutritionGoalDto> = call {
+        client.put("$baseUrl/api/nutrition/goals") {
+            authorize()
+            json(goal)
         }.bodyOrThrow()
     }
 

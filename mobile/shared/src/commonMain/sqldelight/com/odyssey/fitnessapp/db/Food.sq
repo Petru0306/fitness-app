@@ -1,0 +1,41 @@
+-- Foods a meal can be logged from: the user's own (custom = 1, synced) and Open Food Facts products
+-- picked from a search (custom = 0, cached here so they can be logged again offline; never pushed).
+-- Nutrients are per 100 g in hundredths ("x100"), exactly the server's 2 decimals.
+CREATE TABLE food (
+    id TEXT NOT NULL PRIMARY KEY,
+    custom INTEGER AS kotlin.Boolean NOT NULL,
+    barcode TEXT,
+    name TEXT NOT NULL,
+    brand TEXT,
+    kcal_x100 INTEGER NOT NULL,
+    protein_x100 INTEGER NOT NULL,
+    carbs_x100 INTEGER NOT NULL,
+    fat_x100 INTEGER NOT NULL,
+    serving_grams_x100 INTEGER,
+    serving_label TEXT,
+    modified_at INTEGER NOT NULL
+);
+
+selectById:
+SELECT * FROM food WHERE id = ?;
+
+selectCustom:
+SELECT * FROM food WHERE custom = 1 ORDER BY name COLLATE NOCASE;
+
+-- Plain substring match; the caller lower-cases the pattern and escapes LIKE wildcards with '\'.
+search:
+SELECT * FROM food
+WHERE lower(name) LIKE :pattern ESCAPE '\' OR lower(coalesce(brand, '')) LIKE :pattern ESCAPE '\'
+ORDER BY custom DESC, name COLLATE NOCASE
+LIMIT :limit;
+
+upsert:
+INSERT OR REPLACE INTO food (id, custom, barcode, name, brand, kcal_x100, protein_x100, carbs_x100, fat_x100,
+    serving_grams_x100, serving_label, modified_at)
+VALUES ?;
+
+deleteById:
+DELETE FROM food WHERE id = ?;
+
+deleteAll:
+DELETE FROM food;

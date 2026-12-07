@@ -1,0 +1,70 @@
+-- One food eaten in one meal of one day. Name and nutrients are copied from the food when logged
+-- (the server does the same), so editing or deleting a food never changes a logged day.
+-- Days are ISO dates ("2026-12-07", the user's local calendar), which sort as text.
+CREATE TABLE food_entry (
+    id TEXT NOT NULL PRIMARY KEY,
+    logged_on TEXT NOT NULL,
+    meal TEXT NOT NULL,              -- 'breakfast' | 'lunch' | 'dinner' | 'snack'
+    food_id TEXT,
+    food_name TEXT NOT NULL,
+    food_brand TEXT,
+    quantity_grams_x100 INTEGER NOT NULL,
+    kcal_x100 INTEGER NOT NULL,      -- per 100 g
+    protein_x100 INTEGER NOT NULL,
+    carbs_x100 INTEGER NOT NULL,
+    fat_x100 INTEGER NOT NULL,
+    modified_at INTEGER NOT NULL
+);
+
+CREATE INDEX food_entry_logged_on ON food_entry (logged_on);
+
+-- Daily targets in force from effective_from until the next goal. Set online; replaced on every pull.
+CREATE TABLE nutrition_goal (
+    effective_from TEXT NOT NULL PRIMARY KEY,
+    kcal INTEGER AS kotlin.Int NOT NULL,
+    protein_g INTEGER AS kotlin.Int NOT NULL,
+    carbs_g INTEGER AS kotlin.Int NOT NULL,
+    fat_g INTEGER AS kotlin.Int NOT NULL
+);
+
+selectDay:
+SELECT * FROM food_entry WHERE logged_on = ? ORDER BY modified_at;
+
+selectById:
+SELECT * FROM food_entry WHERE id = ?;
+
+-- The most recently logged distinct foods (by food, or by name for unlinked entries), newest first.
+selectRecentFoods:
+SELECT e.*
+FROM food_entry e
+JOIN (
+    SELECT coalesce(food_id, food_name || '|' || coalesce(food_brand, '')) AS food_key, max(modified_at) AS latest
+    FROM food_entry
+    GROUP BY food_key
+) r ON coalesce(e.food_id, e.food_name || '|' || coalesce(e.food_brand, '')) = r.food_key AND e.modified_at = r.latest
+ORDER BY e.modified_at DESC
+LIMIT :limit;
+
+upsert:
+INSERT OR REPLACE INTO food_entry (id, logged_on, meal, food_id, food_name, food_brand, quantity_grams_x100,
+    kcal_x100, protein_x100, carbs_x100, fat_x100, modified_at)
+VALUES ?;
+
+deleteById:
+DELETE FROM food_entry WHERE id = ?;
+
+deleteAll:
+DELETE FROM food_entry;
+
+selectGoals:
+SELECT * FROM nutrition_goal ORDER BY effective_from;
+
+insertGoal:
+INSERT OR REPLACE INTO nutrition_goal (effective_from, kcal, protein_g, carbs_g, fat_g) VALUES ?;
+
+deleteAllGoals:
+DELETE FROM nutrition_goal;
+
+-- The food is gone; entries keep their copy of its values (the server does the same).
+unlinkFood:
+UPDATE food_entry SET food_id = NULL WHERE food_id = ?;

@@ -1,0 +1,136 @@
+package com.odyssey.fitnessapp.ui.nutrition
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.odyssey.fitnessapp.data.auth.AuthRepository
+import com.odyssey.fitnessapp.data.remote.ApiException
+import com.odyssey.fitnessapp.data.repository.NutritionRepository
+import com.odyssey.fitnessapp.domain.NutritionRules
+import com.odyssey.fitnessapp.ui.Strings
+import com.odyssey.fitnessapp.ui.components.BackButton
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+data class GoalForm(val kcal: String = "", val protein: String = "", val carbs: String = "", val fat: String = "") {
+    fun values(): List<Int?> = listOf(kcal, protein, carbs, fat).map { it.trim().toIntOrNull() }
+}
+
+class GoalsViewModel(
+    private val nutrition: NutritionRepository,
+    private val auth: AuthRepository,
+) : ViewModel() {
+    private val _form = MutableStateFlow(GoalForm())
+    val form: StateFlow<GoalForm> = _form.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    private val _saving = MutableStateFlow(false)
+    val saving: StateFlow<Boolean> = _saving.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            NutritionRules.goalFor(nutrition.today(), nutrition.observeGoals().first())?.let {
+                _form.value = GoalForm(it.kcal.toString(), it.proteinG.toString(), it.carbsG.toString(), it.fatG.toString())
+            }
+        }
+    }
+
+    fun edit(change: (GoalForm) -> GoalForm) {
+        _form.value = change(_form.value)
+        _error.value = null
+    }
+
+    fun save(onSaved: () -> Unit) {
+        if (_saving.value) return
+        val (kcal, protein, carbs, fat) = _form.value.values()
+        if (kcal == null || protein == null || carbs == null || fat == null || !nutrition.validateGoal(kcal, protein, carbs, fat)) {
+            _error.value = Strings.goalsInvalid
+            return
+        }
+        _saving.value = true
+        viewModelScope.launch {
+            try {
+                nutrition.setGoal(kcal, protein, carbs, fat)
+                onSaved()
+            } catch (e: ApiException.Unauthorized) {
+                auth.onUnauthorized()
+            } catch (e: ApiException) {
+                _error.value = Strings.goalsNeedConnection
+            } finally {
+                _saving.value = false
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GoalsScreen(viewModel: GoalsViewModel, onDone: () -> Unit) {
+    val form by viewModel.form.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+    val saving by viewModel.saving.collectAsStateWithLifecycle()
+
+    Scaffold(topBar = { TopAppBar(title = { Text(Strings.goals) }, navigationIcon = { BackButton(onDone) }) }) { padding ->
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        ) {
+            IntField(Strings.goalKcal, form.kcal) { v -> viewModel.edit { it.copy(kcal = v) } }
+            IntField(Strings.goalProtein, form.protein) { v -> viewModel.edit { it.copy(protein = v) } }
+            IntField(Strings.goalCarbs, form.carbs) { v -> viewModel.edit { it.copy(carbs = v) } }
+            IntField(Strings.goalFat, form.fat) { v -> viewModel.edit { it.copy(fat = v) } }
+            val (_, p, c, f) = form.values()
+            if (p != null && c != null && f != null) {
+                Text(
+                    Strings.macroCalories(p * 4 + c * 4 + f * 9),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(Strings.goalsApplyFromToday, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+            Button(onClick = { viewModel.save(onDone) }, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
+                if (saving) CircularProgressIndicator(Modifier.padding(2.dp)) else Text(Strings.save)
+            }
+        }
+    }
+}
+
+@Composable
+private fun IntField(label: String, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { v -> onChange(v.filter(Char::isDigit).take(5)) },
+        label = { Text(label) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}

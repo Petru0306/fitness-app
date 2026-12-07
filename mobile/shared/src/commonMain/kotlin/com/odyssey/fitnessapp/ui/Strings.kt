@@ -1,6 +1,7 @@
 package com.odyssey.fitnessapp.ui
 
 import com.odyssey.fitnessapp.data.repository.RecordType
+import com.odyssey.fitnessapp.domain.Meal
 import com.odyssey.fitnessapp.domain.SuggestionType
 
 /**
@@ -29,6 +30,7 @@ object Strings {
     // Tabs
     const val tabWorkout = "Antrenament"
     const val tabHistory = "Istoric"
+    const val tabNutrition = "Nutriție"
     const val tabExercises = "Exerciții"
     const val tabProfile = "Profil"
 
@@ -140,6 +142,91 @@ object Strings {
     const val volume = "Volum"
     const val duration = "Durată"
     fun workingSets(n: Long) = if (n == 1L) "1 set" else "$n seturi"
+
+    // Nutrition
+    const val today = "Azi"
+    const val yesterday = "Ieri"
+    const val tomorrow = "Mâine"
+    const val previousDay = "Ziua anterioară"
+    const val nextDay = "Ziua următoare"
+    const val kcal = "kcal"
+    const val protein = "Proteine"
+    const val carbs = "Carbohidrați"
+    const val fat = "Grăsimi"
+    const val proteinShort = "P"
+    const val carbsShort = "C"
+    const val fatShort = "G"
+    const val eaten = "Consumat"
+    const val remaining = "Rămas"
+    const val over = "Peste țintă"
+    const val noGoal = "Setează o țintă zilnică de calorii și macronutrienți."
+    const val setGoal = "Setează ținta"
+    const val addFood = "Adaugă aliment"
+    const val nothingLogged = "Nimic înregistrat."
+    const val editEntry = "Editează"
+    const val meal = "Masa"
+    const val quantity = "Cantitate"
+    const val grams = "g"
+    const val servings = "porții"
+    const val quantityInvalid = "Cantitate între 0,01 și 5000 g (maxim 2 zecimale)."
+    fun mealName(meal: Meal) = when (meal) {
+        Meal.BREAKFAST -> "Mic dejun"
+        Meal.LUNCH -> "Prânz"
+        Meal.DINNER -> "Cină"
+        Meal.SNACK -> "Gustări"
+    }
+    fun macroLine(p: String, c: String, f: String) = "P $p g · C $c g · G $f g"
+
+    // Food search + custom foods
+    const val searchFood = "Caută aliment"
+    const val searchHint = "Scrie cel puțin 2 litere."
+    const val recentFoods = "Recente"
+    const val myFoods = "Alimentele mele"
+    const val noFoodResults = "Niciun aliment găsit. Îl poți crea tu."
+    const val searchOffline = "Offline — caut doar în alimentele de pe telefon."
+    const val searchPartial = "Open Food Facts nu răspunde acum — rezultate doar din cache."
+    const val newFood = "Aliment nou"
+    const val editFood = "Editează alimentul"
+    const val foodName = "Nume"
+    const val brand = "Marcă (opțional)"
+    const val per100g = "Valori la 100 g"
+    const val serving = "Porție (opțional)"
+    const val servingGrams = "Grame într-o porție"
+    const val servingLabel = "Descriere (ex.: 1 felie)"
+    const val deleteFoodTitle = "Ștergi alimentul?"
+    const val deleteFoodText = "Zilele în care l-ai înregistrat își păstrează valorile."
+    const val errorFoodName = "Dă-i un nume alimentului (maxim 255 de caractere)."
+    const val errorFoodKcal = "Calorii între 0 și 1000 la 100 g."
+    const val errorFoodMacro = "Macronutrienți între 0 și 100 g la 100 g."
+    const val errorFoodServing = "Porția trebuie să aibă între 0,01 și 5000 g."
+    const val errorFoodLabel = "Descrierea porției e prea lungă (maxim 100 de caractere)."
+    const val errorNumber = "Număr invalid (maxim 2 zecimale)."
+    fun per100(kcal: String) = "$kcal kcal / 100 g"
+
+    // Goals
+    const val goals = "Ținte zilnice"
+    const val goalKcal = "Calorii (kcal)"
+    const val goalProtein = "Proteine (g)"
+    const val goalCarbs = "Carbohidrați (g)"
+    const val goalFat = "Grăsimi (g)"
+    const val goalsNeedConnection = "Salvarea țintelor cere conexiune la server."
+    const val goalsInvalid = "Calorii între 500 și 10000, macronutrienți între 0 și 1000 g."
+    const val goalsApplyFromToday = "Se aplică de azi înainte; zilele trecute își păstrează ținta de atunci."
+    fun macroCalories(kcal: Int) = "Macronutrienții însumează $kcal kcal (4/4/9 kcal pe gram)."
+
+    // Body weight
+    const val bodyWeight = "Greutate corporală"
+    const val logWeight = "Adaugă greutatea"
+    const val noBodyWeight = "Înregistrează-ți greutatea ca să vezi evoluția."
+    const val bodyWeightInvalid = "Greutate între 20 și 500 kg (maxim 2 zecimale)."
+    const val day = "Ziua"
+    const val deleteWeightTitle = "Ștergi greutatea din această zi?"
+    const val range1m = "1 lună"
+    const val range3m = "3 luni"
+    const val range1y = "1 an"
+    const val rangeAll = "Tot"
+    const val entries = "Înregistrări"
+    fun change(text: String) = "$text față de prima zi din interval"
 
     // Profile
     const val profile = "Profil"

@@ -3,10 +3,15 @@ package com.odyssey.fitnessapp.data.sync
 import com.odyssey.fitnessapp.core.instantFromEpochMicros
 import com.odyssey.fitnessapp.core.kgToMilli
 import com.odyssey.fitnessapp.core.milliToKg
+import com.odyssey.fitnessapp.core.fromX100
 import com.odyssey.fitnessapp.core.toEpochMicros
+import com.odyssey.fitnessapp.core.toX100
 import com.odyssey.fitnessapp.data.local.LocalDatabase
 import com.odyssey.fitnessapp.data.remote.FitnessApi
+import com.odyssey.fitnessapp.data.remote.SyncBodyWeightDto
 import com.odyssey.fitnessapp.data.remote.SyncDeletionDto
+import com.odyssey.fitnessapp.data.remote.SyncFoodDto
+import com.odyssey.fitnessapp.data.remote.SyncFoodEntryDto
 import com.odyssey.fitnessapp.data.remote.SyncExerciseDto
 import com.odyssey.fitnessapp.data.remote.SyncPullResponseDto
 import com.odyssey.fitnessapp.data.remote.SyncPushRequestDto
@@ -15,6 +20,10 @@ import com.odyssey.fitnessapp.data.remote.SyncRoutineDto
 import com.odyssey.fitnessapp.data.remote.SyncRoutineExerciseDto
 import com.odyssey.fitnessapp.data.remote.SyncSessionDto
 import com.odyssey.fitnessapp.data.remote.SyncSetDto
+import com.odyssey.fitnessapp.db.Body_weight
+import com.odyssey.fitnessapp.db.Food
+import com.odyssey.fitnessapp.db.Food_entry
+import com.odyssey.fitnessapp.db.Nutrition_goal
 import com.odyssey.fitnessapp.db.Outbox
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToOne
@@ -82,6 +91,9 @@ class SyncEngine(
         val exercises = mutableListOf<SyncExerciseDto>()
         val routines = mutableListOf<SyncRoutineDto>()
         val sessions = mutableListOf<SyncSessionDto>()
+        val foods = mutableListOf<SyncFoodDto>()
+        val foodEntries = mutableListOf<SyncFoodEntryDto>()
+        val bodyWeights = mutableListOf<SyncBodyWeightDto>()
         val deletions = mutableListOf<SyncDeletionDto>()
         val sent = mutableMapOf<Pair<EntityType, String>, Sent>()
 
@@ -101,6 +113,9 @@ class SyncEngine(
                 EntityType.EXERCISE -> exerciseSnapshot(entry.entity_id)?.also { exercises += it }?.modifiedAt
                 EntityType.ROUTINE -> routineSnapshot(entry.entity_id)?.also { routines += it }?.modifiedAt
                 EntityType.SESSION -> sessionSnapshot(entry.entity_id)?.also { sessions += it }?.modifiedAt
+                EntityType.FOOD -> foodSnapshot(entry.entity_id)?.also { foods += it }?.modifiedAt
+                EntityType.FOOD_ENTRY -> foodEntrySnapshot(entry.entity_id)?.also { foodEntries += it }?.modifiedAt
+                EntityType.BODY_WEIGHT -> bodyWeightSnapshot(entry.entity_id)?.also { bodyWeights += it }?.modifiedAt
             }
             if (modifiedAt == null) {
                 // Nothing to send any more (e.g. a predefined exercise, or data wiped meanwhile).
@@ -109,7 +124,7 @@ class SyncEngine(
                 sent[type to entry.entity_id] = Sent(Operation.UPSERT, modifiedAt.toEpochMicros())
             }
         }
-        return Payload(SyncPushRequestDto(exercises, routines, sessions, deletions), sent)
+        return Payload(SyncPushRequestDto(exercises, routines, sessions, foods, foodEntries, bodyWeights, deletions), sent)
     }
 
     private fun applyPushResults(response: SyncPushResponseDto, payload: Payload, rejected: MutableList<RejectedChange>) {
@@ -159,10 +174,34 @@ class SyncEngine(
         )
     }
 
+    private fun foodSnapshot(id: String): SyncFoodDto? =
+        db.foodQueries.selectById(id).executeAsOneOrNull()
+            ?.takeIf { it.custom }
+            ?.let {
+                SyncFoodDto(it.id, it.name, it.brand, fromX100(it.kcal_x100), fromX100(it.protein_x100),
+                    fromX100(it.carbs_x100), fromX100(it.fat_x100), it.serving_grams_x100?.let(::fromX100),
+                    it.serving_label, instantFromEpochMicros(it.modified_at))
+            }
+
+    private fun foodEntrySnapshot(id: String): SyncFoodEntryDto? =
+        db.foodLogQueries.selectById(id).executeAsOneOrNull()?.let {
+            SyncFoodEntryDto(it.id, it.logged_on, it.meal, it.food_id, it.food_name, it.food_brand,
+                fromX100(it.quantity_grams_x100), fromX100(it.kcal_x100), fromX100(it.protein_x100),
+                fromX100(it.carbs_x100), fromX100(it.fat_x100), instantFromEpochMicros(it.modified_at))
+        }
+
+    private fun bodyWeightSnapshot(id: String): SyncBodyWeightDto? =
+        db.bodyWeightQueries.selectById(id).executeAsOneOrNull()?.let {
+            SyncBodyWeightDto(it.id, it.measured_on, milliToKg(it.weight_grams), instantFromEpochMicros(it.modified_at))
+        }
+
     private fun localModifiedAt(type: EntityType, id: String): Long? = when (type) {
         EntityType.EXERCISE -> db.exerciseQueries.selectById(id).executeAsOneOrNull()?.modified_at
         EntityType.ROUTINE -> db.routineQueries.selectById(id).executeAsOneOrNull()?.modified_at
         EntityType.SESSION -> db.workoutSessionQueries.selectById(id).executeAsOneOrNull()?.modified_at
+        EntityType.FOOD -> db.foodQueries.selectById(id).executeAsOneOrNull()?.modified_at
+        EntityType.FOOD_ENTRY -> db.foodLogQueries.selectById(id).executeAsOneOrNull()?.modified_at
+        EntityType.BODY_WEIGHT -> db.bodyWeightQueries.selectById(id).executeAsOneOrNull()?.modified_at
     }
 
     // ------------------------------------------------------------------ pull
@@ -218,6 +257,33 @@ class SyncEngine(
                 it.achievedAt.toEpochMicros(), it.workoutSetId)
         }
 
+        for (f in response.foods) {
+            val modifiedAt = f.modifiedAt.toEpochMicros()
+            if (!acceptRemote(EntityType.FOOD, f.id, modifiedAt)) continue
+            db.foodQueries.upsert(
+                Food(f.id, true, null, f.name, f.brand, toX100(f.kcalPer100g), toX100(f.proteinPer100g),
+                    toX100(f.carbsPer100g), toX100(f.fatPer100g), f.servingGrams?.let(::toX100), f.servingLabel, modifiedAt)
+            )
+        }
+        for (e in response.foodEntries) {
+            val modifiedAt = e.modifiedAt.toEpochMicros()
+            if (!acceptRemote(EntityType.FOOD_ENTRY, e.id, modifiedAt)) continue
+            db.foodLogQueries.upsert(
+                Food_entry(e.id, e.loggedOn, e.meal, e.foodId, e.foodName, e.foodBrand, toX100(e.quantityGrams),
+                    toX100(e.kcalPer100g), toX100(e.proteinPer100g), toX100(e.carbsPer100g), toX100(e.fatPer100g),
+                    modifiedAt)
+            )
+        }
+        for (w in response.bodyWeights) {
+            val modifiedAt = w.modifiedAt.toEpochMicros()
+            if (!acceptRemote(EntityType.BODY_WEIGHT, w.id, modifiedAt)) continue
+            db.bodyWeightQueries.upsert(Body_weight(w.id, w.measuredOn, kgToMilli(w.weightKg), modifiedAt))
+        }
+        db.foodLogQueries.deleteAllGoals()
+        response.nutritionGoals.forEach {
+            db.foodLogQueries.insertGoal(Nutrition_goal(it.effectiveFrom, it.kcal, it.proteinG, it.carbsG, it.fatG))
+        }
+
         for (d in response.deletions) {
             val type = EntityType.fromWire(d.entityType) ?: continue
             if (acceptRemote(type, d.id, d.deletedAt.toEpochMicros())) deleteLocally(type, d.id)
@@ -253,6 +319,13 @@ class SyncEngine(
                 db.workoutSessionQueries.detachRoutine(id)
             }
             EntityType.EXERCISE -> db.exerciseQueries.deleteById(id)
+            // Entries keep their copy of the values; only the link goes, as on the server.
+            EntityType.FOOD -> {
+                db.foodQueries.deleteById(id)
+                db.foodLogQueries.unlinkFood(id)
+            }
+            EntityType.FOOD_ENTRY -> db.foodLogQueries.deleteById(id)
+            EntityType.BODY_WEIGHT -> db.bodyWeightQueries.deleteById(id)
         }
     }
 

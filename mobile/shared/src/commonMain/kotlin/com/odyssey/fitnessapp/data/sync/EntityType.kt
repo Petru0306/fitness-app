@@ -4,7 +4,10 @@ package com.odyssey.fitnessapp.data.sync
 enum class EntityType(val wire: String) {
     EXERCISE("exercise"),
     ROUTINE("routine"),
-    SESSION("session");
+    SESSION("session"),
+    FOOD("food"),
+    FOOD_ENTRY("food_entry"),
+    BODY_WEIGHT("body_weight");
 
     companion object {
         fun fromWire(value: String?): EntityType? = entries.firstOrNull { it.wire == value }

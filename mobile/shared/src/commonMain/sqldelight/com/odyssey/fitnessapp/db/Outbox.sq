@@ -1,7 +1,7 @@
 -- Local changes not yet accepted by the server, one row per entity (the latest operation wins).
 -- The payload is not stored: a push sends the entity's current local state.
 CREATE TABLE outbox (
-    entity_type TEXT NOT NULL,       -- 'exercise' | 'routine' | 'session'
+    entity_type TEXT NOT NULL,       -- see EntityType.wire
     entity_id TEXT NOT NULL,
     operation TEXT NOT NULL,         -- 'upsert' | 'delete'
     deleted_at INTEGER,              -- epoch micros, set for 'delete'

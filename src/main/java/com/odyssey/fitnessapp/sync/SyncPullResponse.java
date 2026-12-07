@@ -7,10 +7,10 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 /**
- * Changes since the requested cursor. Exercises, routines and sessions are full aggregates and
- * replace the local copy; {@code deletions} lists entities to remove locally. Muscle groups and
- * personal records are always complete (small, and records are recomputed server-side), so the
- * client replaces them wholesale.
+ * Changes since the requested cursor. Exercises, routines, sessions, custom foods, food entries
+ * and body weights are full entities and replace the local copy; {@code deletions} lists entities
+ * to remove locally. Muscle groups, personal records and nutrition goals are always complete
+ * (small, and records are recomputed server-side), so the client replaces them wholesale.
  *
  * @param cursor pass as {@code since} on the next pull. It deliberately overlaps the previous
  *               window a little, so the client may receive an unchanged item twice; applying a
@@ -23,5 +23,9 @@ public record SyncPullResponse(OffsetDateTime cursor,
                                List<SyncRoutine> routines,
                                List<SyncSession> sessions,
                                List<SyncPersonalRecord> personalRecords,
+                               List<SyncFood> foods,
+                               List<SyncFoodEntry> foodEntries,
+                               List<SyncBodyWeight> bodyWeights,
+                               List<SyncNutritionGoal> nutritionGoals,
                                List<SyncDeletion> deletions) {
 }

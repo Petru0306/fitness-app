@@ -96,11 +96,53 @@ data class SyncSessionDto(
 @Serializable
 data class SyncDeletionDto(val entityType: String, val id: String, val deletedAt: IsoInstant)
 
+/** A custom food; nutrients per 100 g, 2 decimals. */
+@Serializable
+data class SyncFoodDto(
+    val id: String,
+    val name: String,
+    val brand: String? = null,
+    val kcalPer100g: Double,
+    val proteinPer100g: Double,
+    val carbsPer100g: Double,
+    val fatPer100g: Double,
+    val servingGrams: Double? = null,
+    val servingLabel: String? = null,
+    val modifiedAt: IsoInstant,
+)
+
+/** A logged food: name and nutrients are the copy taken when it was logged. Days are ISO dates. */
+@Serializable
+data class SyncFoodEntryDto(
+    val id: String,
+    val loggedOn: String,
+    val meal: String,
+    val foodId: String? = null,
+    val foodName: String,
+    val foodBrand: String? = null,
+    val quantityGrams: Double,
+    val kcalPer100g: Double,
+    val proteinPer100g: Double,
+    val carbsPer100g: Double,
+    val fatPer100g: Double,
+    val modifiedAt: IsoInstant,
+)
+
+/** Always kg on the wire, like workout weights. */
+@Serializable
+data class SyncBodyWeightDto(val id: String, val measuredOn: String, val weightKg: Double, val modifiedAt: IsoInstant)
+
+@Serializable
+data class NutritionGoalDto(val effectiveFrom: String, val kcal: Int, val proteinG: Int, val carbsG: Int, val fatG: Int)
+
 @Serializable
 data class SyncPushRequestDto(
     val exercises: List<SyncExerciseDto> = emptyList(),
     val routines: List<SyncRoutineDto> = emptyList(),
     val sessions: List<SyncSessionDto> = emptyList(),
+    val foods: List<SyncFoodDto> = emptyList(),
+    val foodEntries: List<SyncFoodEntryDto> = emptyList(),
+    val bodyWeights: List<SyncBodyWeightDto> = emptyList(),
     val deletions: List<SyncDeletionDto> = emptyList(),
 )
 
@@ -133,5 +175,29 @@ data class SyncPullResponseDto(
     val routines: List<SyncRoutineDto>,
     val sessions: List<SyncSessionDto>,
     val personalRecords: List<SyncPersonalRecordDto>,
+    val foods: List<SyncFoodDto> = emptyList(),
+    val foodEntries: List<SyncFoodEntryDto> = emptyList(),
+    val bodyWeights: List<SyncBodyWeightDto> = emptyList(),
+    val nutritionGoals: List<NutritionGoalDto> = emptyList(),
     val deletions: List<SyncDeletionDto>,
 )
+
+/** A food offered by the server's search (an Open Food Facts product or a custom food). */
+@Serializable
+data class FoodDto(
+    val id: String,
+    val source: String,
+    val barcode: String? = null,
+    val name: String,
+    val brand: String? = null,
+    val kcalPer100g: Double,
+    val proteinPer100g: Double,
+    val carbsPer100g: Double,
+    val fatPer100g: Double,
+    val servingGrams: Double? = null,
+    val servingLabel: String? = null,
+)
+
+/** [complete] is false when Open Food Facts could not be asked (results come from the server's cache). */
+@Serializable
+data class FoodSearchResponseDto(val complete: Boolean, val results: List<FoodDto>)

@@ -7,7 +7,11 @@ import com.odyssey.fitnessapp.data.remote.ApiJson
 import com.odyssey.fitnessapp.data.remote.ApiException
 import com.odyssey.fitnessapp.data.remote.FitnessApi
 import com.odyssey.fitnessapp.data.remote.MuscleGroupDto
+import com.odyssey.fitnessapp.data.remote.NutritionGoalDto
+import com.odyssey.fitnessapp.data.remote.SyncBodyWeightDto
 import com.odyssey.fitnessapp.data.remote.SyncDeletionDto
+import com.odyssey.fitnessapp.data.remote.SyncFoodDto
+import com.odyssey.fitnessapp.data.remote.SyncFoodEntryDto
 import com.odyssey.fitnessapp.data.remote.SyncExerciseDto
 import com.odyssey.fitnessapp.data.remote.SyncItemResultDto
 import com.odyssey.fitnessapp.data.remote.SyncPullResponseDto
@@ -197,6 +201,47 @@ class SyncEngineTest {
         assertNull(database.db.workoutSessionQueries.selectById("s-1").executeAsOne().routine_id)
     }
 
+    @Test
+    fun nutritionRoundTripsExactlyAndPulledFoodDeletionKeepsTheLoggedValues() = runTest {
+        val (database, engine) = fixture()
+        nextPull = SyncPullResponseDto(
+            cursor = t0, user = user, muscleGroups = listOf(chest), exercises = emptyList(), routines = emptyList(),
+            sessions = emptyList(), personalRecords = emptyList(),
+            foods = listOf(SyncFoodDto("f-1", "Ciorbă", null, 62.5, 5.1, 3.2, 3.45, 350.0, "1 bol", t0)),
+            foodEntries = listOf(SyncFoodEntryDto("e-1", "2026-12-01", "lunch", "f-1", "Ciorbă", null, 412.35, 62.5, 5.1, 3.2, 3.45, t0)),
+            bodyWeights = listOf(SyncBodyWeightDto("w-1", "2026-12-01", 81.647, t0)),
+            nutritionGoals = listOf(NutritionGoalDto("2026-11-01", 2500, 180, 250, 80)),
+            deletions = emptyList(),
+        )
+        engine.sync()
+
+        val entry = database.db.foodLogQueries.selectById("e-1").executeAsOne()
+        assertEquals(41_235, entry.quantity_grams_x100)
+        assertEquals(345, entry.fat_x100)
+        assertEquals(81_647, database.db.bodyWeightQueries.selectById("w-1").executeAsOne().weight_grams)
+        assertEquals(2500, database.db.foodLogQueries.selectGoals().executeAsOne().kcal)
+
+        listOf("food" to "f-1", "food_entry" to "e-1", "body_weight" to "w-1").forEach { (type, id) ->
+            database.db.outboxQueries.enqueue(type, id, "upsert", null, 0)
+        }
+        engine.sync()
+        val pushed = pushes.last()
+        assertEquals(3.45, pushed.foods.single().fatPer100g)
+        assertEquals(350.0, pushed.foods.single().servingGrams)
+        assertEquals(412.35, pushed.foodEntries.single().quantityGrams)
+        assertEquals("2026-12-01", pushed.foodEntries.single().loggedOn)
+        assertEquals(81.647, pushed.bodyWeights.single().weightKg)
+
+        nextPull = pullResponse(deletions = listOf(SyncDeletionDto("food", "f-1", t0.plusSeconds(5))))
+        engine.sync()
+        assertNull(database.db.foodQueries.selectById("f-1").executeAsOneOrNull())
+        val kept = database.db.foodLogQueries.selectById("e-1").executeAsOne()
+        assertNull(kept.food_id)
+        assertEquals("Ciorbă", kept.food_name)
+        // Goals are replaced wholesale: an empty list means none are left.
+        assertEquals(0, database.db.foodLogQueries.selectGoals().executeAsList().size)
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private fun pullResponse(
@@ -204,7 +249,7 @@ class SyncEngineTest {
         sessions: List<SyncSessionDto> = emptyList(),
         deletions: List<SyncDeletionDto> = emptyList(),
         cursor: Instant = t0,
-    ) = SyncPullResponseDto(cursor, user, listOf(chest), exercises, emptyList(), sessions, emptyList(), deletions)
+    ) = SyncPullResponseDto(cursor, user, listOf(chest), exercises, emptyList(), sessions, emptyList(), deletions = deletions)
 
     private fun predefined(id: String, name: String) = SyncExerciseDto(id, name, chest.id, false, t0)
 
@@ -214,6 +259,9 @@ class SyncEngineTest {
         request.exercises.map { SyncItemResultDto("exercise", it.id, "APPLIED") } +
             request.routines.map { SyncItemResultDto("routine", it.id, "APPLIED") } +
             request.sessions.map { SyncItemResultDto("session", it.id, "APPLIED") } +
+            request.foods.map { SyncItemResultDto("food", it.id, "APPLIED") } +
+            request.foodEntries.map { SyncItemResultDto("food_entry", it.id, "APPLIED") } +
+            request.bodyWeights.map { SyncItemResultDto("body_weight", it.id, "APPLIED") } +
             request.deletions.map { SyncItemResultDto(it.entityType, it.id, "APPLIED") }
     )
 

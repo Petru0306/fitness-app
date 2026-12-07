@@ -3,6 +3,7 @@ package com.odyssey.fitnessapp.data.local
 import app.cash.sqldelight.adapter.primitive.IntColumnAdapter
 import app.cash.sqldelight.db.SqlDriver
 import com.odyssey.fitnessapp.db.FitnessDatabase
+import com.odyssey.fitnessapp.db.Nutrition_goal
 import com.odyssey.fitnessapp.db.Routine_exercise
 import com.odyssey.fitnessapp.db.Session_exercise
 import com.odyssey.fitnessapp.db.User_profile
@@ -23,6 +24,12 @@ class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher) {
             superset_groupAdapter = IntColumnAdapter,
         ),
         session_exerciseAdapter = Session_exercise.Adapter(positionAdapter = IntColumnAdapter),
+        nutrition_goalAdapter = Nutrition_goal.Adapter(
+            kcalAdapter = IntColumnAdapter,
+            protein_gAdapter = IntColumnAdapter,
+            carbs_gAdapter = IntColumnAdapter,
+            fat_gAdapter = IntColumnAdapter,
+        ),
         workout_setAdapter = Workout_set.Adapter(
             set_numberAdapter = IntColumnAdapter,
             repsAdapter = IntColumnAdapter,
@@ -41,6 +48,10 @@ class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher) {
     suspend fun wipe() = withContext(io) {
         db.transaction {
             db.outboxQueries.deleteAll()
+            db.foodLogQueries.deleteAll()
+            db.foodLogQueries.deleteAllGoals()
+            db.foodQueries.deleteAll()
+            db.bodyWeightQueries.deleteAll()
             db.personalRecordQueries.deleteAll()
             db.workoutSessionQueries.deleteAllSessionExercises()
             db.workoutSessionQueries.deleteAllSets()

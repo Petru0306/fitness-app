@@ -1,0 +1,49 @@
+-- v2 -> v3: nutrition (foods, food log, goals) and body weight.
+CREATE TABLE food (
+    id TEXT NOT NULL PRIMARY KEY,
+    custom INTEGER AS kotlin.Boolean NOT NULL,
+    barcode TEXT,
+    name TEXT NOT NULL,
+    brand TEXT,
+    kcal_x100 INTEGER NOT NULL,
+    protein_x100 INTEGER NOT NULL,
+    carbs_x100 INTEGER NOT NULL,
+    fat_x100 INTEGER NOT NULL,
+    serving_grams_x100 INTEGER,
+    serving_label TEXT,
+    modified_at INTEGER NOT NULL
+);
+
+CREATE TABLE food_entry (
+    id TEXT NOT NULL PRIMARY KEY,
+    logged_on TEXT NOT NULL,
+    meal TEXT NOT NULL,
+    food_id TEXT,
+    food_name TEXT NOT NULL,
+    food_brand TEXT,
+    quantity_grams_x100 INTEGER NOT NULL,
+    kcal_x100 INTEGER NOT NULL,
+    protein_x100 INTEGER NOT NULL,
+    carbs_x100 INTEGER NOT NULL,
+    fat_x100 INTEGER NOT NULL,
+    modified_at INTEGER NOT NULL
+);
+
+CREATE INDEX food_entry_logged_on ON food_entry (logged_on);
+
+CREATE TABLE nutrition_goal (
+    effective_from TEXT NOT NULL PRIMARY KEY,
+    kcal INTEGER AS kotlin.Int NOT NULL,
+    protein_g INTEGER AS kotlin.Int NOT NULL,
+    carbs_g INTEGER AS kotlin.Int NOT NULL,
+    fat_g INTEGER AS kotlin.Int NOT NULL
+);
+
+CREATE TABLE body_weight (
+    id TEXT NOT NULL PRIMARY KEY,
+    measured_on TEXT NOT NULL,
+    weight_grams INTEGER NOT NULL,
+    modified_at INTEGER NOT NULL
+);
+
+CREATE INDEX body_weight_measured_on ON body_weight (measured_on);

@@ -6,7 +6,10 @@ import com.odyssey.fitnessapp.data.auth.TokenStore
 import com.odyssey.fitnessapp.data.local.LocalDatabase
 import com.odyssey.fitnessapp.data.local.ioDispatcher
 import com.odyssey.fitnessapp.data.remote.FitnessApi
+import com.odyssey.fitnessapp.data.repository.BodyWeightRepository
 import com.odyssey.fitnessapp.data.repository.ExerciseRepository
+import com.odyssey.fitnessapp.data.repository.FoodRepository
+import com.odyssey.fitnessapp.data.repository.NutritionRepository
 import com.odyssey.fitnessapp.data.repository.ProfileRepository
 import com.odyssey.fitnessapp.data.repository.RoutineRepository
 import com.odyssey.fitnessapp.data.repository.WorkoutRepository
@@ -40,5 +43,8 @@ class AppContainer(
     val routines = RoutineRepository(database)
     val workouts = WorkoutRepository(database)
     val profile = ProfileRepository(database, api)
+    val foods = FoodRepository(database, api)
+    val nutrition = NutritionRepository(database, api)
+    val bodyWeight = BodyWeightRepository(database)
     val restTimer = RestTimer(database, restAlarm, appScope)
 }

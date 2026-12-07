@@ -6,3 +6,8 @@ import kotlin.math.roundToLong
 fun kgToMilli(kg: Double): Long = (kg * 1000.0).roundToLong()
 
 fun milliToKg(milli: Long): Double = milli / 1000.0
+
+/** Nutrition values travel with 2 decimals; locally they are stored exactly as x100 longs. */
+fun toX100(value: Double): Long = (value * 100.0).roundToLong()
+
+fun fromX100(x100: Long): Double = x100 / 100.0
