@@ -1,5 +1,12 @@
 package com.odyssey.fitnessapp.ui.history
 
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.odyssey.fitnessapp.domain.formatWhole
+import com.odyssey.fitnessapp.data.health.HeartRateSummary
+import com.odyssey.fitnessapp.data.health.HealthRepository
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -52,15 +59,32 @@ sealed interface SessionDetailState {
     data class Loaded(val workout: Workout) : SessionDetailState
 }
 
+data class WorkoutHealth(val heartRate: HeartRateSummary?, val activeKcalX100: Long?)
+
 class SessionDetailViewModel(
     private val sessionId: String,
     private val workouts: WorkoutRepository,
     profile: ProfileRepository,
     private val sync: SyncCoordinator,
+    health: HealthRepository,
 ) : ViewModel() {
     val state: StateFlow<SessionDetailState> = workouts.observeWorkout(sessionId)
         .map { if (it == null) SessionDetailState.Gone else SessionDetailState.Loaded(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SessionDetailState.Loading)
+
+    /** Heart rate and calories from the health store during the workout; null when there's none. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val healthDuring: StateFlow<WorkoutHealth?> = combine(
+        workouts.observeWorkout(sessionId).map { w -> w?.endedAt?.let { w.startedAt to it } }.distinctUntilChanged(),
+        health.accessChanges,
+    ) { range, _ -> range }
+        .mapLatest { range ->
+            range?.let { (start, end) ->
+                WorkoutHealth(health.heartRateDuring(start, end), health.activeCaloriesDuringX100(start, end))
+                    .takeIf { it.heartRate != null || it.activeKcalX100 != null }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val unit: StateFlow<WeightUnit> = profile.observeWeightUnit()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WeightUnit.KG)
@@ -78,6 +102,7 @@ class SessionDetailViewModel(
 fun SessionDetailScreen(viewModel: SessionDetailViewModel, onBack: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val unit by viewModel.unit.collectAsStateWithLifecycle()
+    val healthDuring by viewModel.healthDuring.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
 
     val workout = when (val s = state) {
@@ -114,6 +139,12 @@ fun SessionDetailScreen(viewModel: SessionDetailViewModel, onBack: () -> Unit) {
                     Text(workout.startedAt.longDateTime(), style = MaterialTheme.typography.bodyMedium)
                     workout.endedAt?.let {
                         Text("${Strings.duration}: ${(it - workout.startedAt).humanize()}", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    healthDuring?.heartRate?.let {
+                        Text("${Strings.heartRate}: ${Strings.heartRateLine(it.avgBpm, it.maxBpm)}", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    healthDuring?.activeKcalX100?.let {
+                        Text("${Strings.burnedActive}: ${formatWhole(it)} ${Strings.kcal}", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

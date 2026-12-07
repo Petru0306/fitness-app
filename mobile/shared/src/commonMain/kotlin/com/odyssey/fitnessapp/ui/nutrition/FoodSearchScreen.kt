@@ -128,6 +128,7 @@ private data class Picked(val food: FoodItem, val gramsX100: Long)
 fun FoodSearchScreen(
     viewModel: FoodSearchViewModel,
     onNewFood: () -> Unit,
+    onScan: () -> Unit,
     onEditFood: (String) -> Unit,
     onDone: () -> Unit,
     onBack: () -> Unit,
@@ -144,6 +145,7 @@ fun FoodSearchScreen(
                 title = { Text(Strings.mealName(viewModel.meal)) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
+                    IconButton(onClick = onScan) { Icon(AppIcons.PhotoCamera, contentDescription = Strings.scanMeal) }
                     IconButton(onClick = onNewFood) { Icon(AppIcons.Add, contentDescription = Strings.newFood) }
                 },
             )

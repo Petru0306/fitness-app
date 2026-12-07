@@ -124,6 +124,19 @@ class FitnessApi(
         client.get("$baseUrl/api/photos/$id/content") { authorize() }.bodyOrThrow()
     }
 
+    suspend fun mealScanStatus(): MealScanStatusDto = call {
+        client.get("$baseUrl/api/meals/scan") { authorize() }.bodyOrThrow()
+    }
+
+    /** Sends a meal photo for AI estimates. 429 = today's allowance is used up, 503 = scanning unavailable. */
+    suspend fun scanMeal(jpeg: ByteArray): MealScanResponseDto = call {
+        client.post("$baseUrl/api/meals/scan") {
+            authorize()
+            contentType(ContentType.Image.JPEG)
+            setBody(jpeg)
+        }.bodyOrThrow()
+    }
+
     private suspend fun HttpRequestBuilder.authorize() {
         val token = tokenProvider() ?: throw ApiException.Unauthorized()
         bearerAuth(token)

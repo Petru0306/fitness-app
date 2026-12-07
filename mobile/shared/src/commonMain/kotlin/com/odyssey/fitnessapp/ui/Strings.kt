@@ -177,6 +177,22 @@ object Strings {
     }
     fun macroLine(p: String, c: String, f: String) = "P $p g · C $c g · G $f g"
 
+    // AI meal scan
+    const val scanMeal = "Scanează masa"
+    const val scanIntro = "Fă o poză mesei și primești o estimare a alimentelor și gramajelor. Estimarea e aproximativă: verifică și corectează valorile înainte să le adaugi. Poza e trimisă pentru analiză și nu e păstrată."
+    const val scanAnalyzing = "Analizez poza…"
+    const val scanReview = "Verifică estimarea: bifează ce adaugi și atinge un aliment ca să-l corectezi."
+    const val scanNothing = "Nu am recunoscut alimente în poză. Încearcă altă poză sau caută manual."
+    const val scanLimitReached = "Ai folosit toate scanările de azi. Poți căuta alimentele manual."
+    const val scanUnavailable = "Scanarea nu e disponibilă acum. Încearcă mai târziu sau caută manual."
+    const val scanDisabled = "Scanarea cu AI nu e activată pe server."
+    const val scanOffline = "Scanarea are nevoie de internet."
+    const val scanRejected = "Poza nu a putut fi folosită. Încearcă alta."
+    const val scanAgain = "Altă poză"
+    const val editEstimate = "Corectează"
+    fun scansLeft(n: Int, limit: Int) = "Scanări rămase azi: $n din $limit"
+    fun addScanned(n: Int) = if (n == 1) "Adaugă 1 aliment" else "Adaugă $n alimente"
+
     // Food search + custom foods
     const val searchFood = "Caută aliment"
     const val searchHint = "Scrie cel puțin 2 litere."
@@ -316,6 +332,31 @@ object Strings {
         1 -> "La 1 zi distanță"
         else -> "La $n zile distanță"
     }
+
+    // Health (Health Connect / Apple Health)
+    const val health = "Sănătate"
+    fun healthIntro(store: String) = "Citește din $store caloriile arse (activ) și pulsul înregistrate de ceas sau de alte aplicații. Datele se afișează doar pe acest telefon și nu sunt trimise pe server."
+    fun healthConnect(store: String) = "Conectează $store"
+    fun healthConnected(store: String) = "Conectat la $store."
+    fun healthInstall(store: String) = "Instalează $store"
+    fun healthNeedsInstall(store: String) = "Pentru calorii arse și puls ai nevoie de aplicația $store."
+    const val healthNotSupported = "Telefonul nu are o aplicație de sănătate compatibilă."
+    const val healthDenied = "Accesul nu a fost acordat. Îl poți da oricând din setările aplicației de sănătate."
+    const val healthManageHint = "Accesul se poate retrage oricând din setările aplicației de sănătate."
+    const val healthPrivacy = "Cum folosim datele"
+    const val healthPrivacyTitle = "Date de sănătate"
+    val healthPrivacyParagraphs = listOf(
+        "Aplicația citește din Health Connect (Android) sau Apple Health (iPhone), doar dacă îi dai acces: caloriile arse prin activitate, pulsul și pulsul în repaus.",
+        "Le folosește ca să-ți arate caloriile arse lângă cele mâncate în ziua respectivă, pulsul din timpul unui antrenament și ultimul puls în repaus.",
+        "Datele sunt citite pe telefon de fiecare dată când le vezi. Nu sunt salvate de aplicație, nu sunt trimise pe server și nu sunt folosite în alt scop.",
+        "Aplicația nu scrie nimic în aplicația de sănătate. Poți retrage accesul oricând din setările ei.",
+    )
+    const val burnedActive = "Arse (activitate)"
+    const val netCalories = "Bilanț (mâncat − ars)"
+    const val heartRate = "Puls"
+    const val restingHeartRate = "Puls în repaus"
+    const val bpm = "bpm"
+    fun heartRateLine(avg: Long, max: Long) = "medie $avg · maxim $max $bpm"
 
     // Profile
     const val profile = "Profil"

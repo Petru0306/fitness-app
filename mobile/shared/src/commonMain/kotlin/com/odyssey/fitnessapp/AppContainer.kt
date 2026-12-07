@@ -3,6 +3,9 @@ package com.odyssey.fitnessapp
 import app.cash.sqldelight.db.SqlDriver
 import com.odyssey.fitnessapp.data.auth.AuthRepository
 import com.odyssey.fitnessapp.data.auth.TokenStore
+import com.odyssey.fitnessapp.data.health.HealthData
+import com.odyssey.fitnessapp.data.health.HealthRepository
+import com.odyssey.fitnessapp.data.health.NoHealthData
 import com.odyssey.fitnessapp.data.local.FileKitImageProcessor
 import com.odyssey.fitnessapp.data.local.ImageProcessor
 import com.odyssey.fitnessapp.data.local.LocalDatabase
@@ -11,6 +14,7 @@ import com.odyssey.fitnessapp.data.remote.FitnessApi
 import com.odyssey.fitnessapp.data.repository.BodyWeightRepository
 import com.odyssey.fitnessapp.data.repository.ExerciseRepository
 import com.odyssey.fitnessapp.data.repository.FoodRepository
+import com.odyssey.fitnessapp.data.repository.MealScanRepository
 import com.odyssey.fitnessapp.data.repository.MeasurementRepository
 import com.odyssey.fitnessapp.data.repository.NutritionRepository
 import com.odyssey.fitnessapp.data.repository.PhotoRepository
@@ -37,6 +41,8 @@ class AppContainer(
     /** Private app storage for progress photos. */
     photoDirectory: String,
     imageProcessor: ImageProcessor = FileKitImageProcessor(),
+    /** The phone's health store (Health Connect / Apple Health), read-only. */
+    healthData: HealthData = NoHealthData,
 ) {
     /** Outlives screens: syncs keep running when the user navigates away. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -55,5 +61,7 @@ class AppContainer(
     val bodyWeight = BodyWeightRepository(database)
     val measurements = MeasurementRepository(database)
     val photos = PhotoRepository(database, database.photos, imageProcessor, api)
+    val mealScans = MealScanRepository(api, imageProcessor)
+    val health = HealthRepository(healthData)
     val restTimer = RestTimer(database, restAlarm, appScope)
 }

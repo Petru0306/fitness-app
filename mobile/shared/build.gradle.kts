@@ -57,6 +57,7 @@ kotlin {
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.sqldelight.android.driver)
+            implementation(libs.androidx.health.connect)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)

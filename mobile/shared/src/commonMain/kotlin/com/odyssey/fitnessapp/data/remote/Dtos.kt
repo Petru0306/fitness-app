@@ -237,3 +237,21 @@ data class FoodDto(
 /** [complete] is false when Open Food Facts could not be asked (results come from the server's cache). */
 @Serializable
 data class FoodSearchResponseDto(val complete: Boolean, val results: List<FoodDto>)
+
+/** AI meal scan availability; the allowance resets at [resetsAt] (UTC midnight). */
+@Serializable
+data class MealScanStatusDto(val enabled: Boolean, val dailyLimit: Int, val remainingToday: Int, val resetsAt: String)
+
+/** Estimates only, already within the food log's limits; nothing is logged by the server. */
+@Serializable
+data class MealScanResponseDto(val foods: List<ScannedFoodDto>, val note: String? = null, val remainingToday: Int)
+
+@Serializable
+data class ScannedFoodDto(
+    val name: String,
+    val grams: Double,
+    val kcalPer100g: Double,
+    val proteinPer100g: Double,
+    val carbsPer100g: Double,
+    val fatPer100g: Double,
+)

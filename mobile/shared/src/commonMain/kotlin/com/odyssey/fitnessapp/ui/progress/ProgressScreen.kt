@@ -1,5 +1,10 @@
 package com.odyssey.fitnessapp.ui.progress
 
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.odyssey.fitnessapp.ui.components.dayLabel
+import com.odyssey.fitnessapp.data.health.RestingHeartRate
+import com.odyssey.fitnessapp.data.health.HealthRepository
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -60,10 +65,18 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.datetime.LocalDate
 
-class ProgressViewModel(workouts: WorkoutRepository) : ViewModel() {
+class ProgressViewModel(private val workouts: WorkoutRepository, health: HealthRepository) : ViewModel() {
     val calendar: StateFlow<TrainingCalendar?> = workouts.observeWorkoutDays()
         .map { TrainingCalendar(it, workouts.today()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** From the health store; null when not connected or nothing measured in the last 30 days. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val restingHeartRate: StateFlow<RestingHeartRate?> = health.accessChanges
+        .mapLatest { health.latestRestingHeartRate() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun today() = workouts.today()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,6 +89,7 @@ fun ProgressScreen(
     onOpenPhotos: () -> Unit,
 ) {
     val calendar by viewModel.calendar.collectAsStateWithLifecycle()
+    val resting by viewModel.restingHeartRate.collectAsStateWithLifecycle()
     Scaffold(topBar = { TopAppBar(title = { Text(Strings.progress) }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             calendar?.let { CalendarCard(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
@@ -87,6 +101,14 @@ fun ProgressScreen(
             NavRow(AppIcons.Ruler, Strings.measurements, onOpenMeasurements)
             HorizontalDivider()
             NavRow(AppIcons.PhotoCamera, Strings.photos, onOpenPhotos)
+            resting?.let {
+                HorizontalDivider()
+                ListItem(
+                    headlineContent = { Text(Strings.restingHeartRate) },
+                    supportingContent = { Text(it.day.dayLabel(viewModel.today())) },
+                    trailingContent = { Text("${it.bpm} ${Strings.bpm}", style = MaterialTheme.typography.titleMedium) },
+                )
+            }
         }
     }
 }

@@ -17,6 +17,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class ExerciseDetailRoute(val exerciseId: String)
 /** [day] is an ISO date, [meal] its wire name. */
 @Serializable data class FoodSearchRoute(val day: String, val meal: String)
+@Serializable data class MealScanRoute(val day: String, val meal: String)
 @Serializable data class CustomFoodRoute(val foodId: String? = null)
 @Serializable data object NutritionGoalsRoute
 @Serializable data object BodyWeightRoute
@@ -24,6 +25,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object MeasurementsRoute
 @Serializable data object MeasurementEntryRoute
 @Serializable data class MeasurementTypeRoute(val typeId: String)
+@Serializable data object HealthPrivacyRoute
 @Serializable data object PhotosRoute
 @Serializable data class PhotoRoute(val photoId: String)
 @Serializable data class PhotoCompareRoute(val firstId: String, val secondId: String)

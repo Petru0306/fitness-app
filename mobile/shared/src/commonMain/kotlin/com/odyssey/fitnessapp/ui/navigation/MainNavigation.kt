@@ -31,6 +31,9 @@ import com.odyssey.fitnessapp.ui.nutrition.CustomFoodScreen
 import com.odyssey.fitnessapp.ui.nutrition.CustomFoodViewModel
 import com.odyssey.fitnessapp.ui.nutrition.FoodSearchScreen
 import com.odyssey.fitnessapp.ui.nutrition.FoodSearchViewModel
+import com.odyssey.fitnessapp.ui.nutrition.MealScanScreen
+import com.odyssey.fitnessapp.ui.profile.HealthPrivacyScreen
+import com.odyssey.fitnessapp.ui.nutrition.MealScanViewModel
 import com.odyssey.fitnessapp.ui.nutrition.GoalsScreen
 import com.odyssey.fitnessapp.ui.nutrition.GoalsViewModel
 import com.odyssey.fitnessapp.ui.nutrition.NutritionScreen
@@ -114,7 +117,7 @@ fun MainNavigation(container: AppContainer) {
             }
             composable<NutritionTab> {
                 NutritionScreen(
-                    viewModel = viewModel { NutritionViewModel(container.nutrition, container.bodyWeight, container.profile, container.sync) },
+                    viewModel = viewModel { NutritionViewModel(container.nutrition, container.bodyWeight, container.profile, container.sync, container.health) },
                     onAddFood = { day, meal -> navController.navigate(FoodSearchRoute(day.toString(), meal.wire)) },
                     onEditGoals = { navController.navigate(NutritionGoalsRoute) },
                     onOpenBodyWeight = { navController.navigate(BodyWeightRoute) },
@@ -128,8 +131,21 @@ fun MainNavigation(container: AppContainer) {
                             container.nutrition, container.auth, container.sync)
                     },
                     onNewFood = { navController.navigate(CustomFoodRoute()) },
+                    onScan = { navController.navigate(MealScanRoute(route.day, route.meal)) },
                     onEditFood = { navController.navigate(CustomFoodRoute(it)) },
                     onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<MealScanRoute> { entry ->
+                val route = entry.toRoute<MealScanRoute>()
+                MealScanScreen(
+                    viewModel = viewModel {
+                        MealScanViewModel(LocalDate.parse(route.day), Meal.fromWire(route.meal), container.mealScans,
+                            container.nutrition, container.auth, container.sync)
+                    },
+                    // Back to the day, past the food search the scan was opened from.
+                    onDone = { navController.popBackStack<NutritionTab>(inclusive = false) },
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -154,7 +170,7 @@ fun MainNavigation(container: AppContainer) {
             }
             composable<ProgressTab> {
                 ProgressScreen(
-                    viewModel = viewModel { ProgressViewModel(container.workouts) },
+                    viewModel = viewModel { ProgressViewModel(container.workouts, container.health) },
                     onOpenHistory = { navController.navigate(HistoryRoute) },
                     onOpenBodyWeight = { navController.navigate(BodyWeightRoute) },
                     onOpenMeasurements = { navController.navigate(MeasurementsRoute) },
@@ -206,7 +222,14 @@ fun MainNavigation(container: AppContainer) {
                 )
             }
             composable<ProfileTab> {
-                ProfileScreen(viewModel { ProfileViewModel(container.profile, container.auth, container.sync, container.syncEngine) })
+                ProfileScreen(
+                    viewModel = viewModel { ProfileViewModel(container.profile, container.auth, container.sync, container.syncEngine) },
+                    health = container.health,
+                    onOpenHealthPrivacy = { navController.navigate(HealthPrivacyRoute) },
+                )
+            }
+            composable<HealthPrivacyRoute> {
+                HealthPrivacyScreen(onBack = { navController.popBackStack() })
             }
             composable<ActiveWorkoutRoute> { entry ->
                 val picked by entry.savedStateHandle.getStateFlow<String?>(PICKED_EXERCISE_KEY, null).collectAsStateWithLifecycle()
@@ -251,7 +274,7 @@ fun MainNavigation(container: AppContainer) {
             composable<SessionDetailRoute> { entry ->
                 val route = entry.toRoute<SessionDetailRoute>()
                 SessionDetailScreen(
-                    viewModel = viewModel { SessionDetailViewModel(route.sessionId, container.workouts, container.profile, container.sync) },
+                    viewModel = viewModel { SessionDetailViewModel(route.sessionId, container.workouts, container.profile, container.sync, container.health) },
                     onBack = { navController.popBackStack() },
                 )
             }

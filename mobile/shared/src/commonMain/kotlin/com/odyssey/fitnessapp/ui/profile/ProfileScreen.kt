@@ -29,6 +29,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.odyssey.fitnessapp.data.auth.AuthRepository
+import com.odyssey.fitnessapp.data.health.HealthRepository
 import com.odyssey.fitnessapp.data.remote.ApiException
 import com.odyssey.fitnessapp.data.repository.Profile
 import com.odyssey.fitnessapp.data.repository.ProfileRepository
@@ -92,7 +93,7 @@ class ProfileViewModel(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(viewModel: ProfileViewModel) {
+fun ProfileScreen(viewModel: ProfileViewModel, health: HealthRepository, onOpenHealthPrivacy: () -> Unit) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val pending by viewModel.pending.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
@@ -141,6 +142,8 @@ fun ProfileScreen(viewModel: ProfileViewModel) {
                     OutlinedButton(onClick = viewModel::syncNow, enabled = syncStatus != SyncStatus.Running) { Text(Strings.sync) }
                 }
             }
+
+            HealthCard(health, onOpenHealthPrivacy)
 
             TextButton(onClick = { if (pending > 0) confirmSignOut = true else viewModel.signOut() }) {
                 Text(Strings.signOut, color = MaterialTheme.colorScheme.error)

@@ -3,6 +3,7 @@ package com.odyssey.fitnessapp
 import androidx.compose.ui.window.ComposeUIViewController
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import com.odyssey.fitnessapp.data.auth.KeychainTokenStore
+import com.odyssey.fitnessapp.data.health.HealthKitData
 import com.odyssey.fitnessapp.data.timer.ForegroundNotificationDelegate
 import com.odyssey.fitnessapp.data.timer.IosRestAlarm
 import com.odyssey.fitnessapp.db.FitnessDatabase
@@ -40,6 +41,7 @@ fun MainViewController(apiBaseUrl: String): UIViewController {
         tokenStore = KeychainTokenStore(),
         restAlarm = IosRestAlarm(),
         photoDirectory = photoDirectory(),
+        healthData = HealthKitData(),
     ).also {
         container = it
         UNUserNotificationCenter.currentNotificationCenter().delegate = ForegroundNotificationDelegate

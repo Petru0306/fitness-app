@@ -109,6 +109,31 @@ class NutritionRepository(
         id
     }
 
+    /**
+     * Logs reviewed meal-scan estimates in one go, as entries not linked to any food (works offline).
+     * Returns the entry ids.
+     */
+    suspend fun logScanned(day: LocalDate, meal: Meal, foods: List<ScannedFood>): List<String> = withContext(database.io) {
+        foods.forEach {
+            requireGrams(it.gramsX100)
+            require(it.name.isNotBlank() && it.name.length <= NutritionRules.MAX_NAME_LENGTH) { "Invalid name" }
+            require(NutritionRules.validNutrients(it.nutrients)) { "Nutrients out of range" }
+        }
+        val stamp = clock.nowMicros()
+        db.transactionWithResult {
+            foods.map { food ->
+                val id = newId()
+                val n = food.nutrients
+                db.foodLogQueries.upsert(
+                    Food_entry(id, day.toString(), meal.wire, null, food.name.trim(), null, food.gramsX100,
+                        n.kcalX100, n.proteinX100, n.carbsX100, n.fatX100, stamp)
+                )
+                db.outboxQueries.enqueue(EntityType.FOOD_ENTRY.wire, id, Operation.UPSERT, null, stamp)
+                id
+            }
+        }
+    }
+
     suspend fun update(entryId: String, meal: Meal, gramsX100: Long) = withContext(database.io) {
         requireGrams(gramsX100)
         db.transaction {

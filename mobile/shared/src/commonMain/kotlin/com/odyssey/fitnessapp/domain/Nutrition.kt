@@ -43,6 +43,9 @@ object NutritionRules {
     const val MIN_BODY_WEIGHT_MILLI = 20_000L
     const val MAX_BODY_WEIGHT_MILLI = 500_000L
 
+    fun validNutrients(n: Nutrients): Boolean =
+        n.kcalX100 in 0..MAX_KCAL_X100 && listOf(n.proteinX100, n.carbsX100, n.fatX100).all { it in 0..MAX_MACRO_X100 }
+
     /** What [grams] (x100) of a food with [per100g] contains, x100. */
     fun portion(gramsX100: Long, per100g: Nutrients): NutritionTotals = NutritionTotals(
         kcalX100 = scale(gramsX100, per100g.kcalX100),

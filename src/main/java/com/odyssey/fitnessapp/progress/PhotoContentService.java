@@ -91,7 +91,7 @@ public class PhotoContentService {
     }
 
     static boolean isJpeg(byte[] content) {
-        return content.length > 3 && (content[0] & 0xFF) == 0xFF && (content[1] & 0xFF) == 0xD8 && (content[2] & 0xFF) == 0xFF;
+        return com.odyssey.fitnessapp.common.Jpeg.looksLikeJpeg(content);
     }
 
     private static byte[] readAtMost(InputStream body, int maxBytes) {

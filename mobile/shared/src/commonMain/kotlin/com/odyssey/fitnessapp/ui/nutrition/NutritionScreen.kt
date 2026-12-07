@@ -1,5 +1,8 @@
 package com.odyssey.fitnessapp.ui.nutrition
 
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.combine
+import com.odyssey.fitnessapp.data.health.HealthRepository
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -72,9 +75,15 @@ class NutritionViewModel(
     bodyWeight: BodyWeightRepository,
     profile: ProfileRepository,
     private val sync: SyncCoordinator,
+    health: HealthRepository,
 ) : ViewModel() {
     private val _day = MutableStateFlow(nutrition.today())
     val day: StateFlow<LocalDate> = _day.asStateFlow()
+
+    /** Active calories burned on the shown day, from the health store (kcal x100); null when not connected. */
+    val burned: StateFlow<Pair<LocalDate, Long>?> = combine(_day, health.accessChanges) { d, _ -> d }
+        .mapLatest { d -> health.activeCaloriesX100(d)?.let { d to it } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val log: StateFlow<DayLog?> = _day.flatMapLatest { nutrition.observeDay(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -131,6 +140,7 @@ fun NutritionScreen(
     val latestWeight by viewModel.latestWeight.collectAsStateWithLifecycle()
     val unit by viewModel.unit.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val burned by viewModel.burned.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<LoggedFood?>(null) }
     val today = viewModel.today()
 
@@ -167,6 +177,9 @@ fun NutritionScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item { SummaryCard(current, onEditGoals) }
+                burned?.takeIf { it.first == day }?.let { (_, kcalX100) ->
+                    item { ActivityCard(current.total.kcalX100, kcalX100) }
+                }
                 item { BodyWeightCard(latestWeight, unit, today, onOpenBodyWeight) }
                 Meal.entries.forEach { meal ->
                     item(key = meal.wire) {
@@ -203,6 +216,26 @@ fun NutritionScreen(
             },
             onDismiss = { editing = null },
         )
+    }
+}
+
+@Composable
+private fun ActivityCard(eatenX100: Long, burnedX100: Long) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row {
+                Text(Strings.burnedActive, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text("${formatWhole(burnedX100)} ${Strings.kcal}", style = MaterialTheme.typography.bodyMedium)
+            }
+            Row {
+                Text(Strings.netCalories, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                val net = eatenX100 - burnedX100
+                Text(
+                    (if (net < 0) "−" else "") + "${formatWhole(kotlin.math.abs(net))} ${Strings.kcal}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
     }
 }
 
