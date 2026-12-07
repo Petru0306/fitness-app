@@ -135,6 +135,36 @@ data class SyncBodyWeightDto(val id: String, val measuredOn: String, val weightK
 @Serializable
 data class NutritionGoalDto(val effectiveFrom: String, val kcal: Int, val proteinG: Int, val carbsG: Int, val fatG: Int)
 
+/** Pushed: only custom types. Pulled: predefined ones too, with an English key as [name]. */
+@Serializable
+data class SyncMeasurementTypeDto(
+    val id: String,
+    val name: String,
+    val unit: String,
+    val custom: Boolean,
+    val modifiedAt: IsoInstant,
+)
+
+/** [value] is cm (lengths) or % (body fat), 4 decimals. */
+@Serializable
+data class SyncMeasurementDto(
+    val id: String,
+    val typeId: String,
+    val measuredOn: String,
+    val value: Double,
+    val modifiedAt: IsoInstant,
+)
+
+/** Metadata only; the JPEG goes through /api/photos/{id}/content. [hasContent] is set by the server. */
+@Serializable
+data class SyncPhotoDto(
+    val id: String,
+    val takenOn: String,
+    val pose: String,
+    val modifiedAt: IsoInstant,
+    val hasContent: Boolean = false,
+)
+
 @Serializable
 data class SyncPushRequestDto(
     val exercises: List<SyncExerciseDto> = emptyList(),
@@ -143,6 +173,9 @@ data class SyncPushRequestDto(
     val foods: List<SyncFoodDto> = emptyList(),
     val foodEntries: List<SyncFoodEntryDto> = emptyList(),
     val bodyWeights: List<SyncBodyWeightDto> = emptyList(),
+    val measurementTypes: List<SyncMeasurementTypeDto> = emptyList(),
+    val measurements: List<SyncMeasurementDto> = emptyList(),
+    val photos: List<SyncPhotoDto> = emptyList(),
     val deletions: List<SyncDeletionDto> = emptyList(),
 )
 
@@ -179,6 +212,9 @@ data class SyncPullResponseDto(
     val foodEntries: List<SyncFoodEntryDto> = emptyList(),
     val bodyWeights: List<SyncBodyWeightDto> = emptyList(),
     val nutritionGoals: List<NutritionGoalDto> = emptyList(),
+    val measurementTypes: List<SyncMeasurementTypeDto> = emptyList(),
+    val measurements: List<SyncMeasurementDto> = emptyList(),
+    val photos: List<SyncPhotoDto> = emptyList(),
     val deletions: List<SyncDeletionDto>,
 )
 

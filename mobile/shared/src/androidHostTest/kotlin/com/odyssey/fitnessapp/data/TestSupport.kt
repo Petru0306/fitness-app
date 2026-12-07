@@ -17,8 +17,12 @@ class MutableClock(var instant: Instant = Instant.parse("2026-12-01T10:00:00Z"))
 
 fun inMemoryDatabase(io: CoroutineDispatcher): Pair<JdbcSqliteDriver, LocalDatabase> {
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, schema = FitnessDatabase.Schema)
-    return driver to LocalDatabase(driver, io)
+    return driver to LocalDatabase(driver, io, tempPhotoDirectory())
 }
+
+/** A fresh directory for a test database's photo files. */
+fun tempPhotoDirectory(): String =
+    java.nio.file.Files.createTempDirectory("fitness-photos").toFile().apply { deleteOnExit() }.path
 
 /** Library data as a pull would leave it: one muscle group and a few predefined exercises. */
 fun LocalDatabase.seedLibrary() {

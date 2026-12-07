@@ -47,6 +47,10 @@ kotlin {
             implementation(libs.sqldelight.coroutines)
             implementation(libs.sqldelight.primitive.adapters)
             implementation(libs.androidx.navigation.compose)
+            implementation(libs.compose.components.resources)
+            implementation(libs.kotlinx.io.core)
+            implementation(libs.filekit.core)
+            implementation(libs.filekit.dialogs.compose)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)

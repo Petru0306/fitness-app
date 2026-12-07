@@ -8,6 +8,16 @@ import com.odyssey.fitnessapp.core.toEpochMicros
 import com.odyssey.fitnessapp.core.toX100
 import com.odyssey.fitnessapp.data.local.LocalDatabase
 import com.odyssey.fitnessapp.data.remote.FitnessApi
+import com.odyssey.fitnessapp.core.fromE4
+import com.odyssey.fitnessapp.core.toE4
+import com.odyssey.fitnessapp.data.remote.ApiException
+import com.odyssey.fitnessapp.data.remote.SyncMeasurementDto
+import com.odyssey.fitnessapp.data.remote.SyncMeasurementTypeDto
+import com.odyssey.fitnessapp.data.remote.SyncPhotoDto
+import com.odyssey.fitnessapp.db.Measurement
+import com.odyssey.fitnessapp.db.Measurement_type
+import com.odyssey.fitnessapp.db.Progress_photo
+import kotlinx.coroutines.flow.combine
 import com.odyssey.fitnessapp.data.remote.SyncBodyWeightDto
 import com.odyssey.fitnessapp.data.remote.SyncDeletionDto
 import com.odyssey.fitnessapp.data.remote.SyncFoodDto
@@ -49,19 +59,25 @@ class SyncEngine(
 ) {
     private val mutex = Mutex()
     private val db get() = database.db
+    private val photoFiles get() = database.photos
 
     /** Runs one full sync. Throws [com.odyssey.fitnessapp.data.remote.ApiException] on failure; nothing is lost. */
     suspend fun sync(): SyncReport = mutex.withLock {
         val report = push()
         pull()
-        report
+        val refusedUploads = uploadPhotos()
+        removeOrphanedPhotoFiles()
+        report.copy(rejected = report.rejected + refusedUploads)
     }
 
-    fun observePendingChanges(): Flow<Long> =
-        db.outboxQueries.countPending().asFlow().mapToOne(database.io)
+    /** Changes only this device has: queued edits plus photos not uploaded yet. */
+    fun observePendingChanges(): Flow<Long> = combine(
+        db.outboxQueries.countPending().asFlow().mapToOne(database.io),
+        db.progressQueries.countPendingUploads().asFlow().mapToOne(database.io),
+    ) { changes, uploads -> changes + uploads }
 
     suspend fun pendingChanges(): Long = withContext(database.io) {
-        db.outboxQueries.countPending().executeAsOne()
+        db.outboxQueries.countPending().executeAsOne() + db.progressQueries.countPendingUploads().executeAsOne()
     }
 
     // ------------------------------------------------------------------ push
@@ -94,6 +110,9 @@ class SyncEngine(
         val foods = mutableListOf<SyncFoodDto>()
         val foodEntries = mutableListOf<SyncFoodEntryDto>()
         val bodyWeights = mutableListOf<SyncBodyWeightDto>()
+        val measurementTypes = mutableListOf<SyncMeasurementTypeDto>()
+        val measurements = mutableListOf<SyncMeasurementDto>()
+        val photos = mutableListOf<SyncPhotoDto>()
         val deletions = mutableListOf<SyncDeletionDto>()
         val sent = mutableMapOf<Pair<EntityType, String>, Sent>()
 
@@ -116,6 +135,9 @@ class SyncEngine(
                 EntityType.FOOD -> foodSnapshot(entry.entity_id)?.also { foods += it }?.modifiedAt
                 EntityType.FOOD_ENTRY -> foodEntrySnapshot(entry.entity_id)?.also { foodEntries += it }?.modifiedAt
                 EntityType.BODY_WEIGHT -> bodyWeightSnapshot(entry.entity_id)?.also { bodyWeights += it }?.modifiedAt
+                EntityType.MEASUREMENT_TYPE -> measurementTypeSnapshot(entry.entity_id)?.also { measurementTypes += it }?.modifiedAt
+                EntityType.MEASUREMENT -> measurementSnapshot(entry.entity_id)?.also { measurements += it }?.modifiedAt
+                EntityType.PHOTO -> photoSnapshot(entry.entity_id)?.also { photos += it }?.modifiedAt
             }
             if (modifiedAt == null) {
                 // Nothing to send any more (e.g. a predefined exercise, or data wiped meanwhile).
@@ -124,7 +146,8 @@ class SyncEngine(
                 sent[type to entry.entity_id] = Sent(Operation.UPSERT, modifiedAt.toEpochMicros())
             }
         }
-        return Payload(SyncPushRequestDto(exercises, routines, sessions, foods, foodEntries, bodyWeights, deletions), sent)
+        return Payload(SyncPushRequestDto(exercises, routines, sessions, foods, foodEntries, bodyWeights, measurementTypes,
+                measurements, photos, deletions), sent)
     }
 
     private fun applyPushResults(response: SyncPushResponseDto, payload: Payload, rejected: MutableList<RejectedChange>) {
@@ -195,6 +218,21 @@ class SyncEngine(
             SyncBodyWeightDto(it.id, it.measured_on, milliToKg(it.weight_grams), instantFromEpochMicros(it.modified_at))
         }
 
+    private fun measurementTypeSnapshot(id: String): SyncMeasurementTypeDto? =
+        db.progressQueries.selectTypeById(id).executeAsOneOrNull()
+            ?.takeIf { it.custom }
+            ?.let { SyncMeasurementTypeDto(it.id, it.name, it.unit, true, instantFromEpochMicros(it.modified_at)) }
+
+    private fun measurementSnapshot(id: String): SyncMeasurementDto? =
+        db.progressQueries.selectMeasurementById(id).executeAsOneOrNull()?.let {
+            SyncMeasurementDto(it.id, it.type_id, it.measured_on, fromE4(it.value_e4), instantFromEpochMicros(it.modified_at))
+        }
+
+    private fun photoSnapshot(id: String): SyncPhotoDto? =
+        db.progressQueries.selectPhotoById(id).executeAsOneOrNull()?.let {
+            SyncPhotoDto(it.id, it.taken_on, it.pose, instantFromEpochMicros(it.modified_at))
+        }
+
     private fun localModifiedAt(type: EntityType, id: String): Long? = when (type) {
         EntityType.EXERCISE -> db.exerciseQueries.selectById(id).executeAsOneOrNull()?.modified_at
         EntityType.ROUTINE -> db.routineQueries.selectById(id).executeAsOneOrNull()?.modified_at
@@ -202,6 +240,54 @@ class SyncEngine(
         EntityType.FOOD -> db.foodQueries.selectById(id).executeAsOneOrNull()?.modified_at
         EntityType.FOOD_ENTRY -> db.foodLogQueries.selectById(id).executeAsOneOrNull()?.modified_at
         EntityType.BODY_WEIGHT -> db.bodyWeightQueries.selectById(id).executeAsOneOrNull()?.modified_at
+        EntityType.MEASUREMENT_TYPE -> db.progressQueries.selectTypeById(id).executeAsOneOrNull()?.modified_at
+        EntityType.MEASUREMENT -> db.progressQueries.selectMeasurementById(id).executeAsOneOrNull()?.modified_at
+        EntityType.PHOTO -> db.progressQueries.selectPhotoById(id).executeAsOneOrNull()?.modified_at
+    }
+
+    // ------------------------------------------------------------------ photo content
+
+    /**
+     * Uploads pictures taken on this device, once their metadata is on the server. A refused
+     * upload (metadata rejected, different picture already there, not a JPEG, too large) can't
+     * succeed later, so it stops being retried; network and server errors are retried next sync.
+     */
+    private suspend fun uploadPhotos(): List<RejectedChange> {
+        val pending = withContext(database.io) {
+            db.progressQueries.selectPendingUploads().executeAsList()
+                .filter { db.outboxQueries.selectOne(EntityType.PHOTO.wire, it.id).executeAsOneOrNull() == null }
+        }
+        val refused = mutableListOf<RejectedChange>()
+        for (photo in pending) {
+            val bytes = withContext(database.io) { photoFiles.readOriginal(photo.id) }
+            if (bytes == null) {
+                withContext(database.io) { db.progressQueries.dropPendingUpload(photo.id) }
+                continue
+            }
+            val refusal = try {
+                api.uploadPhoto(photo.id, bytes)
+                null
+            } catch (e: ApiException.Validation) {
+                "Not accepted"
+            } catch (e: ApiException.Server) {
+                if (e.status in 400..499) "Refused (${e.status})" else throw e
+            }
+            withContext(database.io) {
+                if (refusal == null) {
+                    db.progressQueries.markUploaded(photo.id)
+                } else {
+                    db.progressQueries.dropPendingUpload(photo.id)
+                    refused += RejectedChange(EntityType.PHOTO, photo.id, refusal)
+                }
+            }
+        }
+        return refused
+    }
+
+    private suspend fun removeOrphanedPhotoFiles() = photoFiles.lock.withLock {
+        withContext(database.io) {
+            photoFiles.retainOnly(db.progressQueries.selectPhotoIds().executeAsList().toSet())
+        }
     }
 
     // ------------------------------------------------------------------ pull
@@ -279,6 +365,26 @@ class SyncEngine(
             if (!acceptRemote(EntityType.BODY_WEIGHT, w.id, modifiedAt)) continue
             db.bodyWeightQueries.upsert(Body_weight(w.id, w.measuredOn, kgToMilli(w.weightKg), modifiedAt))
         }
+        for (t in response.measurementTypes) {
+            val modifiedAt = t.modifiedAt.toEpochMicros()
+            if (!acceptRemote(EntityType.MEASUREMENT_TYPE, t.id, modifiedAt)) continue
+            db.progressQueries.upsertType(Measurement_type(t.id, t.name, t.unit, t.custom, modifiedAt))
+        }
+        for (m in response.measurements) {
+            val modifiedAt = m.modifiedAt.toEpochMicros()
+            if (!acceptRemote(EntityType.MEASUREMENT, m.id, modifiedAt)) continue
+            db.progressQueries.upsertMeasurement(Measurement(m.id, m.typeId, m.measuredOn, toE4(m.value), modifiedAt))
+        }
+        for (p in response.photos) {
+            val modifiedAt = p.modifiedAt.toEpochMicros()
+            if (!acceptRemote(EntityType.PHOTO, p.id, modifiedAt)) continue
+            // The picture never changes: once known to be on the server, it stays there.
+            val local = db.progressQueries.selectPhotoById(p.id).executeAsOneOrNull()
+            db.progressQueries.upsertPhoto(
+                Progress_photo(p.id, p.takenOn, p.pose, p.hasContent || local?.has_content == true,
+                    local?.upload_pending == true && !p.hasContent, modifiedAt)
+            )
+        }
         db.foodLogQueries.deleteAllGoals()
         response.nutritionGoals.forEach {
             db.foodLogQueries.insertGoal(Nutrition_goal(it.effectiveFrom, it.kcal, it.proteinG, it.carbsG, it.fatG))
@@ -326,6 +432,16 @@ class SyncEngine(
             }
             EntityType.FOOD_ENTRY -> db.foodLogQueries.deleteById(id)
             EntityType.BODY_WEIGHT -> db.bodyWeightQueries.deleteById(id)
+            // Its values go too, as on the server (cascade); so do their unsent local changes.
+            EntityType.MEASUREMENT_TYPE -> {
+                db.progressQueries.selectMeasurementIdsOfType(id).executeAsList()
+                    .forEach { db.outboxQueries.remove(EntityType.MEASUREMENT.wire, it) }
+                db.progressQueries.deleteMeasurementsOfType(id)
+                db.progressQueries.deleteTypeById(id)
+            }
+            EntityType.MEASUREMENT -> db.progressQueries.deleteMeasurementById(id)
+            // Its files are removed after the pull (removeOrphanedPhotoFiles).
+            EntityType.PHOTO -> db.progressQueries.deletePhotoById(id)
         }
     }
 

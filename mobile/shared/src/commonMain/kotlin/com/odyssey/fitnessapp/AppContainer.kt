@@ -3,13 +3,17 @@ package com.odyssey.fitnessapp
 import app.cash.sqldelight.db.SqlDriver
 import com.odyssey.fitnessapp.data.auth.AuthRepository
 import com.odyssey.fitnessapp.data.auth.TokenStore
+import com.odyssey.fitnessapp.data.local.FileKitImageProcessor
+import com.odyssey.fitnessapp.data.local.ImageProcessor
 import com.odyssey.fitnessapp.data.local.LocalDatabase
 import com.odyssey.fitnessapp.data.local.ioDispatcher
 import com.odyssey.fitnessapp.data.remote.FitnessApi
 import com.odyssey.fitnessapp.data.repository.BodyWeightRepository
 import com.odyssey.fitnessapp.data.repository.ExerciseRepository
 import com.odyssey.fitnessapp.data.repository.FoodRepository
+import com.odyssey.fitnessapp.data.repository.MeasurementRepository
 import com.odyssey.fitnessapp.data.repository.NutritionRepository
+import com.odyssey.fitnessapp.data.repository.PhotoRepository
 import com.odyssey.fitnessapp.data.repository.ProfileRepository
 import com.odyssey.fitnessapp.data.repository.RoutineRepository
 import com.odyssey.fitnessapp.data.repository.WorkoutRepository
@@ -30,11 +34,14 @@ class AppContainer(
     driver: SqlDriver,
     tokenStore: TokenStore,
     restAlarm: RestAlarm,
+    /** Private app storage for progress photos. */
+    photoDirectory: String,
+    imageProcessor: ImageProcessor = FileKitImageProcessor(),
 ) {
     /** Outlives screens: syncs keep running when the user navigates away. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val database = LocalDatabase(driver, ioDispatcher)
+    val database = LocalDatabase(driver, ioDispatcher, photoDirectory)
     val auth = AuthRepository(tokenStore, database)
     val api = FitnessApi(apiBaseUrl, tokenProvider = { auth.currentToken() }).also { auth.api = it }
     val syncEngine = SyncEngine(database, api)
@@ -46,5 +53,7 @@ class AppContainer(
     val foods = FoodRepository(database, api)
     val nutrition = NutritionRepository(database, api)
     val bodyWeight = BodyWeightRepository(database)
+    val measurements = MeasurementRepository(database)
+    val photos = PhotoRepository(database, database.photos, imageProcessor, api)
     val restTimer = RestTimer(database, restAlarm, appScope)
 }

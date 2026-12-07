@@ -7,7 +7,10 @@ public enum SyncEntityType {
     SESSION,
     FOOD,
     FOOD_ENTRY,
-    BODY_WEIGHT;
+    BODY_WEIGHT,
+    MEASUREMENT_TYPE,
+    MEASUREMENT,
+    PHOTO;
 
     public String toDbValue() {
         return name().toLowerCase();

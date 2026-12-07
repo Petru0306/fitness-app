@@ -110,6 +110,20 @@ class FitnessApi(
         }.bodyOrThrow()
     }
 
+    /** Uploads a progress photo's JPEG; its metadata must already be on the server. Idempotent. */
+    suspend fun uploadPhoto(id: String, jpeg: ByteArray): Unit = call {
+        val response = client.put("$baseUrl/api/photos/$id/content") {
+            authorize()
+            contentType(ContentType.Image.JPEG)
+            setBody(jpeg)
+        }
+        if (!response.status.isSuccess()) throw failure(response)
+    }
+
+    suspend fun downloadPhoto(id: String): ByteArray = call {
+        client.get("$baseUrl/api/photos/$id/content") { authorize() }.bodyOrThrow()
+    }
+
     private suspend fun HttpRequestBuilder.authorize() {
         val token = tokenProvider() ?: throw ApiException.Unauthorized()
         bearerAuth(token)

@@ -7,7 +7,10 @@ enum class EntityType(val wire: String) {
     SESSION("session"),
     FOOD("food"),
     FOOD_ENTRY("food_entry"),
-    BODY_WEIGHT("body_weight");
+    BODY_WEIGHT("body_weight"),
+    MEASUREMENT_TYPE("measurement_type"),
+    MEASUREMENT("measurement"),
+    PHOTO("photo");
 
     companion object {
         fun fromWire(value: String?): EntityType? = entries.firstOrNull { it.wire == value }

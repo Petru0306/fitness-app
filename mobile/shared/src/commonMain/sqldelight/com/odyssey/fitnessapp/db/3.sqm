@@ -1,0 +1,33 @@
+-- v3 -> v4: body measurements and progress photos.
+CREATE TABLE measurement_type (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    unit TEXT NOT NULL,              -- 'length' | 'percent'
+    custom INTEGER AS kotlin.Boolean NOT NULL,
+    modified_at INTEGER NOT NULL
+);
+
+-- Lengths in cm, body fat in %, both x 10000 (the server's 4 decimals). One shown per type and
+-- day: as for body weight, two offline devices may both log one; the latest change is shown.
+CREATE TABLE measurement (
+    id TEXT NOT NULL PRIMARY KEY,
+    type_id TEXT NOT NULL,
+    measured_on TEXT NOT NULL,       -- ISO date, the user's local calendar
+    value_e4 INTEGER NOT NULL,
+    modified_at INTEGER NOT NULL
+);
+
+CREATE INDEX measurement_type_day ON measurement (type_id, measured_on);
+
+-- has_content: the server holds the picture (other devices can download it).
+-- upload_pending: this device took the picture and still has to upload it.
+CREATE TABLE progress_photo (
+    id TEXT NOT NULL PRIMARY KEY,
+    taken_on TEXT NOT NULL,
+    pose TEXT NOT NULL,              -- 'front' | 'side' | 'back' | 'other'
+    has_content INTEGER AS kotlin.Boolean NOT NULL,
+    upload_pending INTEGER AS kotlin.Boolean NOT NULL,
+    modified_at INTEGER NOT NULL
+);
+
+CREATE INDEX progress_photo_taken_on ON progress_photo (taken_on);

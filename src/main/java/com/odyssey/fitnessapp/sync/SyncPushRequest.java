@@ -7,8 +7,8 @@ import java.util.List;
 /**
  * Pending local changes. Items are validated and applied one by one, each in its own
  * transaction, in this order: exercises, routines, sessions, foods, food entries, body weights,
- * deletions — so a routine can reference an exercise (and an entry a food) created in the same
- * push. Null lists are treated as empty.
+ * measurement types, measurements, photos, deletions — so a routine can reference an exercise
+ * (an entry a food, a measurement its type) created in the same push. Null lists are treated as empty.
  */
 public record SyncPushRequest(@Size(max = 500) List<SyncExercise> exercises,
                               @Size(max = 500) List<SyncRoutine> routines,
@@ -16,12 +16,22 @@ public record SyncPushRequest(@Size(max = 500) List<SyncExercise> exercises,
                               @Size(max = 500) List<SyncFood> foods,
                               @Size(max = 500) List<SyncFoodEntry> foodEntries,
                               @Size(max = 500) List<SyncBodyWeight> bodyWeights,
+                              @Size(max = 500) List<SyncMeasurementType> measurementTypes,
+                              @Size(max = 500) List<SyncMeasurement> measurements,
+                              @Size(max = 500) List<SyncPhoto> photos,
                               @Size(max = 500) List<SyncDeletion> deletions) {
 
     /** A push without nutrition data. */
     public SyncPushRequest(List<SyncExercise> exercises, List<SyncRoutine> routines, List<SyncSession> sessions,
                            List<SyncDeletion> deletions) {
         this(exercises, routines, sessions, null, null, null, deletions);
+    }
+
+    /** A push without progress data. */
+    public SyncPushRequest(List<SyncExercise> exercises, List<SyncRoutine> routines, List<SyncSession> sessions,
+                           List<SyncFood> foods, List<SyncFoodEntry> foodEntries, List<SyncBodyWeight> bodyWeights,
+                           List<SyncDeletion> deletions) {
+        this(exercises, routines, sessions, foods, foodEntries, bodyWeights, null, null, null, deletions);
     }
 
     public List<SyncExercise> exercisesOrEmpty() {
@@ -46,6 +56,18 @@ public record SyncPushRequest(@Size(max = 500) List<SyncExercise> exercises,
 
     public List<SyncBodyWeight> bodyWeightsOrEmpty() {
         return bodyWeights == null ? List.of() : bodyWeights;
+    }
+
+    public List<SyncMeasurementType> measurementTypesOrEmpty() {
+        return measurementTypes == null ? List.of() : measurementTypes;
+    }
+
+    public List<SyncMeasurement> measurementsOrEmpty() {
+        return measurements == null ? List.of() : measurements;
+    }
+
+    public List<SyncPhoto> photosOrEmpty() {
+        return photos == null ? List.of() : photos;
     }
 
     public List<SyncDeletion> deletionsOrEmpty() {

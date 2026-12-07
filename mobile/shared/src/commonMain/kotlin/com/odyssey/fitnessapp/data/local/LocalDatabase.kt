@@ -9,10 +9,16 @@ import com.odyssey.fitnessapp.db.Session_exercise
 import com.odyssey.fitnessapp.db.User_profile
 import com.odyssey.fitnessapp.db.Workout_set
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Owns the SQLDelight database; every blocking query runs on [io]. */
-class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher) {
+/**
+ * Owns the SQLDelight database and the progress photo files; every blocking query runs on [io].
+ * [photoDirectory] is in the app's private storage.
+ */
+class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher, photoDirectory: String) {
+
+    val photos = PhotoFiles(photoDirectory)
 
     val db = FitnessDatabase(
         driver = driver,
@@ -52,6 +58,9 @@ class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher) {
             db.foodLogQueries.deleteAllGoals()
             db.foodQueries.deleteAll()
             db.bodyWeightQueries.deleteAll()
+            db.progressQueries.deleteAllMeasurements()
+            db.progressQueries.deleteAllTypes()
+            db.progressQueries.deleteAllPhotos()
             db.personalRecordQueries.deleteAll()
             db.workoutSessionQueries.deleteAllSessionExercises()
             db.workoutSessionQueries.deleteAllSets()
@@ -63,5 +72,6 @@ class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher) {
             db.localStateQueries.deleteAllValues()
             db.localStateQueries.deleteProfile()
         }
+        photos.lock.withLock { photos.deleteAll() }
     }
 }

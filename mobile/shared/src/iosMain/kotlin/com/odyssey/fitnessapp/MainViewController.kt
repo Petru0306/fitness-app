@@ -7,10 +7,27 @@ import com.odyssey.fitnessapp.data.timer.ForegroundNotificationDelegate
 import com.odyssey.fitnessapp.data.timer.IosRestAlarm
 import com.odyssey.fitnessapp.db.FitnessDatabase
 import com.odyssey.fitnessapp.ui.App
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.Foundation.NSApplicationSupportDirectory
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSUserDomainMask
 import platform.UIKit.UIViewController
 import platform.UserNotifications.UNUserNotificationCenter
 
 private var container: AppContainer? = null
+
+/** Application Support: private to the app and not shown in the Files app. */
+@OptIn(ExperimentalForeignApi::class)
+private fun photoDirectory(): String {
+    val base = NSFileManager.defaultManager.URLForDirectory(
+        directory = NSApplicationSupportDirectory,
+        inDomain = NSUserDomainMask,
+        appropriateForURL = null,
+        create = true,
+        error = null,
+    )
+    return requireNotNull(base?.path) { "Application Support directory unavailable" } + "/progress-photos"
+}
 
 /**
  * Entry point for the iOS app (called from Swift). The container is created once per process,
@@ -22,6 +39,7 @@ fun MainViewController(apiBaseUrl: String): UIViewController {
         driver = NativeSqliteDriver(FitnessDatabase.Schema, "fitness.db"),
         tokenStore = KeychainTokenStore(),
         restAlarm = IosRestAlarm(),
+        photoDirectory = photoDirectory(),
     ).also {
         container = it
         UNUserNotificationCenter.currentNotificationCenter().delegate = ForegroundNotificationDelegate

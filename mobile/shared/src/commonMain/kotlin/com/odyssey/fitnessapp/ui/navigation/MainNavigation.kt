@@ -48,6 +48,16 @@ import com.odyssey.fitnessapp.ui.library.ExercisePickerScreen
 import com.odyssey.fitnessapp.ui.library.LibraryScreen
 import com.odyssey.fitnessapp.ui.library.LibraryViewModel
 import com.odyssey.fitnessapp.ui.profile.ProfileScreen
+import com.odyssey.fitnessapp.ui.progress.MeasurementEntryScreen
+import com.odyssey.fitnessapp.ui.progress.MeasurementTypeScreen
+import com.odyssey.fitnessapp.ui.progress.MeasurementsScreen
+import com.odyssey.fitnessapp.ui.progress.MeasurementsViewModel
+import com.odyssey.fitnessapp.ui.progress.PhotoCompareScreen
+import com.odyssey.fitnessapp.ui.progress.PhotoViewScreen
+import com.odyssey.fitnessapp.ui.progress.PhotosScreen
+import com.odyssey.fitnessapp.ui.progress.PhotosViewModel
+import com.odyssey.fitnessapp.ui.progress.ProgressScreen
+import com.odyssey.fitnessapp.ui.progress.ProgressViewModel
 import com.odyssey.fitnessapp.ui.profile.ProfileViewModel
 import com.odyssey.fitnessapp.ui.routine.RoutineEditorScreen
 import com.odyssey.fitnessapp.ui.routine.RoutineEditorViewModel
@@ -61,7 +71,7 @@ private data class Tab(val route: Any, val label: String, val icon: ImageVector)
 private val tabs = listOf(
     Tab(WorkoutTab, Strings.tabWorkout, AppIcons.Fitness),
     Tab(NutritionTab, Strings.tabNutrition, AppIcons.Restaurant),
-    Tab(HistoryTab, Strings.tabHistory, AppIcons.History),
+    Tab(ProgressTab, Strings.tabProgress, AppIcons.TrendingUp),
     Tab(ExercisesTab, Strings.tabExercises, AppIcons.List),
     Tab(ProfileTab, Strings.tabProfile, AppIcons.Person),
 )
@@ -142,11 +152,52 @@ fun MainNavigation(container: AppContainer) {
                     onBack = { navController.popBackStack() },
                 )
             }
-            composable<HistoryTab> {
+            composable<ProgressTab> {
+                ProgressScreen(
+                    viewModel = viewModel { ProgressViewModel(container.workouts) },
+                    onOpenHistory = { navController.navigate(HistoryRoute) },
+                    onOpenBodyWeight = { navController.navigate(BodyWeightRoute) },
+                    onOpenMeasurements = { navController.navigate(MeasurementsRoute) },
+                    onOpenPhotos = { navController.navigate(PhotosRoute) },
+                )
+            }
+            composable<HistoryRoute> {
                 HistoryScreen(
                     viewModel = viewModel { HistoryViewModel(container.workouts, container.profile) },
                     onOpen = { navController.navigate(SessionDetailRoute(it)) },
+                    onBack = { navController.popBackStack() },
                 )
+            }
+            composable<MeasurementsRoute> {
+                MeasurementsScreen(
+                    viewModel = measurementsViewModel(container),
+                    onLog = { navController.navigate(MeasurementEntryRoute) },
+                    onOpenType = { navController.navigate(MeasurementTypeRoute(it)) },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<MeasurementEntryRoute> {
+                MeasurementEntryScreen(measurementsViewModel(container), onDone = { navController.popBackStack() })
+            }
+            composable<MeasurementTypeRoute> { entry ->
+                val route = entry.toRoute<MeasurementTypeRoute>()
+                MeasurementTypeScreen(measurementsViewModel(container), route.typeId, onBack = { navController.popBackStack() })
+            }
+            composable<PhotosRoute> {
+                PhotosScreen(
+                    viewModel = photosViewModel(container),
+                    onOpen = { navController.navigate(PhotoRoute(it)) },
+                    onCompare = { a, b -> navController.navigate(PhotoCompareRoute(a, b)) },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<PhotoRoute> { entry ->
+                val route = entry.toRoute<PhotoRoute>()
+                PhotoViewScreen(photosViewModel(container), route.photoId, onBack = { navController.popBackStack() })
+            }
+            composable<PhotoCompareRoute> { entry ->
+                val route = entry.toRoute<PhotoCompareRoute>()
+                PhotoCompareScreen(photosViewModel(container), route.firstId, route.secondId, onBack = { navController.popBackStack() })
             }
             composable<ExercisesTab> {
                 LibraryScreen(
@@ -215,6 +266,16 @@ fun MainNavigation(container: AppContainer) {
             }
         }
     }
+}
+
+@Composable
+private fun measurementsViewModel(container: AppContainer) = viewModel {
+    MeasurementsViewModel(container.measurements, container.profile, container.sync, container.workouts::today)
+}
+
+@Composable
+private fun photosViewModel(container: AppContainer) = viewModel {
+    PhotosViewModel(container.photos, container.auth, container.sync, container.workouts::today)
 }
 
 /** Standard bottom-navigation behaviour: one copy of each tab, state kept when switching. */

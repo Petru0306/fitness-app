@@ -7,8 +7,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 /**
- * Changes since the requested cursor. Exercises, routines, sessions, custom foods, food entries
- * and body weights are full entities and replace the local copy; {@code deletions} lists entities
+ * Changes since the requested cursor. Exercises, routines, sessions, custom foods, food entries,
+ * body weights, measurement types (predefined + custom), measurements and photos are full entities and replace the local copy; {@code deletions} lists entities
  * to remove locally. Muscle groups, personal records and nutrition goals are always complete
  * (small, and records are recomputed server-side), so the client replaces them wholesale.
  *
@@ -27,5 +27,8 @@ public record SyncPullResponse(OffsetDateTime cursor,
                                List<SyncFoodEntry> foodEntries,
                                List<SyncBodyWeight> bodyWeights,
                                List<SyncNutritionGoal> nutritionGoals,
+                               List<SyncMeasurementType> measurementTypes,
+                               List<SyncMeasurement> measurements,
+                               List<SyncPhoto> photos,
                                List<SyncDeletion> deletions) {
 }

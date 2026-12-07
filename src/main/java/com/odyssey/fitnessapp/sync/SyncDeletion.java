@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Pattern;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-public record SyncDeletion(@NotNull @Pattern(regexp = "exercise|routine|session|food|food_entry|body_weight") String entityType,
+public record SyncDeletion(@NotNull @Pattern(regexp = "exercise|routine|session|food|food_entry|body_weight|measurement_type|measurement|photo") String entityType,
                            @NotNull UUID id,
                            @NotNull OffsetDateTime deletedAt) {
 }

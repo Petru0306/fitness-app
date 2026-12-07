@@ -1,0 +1,110 @@
+-- Body measurements and progress photos (Stage 3).
+
+-- Predefined types (custom = 0) have an English key as name, translated in the UI.
+CREATE TABLE measurement_type (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    unit TEXT NOT NULL,              -- 'length' | 'percent'
+    custom INTEGER AS kotlin.Boolean NOT NULL,
+    modified_at INTEGER NOT NULL
+);
+
+-- Lengths in cm, body fat in %, both x 10000 (the server's 4 decimals). One shown per type and
+-- day: as for body weight, two offline devices may both log one; the latest change is shown.
+CREATE TABLE measurement (
+    id TEXT NOT NULL PRIMARY KEY,
+    type_id TEXT NOT NULL,
+    measured_on TEXT NOT NULL,       -- ISO date, the user's local calendar
+    value_e4 INTEGER NOT NULL,
+    modified_at INTEGER NOT NULL
+);
+
+CREATE INDEX measurement_type_day ON measurement (type_id, measured_on);
+
+-- has_content: the server holds the picture (other devices can download it).
+-- upload_pending: this device took the picture and still has to upload it.
+CREATE TABLE progress_photo (
+    id TEXT NOT NULL PRIMARY KEY,
+    taken_on TEXT NOT NULL,
+    pose TEXT NOT NULL,              -- 'front' | 'side' | 'back' | 'other'
+    has_content INTEGER AS kotlin.Boolean NOT NULL,
+    upload_pending INTEGER AS kotlin.Boolean NOT NULL,
+    modified_at INTEGER NOT NULL
+);
+
+CREATE INDEX progress_photo_taken_on ON progress_photo (taken_on);
+
+selectTypes:
+SELECT * FROM measurement_type ORDER BY custom, name;
+
+selectTypeById:
+SELECT * FROM measurement_type WHERE id = ?;
+
+upsertType:
+INSERT OR REPLACE INTO measurement_type (id, name, unit, custom, modified_at) VALUES ?;
+
+deleteTypeById:
+DELETE FROM measurement_type WHERE id = ?;
+
+-- One row per type and day: the latest change wins.
+selectDailyMeasurements:
+SELECT m.*
+FROM measurement m
+WHERE m.modified_at = (
+    SELECT max(modified_at) FROM measurement x WHERE x.type_id = m.type_id AND x.measured_on = m.measured_on
+)
+ORDER BY m.type_id, m.measured_on;
+
+selectMeasurementsOn:
+SELECT * FROM measurement WHERE type_id = ? AND measured_on = ? ORDER BY modified_at DESC;
+
+selectMeasurementById:
+SELECT * FROM measurement WHERE id = ?;
+
+selectMeasurementIdsOfType:
+SELECT id FROM measurement WHERE type_id = ?;
+
+upsertMeasurement:
+INSERT OR REPLACE INTO measurement (id, type_id, measured_on, value_e4, modified_at) VALUES ?;
+
+deleteMeasurementById:
+DELETE FROM measurement WHERE id = ?;
+
+deleteMeasurementsOfType:
+DELETE FROM measurement WHERE type_id = ?;
+
+selectPhotos:
+SELECT * FROM progress_photo ORDER BY taken_on DESC, modified_at DESC;
+
+selectPhotoById:
+SELECT * FROM progress_photo WHERE id = ?;
+
+selectPhotoIds:
+SELECT id FROM progress_photo;
+
+selectPendingUploads:
+SELECT * FROM progress_photo WHERE upload_pending = 1;
+
+countPendingUploads:
+SELECT count(*) FROM progress_photo WHERE upload_pending = 1;
+
+upsertPhoto:
+INSERT OR REPLACE INTO progress_photo (id, taken_on, pose, has_content, upload_pending, modified_at) VALUES ?;
+
+markUploaded:
+UPDATE progress_photo SET has_content = 1, upload_pending = 0 WHERE id = ?;
+
+dropPendingUpload:
+UPDATE progress_photo SET upload_pending = 0 WHERE id = ?;
+
+deletePhotoById:
+DELETE FROM progress_photo WHERE id = ?;
+
+deleteAllMeasurements:
+DELETE FROM measurement;
+
+deleteAllTypes:
+DELETE FROM measurement_type;
+
+deleteAllPhotos:
+DELETE FROM progress_photo;

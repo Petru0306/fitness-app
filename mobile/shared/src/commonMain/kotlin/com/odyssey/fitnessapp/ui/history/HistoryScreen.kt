@@ -29,6 +29,7 @@ import com.odyssey.fitnessapp.data.repository.ProfileRepository
 import com.odyssey.fitnessapp.data.repository.WorkoutRepository
 import com.odyssey.fitnessapp.domain.WeightUnit
 import com.odyssey.fitnessapp.ui.Strings
+import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.EmptyState
 import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.humanize
@@ -47,10 +48,10 @@ class HistoryViewModel(workouts: WorkoutRepository, profile: ProfileRepository) 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryScreen(viewModel: HistoryViewModel, onOpen: (String) -> Unit) {
+fun HistoryScreen(viewModel: HistoryViewModel, onOpen: (String) -> Unit, onBack: () -> Unit) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val unit by viewModel.unit.collectAsStateWithLifecycle()
-    Scaffold(topBar = { TopAppBar(title = { Text(Strings.history) }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text(Strings.workoutHistory) }, navigationIcon = { BackButton(onBack) }) }) { padding ->
         when (val list = entries) {
             null -> Loading(Modifier.padding(padding))
             else -> if (list.isEmpty()) {

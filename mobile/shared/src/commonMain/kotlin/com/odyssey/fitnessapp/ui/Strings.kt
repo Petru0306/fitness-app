@@ -29,8 +29,8 @@ object Strings {
 
     // Tabs
     const val tabWorkout = "Antrenament"
-    const val tabHistory = "Istoric"
     const val tabNutrition = "Nutriție"
+    const val tabProgress = "Progres"
     const val tabExercises = "Exerciții"
     const val tabProfile = "Profil"
 
@@ -227,6 +227,95 @@ object Strings {
     const val rangeAll = "Tot"
     const val entries = "Înregistrări"
     fun change(text: String) = "$text față de prima zi din interval"
+
+    // Progress
+    const val progress = "Progres"
+    const val workoutHistory = "Istoric antrenamente"
+    const val gymDays = "Zile de sală"
+    const val streakWeeks = "Serie actuală"
+    const val longestStreak = "Cea mai lungă serie"
+    const val last30Days = "Ultimele 30 de zile"
+    fun weeks(n: Int) = if (n == 1) "1 săptămână" else "$n săptămâni"
+    fun days(n: Int) = if (n == 1) "1 zi" else "$n zile"
+    const val streakHint = "O serie numără săptămânile la rând cu cel puțin un antrenament."
+    const val less = "Mai puțin"
+    const val more = "Mai mult"
+    fun workoutsOn(day: String, count: Int) = when (count) {
+        0 -> "$day: niciun antrenament"
+        1 -> "$day: 1 antrenament"
+        else -> "$day: $count antrenamente"
+    }
+    const val tapADay = "Atinge o zi ca să vezi câte antrenamente ai făcut."
+
+    // Measurements
+    const val measurements = "Măsurători"
+    const val logMeasurements = "Adaugă măsurători"
+    const val noMeasurements = "Notează-ți măsurătorile ca să vezi cum evoluează."
+    const val measurementsHint = "Completează doar ce ai măsurat; un câmp golit șterge valoarea din acea zi."
+    const val newMeasurementType = "Măsurătoare nouă"
+    const val editMeasurementType = "Redenumește"
+    const val measurementName = "Nume"
+    const val measurementUnitLength = "Lungime (cm / in)"
+    const val measurementUnitPercent = "Procent (%)"
+    const val measurementUnitFixed = "Unitatea nu se mai poate schimba după creare."
+    const val measurementNameInvalid = "Numele trebuie să aibă între 1 și 100 de caractere."
+    const val deleteMeasurementTypeTitle = "Ștergi această măsurătoare?"
+    const val deleteMeasurementTypeText = "Se șterg și toate valorile ei, de pe toate dispozitivele."
+    const val deleteMeasurementTitle = "Ștergi valoarea din această zi?"
+    const val notMeasuredYet = "Nemăsurat încă"
+    const val myMeasurements = "Măsurătorile mele"
+    fun measurementInvalid(min: String, max: String) = "Valoare între $min și $max (maxim 2 zecimale)."
+    fun sinceLast(change: String) = "$change față de data trecută"
+
+    private val measurementNames = mapOf(
+        "neck" to "Gât",
+        "shoulders" to "Umeri",
+        "chest" to "Piept",
+        "waist" to "Talie",
+        "hips" to "Șolduri",
+        "arm_left" to "Braț stâng",
+        "arm_right" to "Braț drept",
+        "forearm_left" to "Antebraț stâng",
+        "forearm_right" to "Antebraț drept",
+        "thigh_left" to "Coapsă stângă",
+        "thigh_right" to "Coapsă dreaptă",
+        "calf_left" to "Gambă stângă",
+        "calf_right" to "Gambă dreaptă",
+        "body_fat" to "Grăsime corporală",
+    )
+
+    /** Predefined measurement types come from the server by their English key. */
+    fun measurementType(name: String, custom: Boolean): String =
+        if (custom) name else measurementNames[name] ?: name.replace('_', ' ').replaceFirstChar { it.uppercase() }
+
+    // Photos
+    const val photos = "Poze de progres"
+    const val noPhotos = "Fă poze din aceleași unghiuri, în aceeași lumină, ca să vezi diferența în timp. Pozele sunt private: se văd doar din contul tău."
+    const val takePhoto = "Fă o poză"
+    const val pickPhoto = "Alege din galerie"
+    const val compare = "Compară"
+    const val compareHint = "Alege două poze de comparat."
+    const val pose = "Unghi"
+    const val allPoses = "Toate"
+    const val photoDetails = "Detalii poză"
+    const val deletePhotoTitle = "Ștergi poza?"
+    const val deletePhotoText = "Se șterge de pe toate dispozitivele."
+    const val photoUnavailable = "Poza nu e încă pe server: dispozitivul pe care a fost făcută trebuie să se sincronizeze."
+    const val photoOffline = "Poza nu e descărcată pe acest telefon. Conectează-te la internet ca s-o vezi."
+    const val photoNotUploaded = "Neîncărcată încă"
+    const val photoProcessing = "Se pregătește poza…"
+    const val photoFailed = "Poza nu a putut fi citită."
+    fun poseName(wire: String) = when (wire) {
+        "front" -> "Față"
+        "side" -> "Profil"
+        "back" -> "Spate"
+        else -> "Alt unghi"
+    }
+    fun daysApart(n: Int) = when (n) {
+        0 -> "Aceeași zi"
+        1 -> "La 1 zi distanță"
+        else -> "La $n zile distanță"
+    }
 
     // Profile
     const val profile = "Profil"

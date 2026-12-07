@@ -39,6 +39,9 @@ fun Duration.humanize(): String {
     return if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
 }
 
+/** "dec" */
+fun LocalDate.monthShort(): String = months[month.ordinal]
+
 /** "12 nov" */
 fun LocalDate.shortDate(): String = "$day ${months[month.ordinal]}"
 

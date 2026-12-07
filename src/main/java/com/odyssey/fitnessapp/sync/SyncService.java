@@ -52,6 +52,9 @@ import static com.odyssey.fitnessapp.sync.SyncEntityType.BODY_WEIGHT;
 import static com.odyssey.fitnessapp.sync.SyncEntityType.EXERCISE;
 import static com.odyssey.fitnessapp.sync.SyncEntityType.FOOD;
 import static com.odyssey.fitnessapp.sync.SyncEntityType.FOOD_ENTRY;
+import static com.odyssey.fitnessapp.sync.SyncEntityType.MEASUREMENT;
+import static com.odyssey.fitnessapp.sync.SyncEntityType.MEASUREMENT_TYPE;
+import static com.odyssey.fitnessapp.sync.SyncEntityType.PHOTO;
 import static com.odyssey.fitnessapp.sync.SyncEntityType.ROUTINE;
 import static com.odyssey.fitnessapp.sync.SyncEntityType.SESSION;
 
@@ -85,6 +88,7 @@ public class SyncService {
     private final TombstoneService tombstoneService;
     private final SyncTombstoneRepository tombstoneRepository;
     private final NutritionSync nutritionSync;
+    private final ProgressSync progressSync;
 
     public SyncService(PlatformTransactionManager transactionManager,
                        Validator validator,
@@ -98,7 +102,8 @@ public class SyncService {
                        PersonalRecordService personalRecordService,
                        TombstoneService tombstoneService,
                        SyncTombstoneRepository tombstoneRepository,
-                       NutritionSync nutritionSync) {
+                       NutritionSync nutritionSync,
+                       ProgressSync progressSync) {
         this.itemTransaction = new TransactionTemplate(transactionManager);
         // Each item commits or rolls back on its own: one bad item must not block the rest of the
         // outbox (or, if the push were all-or-nothing, block the device's sync forever).
@@ -115,6 +120,7 @@ public class SyncService {
         this.tombstoneService = tombstoneService;
         this.tombstoneRepository = tombstoneRepository;
         this.nutritionSync = nutritionSync;
+        this.progressSync = progressSync;
     }
 
     // ------------------------------------------------------------------ push
@@ -138,6 +144,15 @@ public class SyncService {
         }
         for (SyncBodyWeight item : request.bodyWeightsOrEmpty()) {
             results.add(apply(BODY_WEIGHT, item, () -> nutritionSync.upsertBodyWeight(user, item)));
+        }
+        for (SyncMeasurementType item : request.measurementTypesOrEmpty()) {
+            results.add(apply(MEASUREMENT_TYPE, item, () -> progressSync.upsertType(user, item)));
+        }
+        for (SyncMeasurement item : request.measurementsOrEmpty()) {
+            results.add(apply(MEASUREMENT, item, () -> progressSync.upsertMeasurement(user, item)));
+        }
+        for (SyncPhoto item : request.photosOrEmpty()) {
+            results.add(apply(PHOTO, item, () -> progressSync.upsertPhoto(user, item)));
         }
         for (SyncDeletion item : request.deletionsOrEmpty()) {
             SyncEntityType type = item == null ? null : SyncEntityType.fromWire(item.entityType());
@@ -310,6 +325,7 @@ public class SyncService {
         OffsetDateTime deletedAt = clientTime(dto.deletedAt());
         return switch (type) {
             case FOOD, FOOD_ENTRY, BODY_WEIGHT -> nutritionSync.delete(user, type, dto);
+            case MEASUREMENT_TYPE, MEASUREMENT, PHOTO -> progressSync.delete(user, type, dto);
             case SESSION -> {
                 Optional<WorkoutSession> existing = workoutSessionRepository.findById(dto.id());
                 if (existing.isEmpty()) {
@@ -424,6 +440,9 @@ public class SyncService {
                 nutritionSync.foodEntriesChangedSince(userId, changedAfter),
                 nutritionSync.bodyWeightsChangedSince(userId, changedAfter),
                 nutritionSync.goals(userId),
+                progressSync.typesChangedSince(userId, changedAfter),
+                progressSync.measurementsChangedSince(userId, changedAfter),
+                progressSync.photosChangedSince(userId, changedAfter),
                 deletions);
     }
 
@@ -467,6 +486,9 @@ public class SyncService {
             case SyncFood f -> f.id();
             case SyncFoodEntry e -> e.id();
             case SyncBodyWeight b -> b.id();
+            case SyncMeasurementType t -> t.id();
+            case SyncMeasurement m -> m.id();
+            case SyncPhoto p -> p.id();
             case SyncDeletion d -> d.id();
             case null, default -> null;
         };

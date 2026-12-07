@@ -17,7 +17,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.todayIn
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -67,8 +72,18 @@ class WorkoutLimitException(message: String) : IllegalArgumentException(message)
 class WorkoutRepository(
     private val database: LocalDatabase,
     private val clock: Clock = Clock.System,
+    private val timeZone: () -> TimeZone = { TimeZone.currentSystemDefault() },
 ) {
     private val db get() = database.db
+
+    /** The local calendar day of every finished workout (one entry per workout), oldest first. */
+    fun observeWorkoutDays(): Flow<List<LocalDate>> =
+        db.workoutSessionQueries.selectFinishedStarts().asFlow().mapToList(database.io).map { starts ->
+            val zone = timeZone()
+            starts.map { instantFromEpochMicros(it).toLocalDateTime(zone).date }
+        }
+
+    fun today(): LocalDate = clock.todayIn(timeZone())
 
     // ------------------------------------------------------------------ reading
 

@@ -3,6 +3,7 @@ package com.odyssey.fitnessapp.data.sync
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.odyssey.fitnessapp.core.toEpochMicros
 import com.odyssey.fitnessapp.data.local.LocalDatabase
+import com.odyssey.fitnessapp.data.tempPhotoDirectory
 import com.odyssey.fitnessapp.data.remote.ApiJson
 import com.odyssey.fitnessapp.data.remote.ApiException
 import com.odyssey.fitnessapp.data.remote.FitnessApi
@@ -20,7 +21,17 @@ import com.odyssey.fitnessapp.data.remote.SyncPushResponseDto
 import com.odyssey.fitnessapp.data.remote.SyncSessionDto
 import com.odyssey.fitnessapp.data.remote.SyncSetDto
 import com.odyssey.fitnessapp.data.remote.UserDto
+import com.odyssey.fitnessapp.data.local.ImageProcessor
+import com.odyssey.fitnessapp.data.remote.SyncMeasurementDto
+import com.odyssey.fitnessapp.data.remote.SyncMeasurementTypeDto
+import com.odyssey.fitnessapp.data.remote.SyncPhotoDto
 import com.odyssey.fitnessapp.data.repository.ExerciseRepository
+import com.odyssey.fitnessapp.data.repository.MeasurementRepository
+import com.odyssey.fitnessapp.data.repository.PhotoRepository
+import com.odyssey.fitnessapp.domain.Pose
+import kotlinx.datetime.LocalDate
+import kotlin.test.assertContentEquals
+import kotlin.test.assertTrue
 import com.odyssey.fitnessapp.db.FitnessDatabase
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -55,12 +66,14 @@ class SyncEngineTest {
     private var nextPull = pullResponse()
     private val pushes = mutableListOf<SyncPushRequestDto>()
     private val pullSinces = mutableListOf<String?>()
+    private val uploads = mutableListOf<Pair<String, ByteArray>>()
+    private var uploadStatus = HttpStatusCode.NoContent
 
     @AfterTest
     fun close() = driver.close()
 
     private fun TestScope.fixture(): Triple<LocalDatabase, SyncEngine, ExerciseRepository> {
-        val database = LocalDatabase(driver, UnconfinedTestDispatcher(testScheduler))
+        val database = LocalDatabase(driver, UnconfinedTestDispatcher(testScheduler), tempPhotoDirectory())
         val engine = MockEngine { request -> route(request) }
         val api = FitnessApi("http://test", tokenProvider = { "token" }, engine = engine)
         val clock = object : Clock {
@@ -79,7 +92,113 @@ class SyncEngineTest {
             pullSinces += request.url.parameters["since"]
             json(ApiJson.encodeToString(nextPull))
         }
-        else -> respondError(HttpStatusCode.NotFound)
+        else -> if (request.url.encodedPath.startsWith("/api/photos/")) {
+            uploads += request.url.encodedPath.split('/')[3] to (request.body as OutgoingContent.ByteArrayContent).bytes()
+            if (uploadStatus.value < 300) respond("", uploadStatus) else respondError(uploadStatus)
+        } else {
+            respondError(HttpStatusCode.NotFound)
+        }
+    }
+
+    // ------------------------------------------------------------------ progress (Stage 3)
+
+    /** Pictures pass through unchanged: the platform encoder isn't available in host tests. */
+    private val identityImages = object : ImageProcessor {
+        override suspend fun prepare(bytes: ByteArray) = bytes
+        override suspend fun thumbnail(bytes: ByteArray) = bytes.copyOf(4)
+    }
+
+    private fun photos(database: LocalDatabase, api: FitnessApi? = null) = PhotoRepository(
+        database, database.photos, identityImages,
+        api ?: FitnessApi("http://test", tokenProvider = { "token" }, engine = MockEngine { respondError(HttpStatusCode.NotFound) }),
+    )
+
+    @Test
+    fun aPhotosMetadataIsPushedFirstThenItsPictureUploadedOnce() = runTest {
+        val (database, engine) = fixture()
+        val picture = byteArrayOf(-1, -40, -1, 1, 2, 3)
+        val id = photos(database).add(picture, LocalDate(2026, 12, 1), Pose.SIDE)
+        assertEquals(2, engine.pendingChanges()) // the metadata and the picture
+
+        engine.sync()
+
+        assertEquals(SyncPhotoDto(id, "2026-12-01", "side", pushes.single().photos.single().modifiedAt), pushes.single().photos.single())
+        assertEquals(id, uploads.single().first)
+        assertContentEquals(picture, uploads.single().second)
+        assertEquals(0, engine.pendingChanges())
+        assertTrue(database.db.progressQueries.selectPhotoById(id).executeAsOne().has_content)
+
+        engine.sync()
+        assertEquals(1, uploads.size)
+    }
+
+    @Test
+    fun aRefusedUploadStopsBeingRetriedButAServerErrorIsRetried() = runTest {
+        val (database, engine) = fixture()
+        val repo = photos(database)
+        val first = repo.add(byteArrayOf(-1, -40, -1, 1), LocalDate(2026, 12, 1), Pose.FRONT)
+
+        uploadStatus = HttpStatusCode.ServiceUnavailable
+        assertFailsWith<ApiException.Server> { engine.sync() }
+        assertEquals(1, engine.pendingChanges())
+
+        uploadStatus = HttpStatusCode.NotFound // the metadata never made it (rejected)
+        val report = engine.sync()
+        assertEquals(listOf(EntityType.PHOTO to first), report.rejected.map { it.entityType to it.id })
+        assertEquals(0, engine.pendingChanges())
+        engine.sync()
+        assertEquals(2, uploads.size)
+    }
+
+    @Test
+    fun aPulledPhotoKeepsItsPendingUploadAndADeletedOneLosesItsFiles() = runTest {
+        val (database, engine) = fixture()
+        val repo = photos(database)
+        val id = repo.add(byteArrayOf(-1, -40, -1, 9), LocalDate(2026, 12, 1), Pose.BACK)
+        // Pushed, but the upload hasn't happened yet when the metadata comes back in a pull.
+        database.db.outboxQueries.remove(EntityType.PHOTO.wire, id)
+        uploadStatus = HttpStatusCode.ServiceUnavailable
+        nextPull = pullResponse().copy(photos = listOf(SyncPhotoDto(id, "2026-12-01", "back", t0.plusSeconds(60), false)))
+        assertFailsWith<ApiException.Server> { engine.sync() }
+        assertTrue(database.db.progressQueries.selectPhotoById(id).executeAsOne().upload_pending)
+
+        uploadStatus = HttpStatusCode.NoContent
+        nextPull = pullResponse().copy(deletions = listOf(SyncDeletionDto("photo", id, t0.plusSeconds(120))))
+        engine.sync()
+
+        assertNull(database.db.progressQueries.selectPhotoById(id).executeAsOneOrNull())
+        assertNull(database.photos.readOriginal(id))
+        assertNull(database.photos.readThumbnail(id))
+    }
+
+    @Test
+    fun measurementsRoundTripAndAPulledTypeDeletionTakesItsValues() = runTest {
+        val (database, engine) = fixture()
+        nextPull = pullResponse().copy(
+            measurementTypes = listOf(
+                SyncMeasurementTypeDto("t-waist", "waist", "length", false, t0),
+                SyncMeasurementTypeDto("t-wrist", "Încheietura", "length", true, t0),
+            ),
+            measurements = listOf(
+                SyncMeasurementDto("m-1", "t-waist", "2026-12-01", 84.5058, t0),
+                SyncMeasurementDto("m-2", "t-wrist", "2026-12-01", 17.5, t0),
+            ),
+        )
+        engine.sync()
+        assertEquals(84_5058L, database.db.progressQueries.selectMeasurementById("m-1").executeAsOne().value_e4)
+
+        val measurements = MeasurementRepository(database)
+        measurements.saveDay(LocalDate(2026, 12, 1), mapOf("t-waist" to 84_0000L))
+        onPush = { request ->
+            assertEquals(84.0, request.measurements.single().value)
+            appliedAll(request)
+        }
+        nextPull = pullResponse().copy(deletions = listOf(SyncDeletionDto("measurement_type", "t-wrist", t0.plusSeconds(1))))
+        engine.sync()
+
+        assertNull(database.db.progressQueries.selectTypeById("t-wrist").executeAsOneOrNull())
+        assertNull(database.db.progressQueries.selectMeasurementById("m-2").executeAsOneOrNull())
+        assertEquals(84_0000L, database.db.progressQueries.selectMeasurementById("m-1").executeAsOne().value_e4)
     }
 
     @Test
@@ -262,6 +381,9 @@ class SyncEngineTest {
             request.foods.map { SyncItemResultDto("food", it.id, "APPLIED") } +
             request.foodEntries.map { SyncItemResultDto("food_entry", it.id, "APPLIED") } +
             request.bodyWeights.map { SyncItemResultDto("body_weight", it.id, "APPLIED") } +
+            request.measurementTypes.map { SyncItemResultDto("measurement_type", it.id, "APPLIED") } +
+            request.measurements.map { SyncItemResultDto("measurement", it.id, "APPLIED") } +
+            request.photos.map { SyncItemResultDto("photo", it.id, "APPLIED") } +
             request.deletions.map { SyncItemResultDto(it.entityType, it.id, "APPLIED") }
     )
 

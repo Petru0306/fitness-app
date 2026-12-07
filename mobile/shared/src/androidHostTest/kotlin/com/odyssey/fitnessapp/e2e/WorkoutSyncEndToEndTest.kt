@@ -4,6 +4,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.odyssey.fitnessapp.data.auth.AuthRepository
 import com.odyssey.fitnessapp.data.auth.TokenStore
 import com.odyssey.fitnessapp.data.local.LocalDatabase
+import com.odyssey.fitnessapp.data.tempPhotoDirectory
 import com.odyssey.fitnessapp.data.remote.FitnessApi
 import com.odyssey.fitnessapp.data.repository.ExerciseRepository
 import com.odyssey.fitnessapp.data.repository.ProfileRepository
@@ -36,7 +37,7 @@ class WorkoutSyncEndToEndTest {
 
     private class Phone(baseUrl: String) {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, schema = FitnessDatabase.Schema)
-        val database = LocalDatabase(driver, Dispatchers.IO)
+        val database = LocalDatabase(driver, Dispatchers.IO, tempPhotoDirectory())
         val auth = AuthRepository(MemoryTokenStore(), database)
         val api = FitnessApi(baseUrl, tokenProvider = { auth.currentToken() }).also { auth.api = it }
         val sync = SyncEngine(database, api)

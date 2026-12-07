@@ -2,6 +2,7 @@ package com.odyssey.fitnessapp.data.auth
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.odyssey.fitnessapp.data.local.LocalDatabase
+import com.odyssey.fitnessapp.data.tempPhotoDirectory
 import com.odyssey.fitnessapp.data.remote.ApiJson
 import com.odyssey.fitnessapp.data.remote.AuthResponseDto
 import com.odyssey.fitnessapp.data.remote.FitnessApi
@@ -32,7 +33,7 @@ class AuthRepositoryTest {
     fun close() = driver.close()
 
     private fun repository(): AuthRepository {
-        val auth = AuthRepository(InMemoryTokenStore(), LocalDatabase(driver, Dispatchers.IO))
+        val auth = AuthRepository(InMemoryTokenStore(), LocalDatabase(driver, Dispatchers.IO, tempPhotoDirectory()))
         // Wired exactly as in AppContainer: the API reads its token back from the repository.
         val engine = MockEngine { request ->
             when (request.url.encodedPath) {

@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 // Tabs
 @Serializable data object WorkoutTab
 @Serializable data object NutritionTab
-@Serializable data object HistoryTab
+@Serializable data object ProgressTab
 @Serializable data object ExercisesTab
 @Serializable data object ProfileTab
 
@@ -20,6 +20,13 @@ import kotlinx.serialization.Serializable
 @Serializable data class CustomFoodRoute(val foodId: String? = null)
 @Serializable data object NutritionGoalsRoute
 @Serializable data object BodyWeightRoute
+@Serializable data object HistoryRoute
+@Serializable data object MeasurementsRoute
+@Serializable data object MeasurementEntryRoute
+@Serializable data class MeasurementTypeRoute(val typeId: String)
+@Serializable data object PhotosRoute
+@Serializable data class PhotoRoute(val photoId: String)
+@Serializable data class PhotoCompareRoute(val firstId: String, val secondId: String)
 
 /** Key under which the exercise picker hands the chosen id back to the screen that opened it. */
 const val PICKED_EXERCISE_KEY = "picked_exercise"

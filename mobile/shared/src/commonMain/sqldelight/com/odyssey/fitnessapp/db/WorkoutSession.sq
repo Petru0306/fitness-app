@@ -128,3 +128,7 @@ DELETE FROM workout_set;
 
 deleteAll:
 DELETE FROM workout_session;
+
+-- Calendar / streak: when each finished workout started.
+selectFinishedStarts:
+SELECT started_at FROM workout_session WHERE ended_at IS NOT NULL ORDER BY started_at;
