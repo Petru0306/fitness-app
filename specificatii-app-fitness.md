@@ -148,6 +148,7 @@ Implicații:
 - VM-ul nu expune virtualizare hardware (KVM), deci **emulatorul Android nu poate rula pe server**; rulează în Android Studio pe laptopul Windows de dezvoltare.
 - Caddy, deja pornit pe 80/443, poate servi API-ul prin HTTPS (subdomeniu + certificat automat) când ajungem la deployment / testare pe telefon real.
 - Backup-urile DB **și ale pozelor de progres** (`PHOTOS_DIR`, implicit `~/fitness-app-data/photos`, director `700`) trebuie să plece de pe VPS (dacă VM-ul se pierde, se pierd și datele) — de decis la deployment. Pozele sunt date sensibile: backup-ul trebuie criptat.
+- **Backup — decis 2026-12-07: pe același server.** `ops/backup.sh` din cron, zilnic la 03:30 UTC: `pg_dump` + pozele într-o arhivă criptată gpg AES-256 în `~/fitness-app-backups/` (14 zile + câte una pe lună, 6 luni); fiecare arhivă e verificată (decriptare + `pg_restore --list`), `ops/restore.sh check` restaurează într-o bază temporară. Parola în `~/.config/fitness-backup/passphrase`, cu o copie în afara serverului. Limitare asumată: nu protejează la pierderea VM-ului; arhivele, fiind criptate, se pot copia oricând pe altă mașină.
 
 ---
 
