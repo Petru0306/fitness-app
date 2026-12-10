@@ -31,14 +31,14 @@ jobs:
     env:
       API_BASE_URL: ${{ inputs.api_base_url }}
     steps:
+      - uses: actions/checkout@v5
+
       - name: Check backend URL
         run: |
           case "$API_BASE_URL" in
             https://?*) echo "Backend: $API_BASE_URL" ;;
             *) echo "::error::The backend URL must start with https:// (iOS blocks plain http)." ; exit 1 ;;
           esac
-
-      - uses: actions/checkout@v5
 
       - uses: actions/setup-java@v5
         with:
