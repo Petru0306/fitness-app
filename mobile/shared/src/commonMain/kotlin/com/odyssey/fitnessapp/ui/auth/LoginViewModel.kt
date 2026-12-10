@@ -69,6 +69,8 @@ class LoginViewModel(
     private fun messageFor(e: ApiException): String = when (e) {
         is ApiException.InvalidCredentials, is ApiException.Unauthorized -> Strings.errorInvalidCredentials
         is ApiException.EmailTaken -> Strings.errorEmailTaken
+        is ApiException.RegistrationClosed -> Strings.errorRegistrationClosed
+        is ApiException.TooManyAttempts -> Strings.errorTooManyAttempts(e.retryAfterSeconds)
         is ApiException.Validation -> Strings.errorInvalidInput
         is ApiException.Network -> Strings.errorOffline
         is ApiException.Server -> Strings.errorServer

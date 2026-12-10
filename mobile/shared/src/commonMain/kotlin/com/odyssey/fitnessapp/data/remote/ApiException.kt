@@ -9,6 +9,12 @@ sealed class ApiException(message: String, cause: Throwable? = null) : Exception
 
     class EmailTaken : ApiException("An account with this email already exists")
 
+    /** The server only lets listed emails sign up. */
+    class RegistrationClosed : ApiException("Registration is not open for this email")
+
+    /** Too many wrong passwords recently; [retryAfterSeconds] from the server, null if it gave none. */
+    class TooManyAttempts(val retryAfterSeconds: Long?) : ApiException("Too many failed sign-in attempts")
+
     class Validation(val fieldErrors: Map<String, String>) : ApiException("Validation failed: $fieldErrors")
 
     /** No connection, DNS failure, timeout: the request never got a usable answer. */

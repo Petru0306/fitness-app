@@ -16,6 +16,7 @@ import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -58,6 +59,7 @@ class FitnessApi(
         when (response.status) {
             HttpStatusCode.Created, HttpStatusCode.OK -> response.body<AuthResponseDto>()
             HttpStatusCode.Conflict -> throw ApiException.EmailTaken()
+            HttpStatusCode.Forbidden -> throw ApiException.RegistrationClosed()
             else -> throw failure(response)
         }
     }
@@ -67,6 +69,9 @@ class FitnessApi(
         when (response.status) {
             HttpStatusCode.OK -> response.body<AuthResponseDto>()
             HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden -> throw ApiException.InvalidCredentials()
+            HttpStatusCode.TooManyRequests -> throw ApiException.TooManyAttempts(
+                response.headers[HttpHeaders.RetryAfter]?.trim()?.toLongOrNull()?.takeIf { it > 0 }
+            )
             else -> throw failure(response)
         }
     }

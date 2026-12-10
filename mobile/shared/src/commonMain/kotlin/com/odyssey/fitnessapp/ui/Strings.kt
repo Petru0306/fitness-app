@@ -23,6 +23,12 @@ object Strings {
     const val errorPasswordTooShort = "Parola trebuie să aibă cel puțin 8 caractere."
     const val errorInvalidCredentials = "Email sau parolă greșită."
     const val errorEmailTaken = "Există deja un cont cu acest email."
+    const val errorRegistrationClosed = "Crearea de conturi nu e deschisă pentru acest email."
+    fun errorTooManyAttempts(retryAfterSeconds: Long?): String {
+        val minutes = retryAfterSeconds?.let { (it + 59) / 60 }
+        return if (minutes == null) "Prea multe încercări greșite. Încearcă din nou mai târziu."
+        else "Prea multe încercări greșite. Încearcă din nou peste $minutes min."
+    }
     const val errorInvalidInput = "Datele introduse nu sunt valide."
     const val errorOffline = "Nu există conexiune la server. Încearcă din nou."
     const val errorServer = "Serverul a întâmpinat o problemă. Încearcă mai târziu."
