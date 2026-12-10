@@ -1,5 +1,27 @@
 # Operations
 
+## Public address (Tailscale Funnel)
+
+The API is public at **https://fitness.tail622837.ts.net** through Tailscale Funnel, from the
+`tailscale` service in `docker-compose.yml` (node `fitness` in the app owner's tailnet). It is a
+second, separate Tailscale: the host's own `tailscaled` (node `vps`) belongs to another tailnet and
+is not touched. No port is opened on the machine; Funnel traffic comes in over the node's outbound
+connection and is proxied to the backend on `127.0.0.1:8081` (`ops/tailscale/serve.json`).
+
+- Status: `docker compose exec tailscale tailscale --socket /tmp/tailscaled-fitness.sock funnel status`
+- The login lives in the `tailscale_state` volume. If it's lost, log in again without the service's
+  60-second limit:
+  ```
+  docker compose stop tailscale
+  docker compose run --rm --entrypoint sh tailscale -c 'tailscaled --tun=userspace-networking --statedir=/var/lib/tailscale --socket=/tmp/ts.sock --port=0 & sleep 3; tailscale --socket=/tmp/ts.sock login --hostname=fitness --timeout=20m'
+  docker compose up -d tailscale
+  ```
+  (open the printed link in the owner's Tailscale account). Disable key expiry for the `fitness`
+  machine in the Tailscale console, or it has to log in again every 180 days.
+- The tailnet needs HTTPS certificates and the Funnel attribute (both enabled 2026-12-10).
+- Funnel sets `X-Forwarded-For` to the real client (a header sent by the client is not trusted;
+  verified), which the login limit uses.
+
 ## Backup (database + progress photos)
 
 `ops/backup.sh` runs daily at 03:30 UTC from the `vm` user's crontab:

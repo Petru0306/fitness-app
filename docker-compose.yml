@@ -11,5 +11,27 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+  # Public HTTPS address of the API through Tailscale Funnel, on the owner's own tailnet (separate
+  # from the host's tailscaled, which belongs to another tailnet). No port is opened on the
+  # machine: Funnel traffic arrives over the node's outbound connection and is proxied to the
+  # backend on 127.0.0.1:8081. See ops/README.md.
+  tailscale:
+    image: tailscale/tailscale:v1.104.7
+    restart: unless-stopped
+    # Host network to reach the backend on loopback; userspace networking (no tun device), so
+    # it doesn't touch the host's network or its tailscaled. --port=0: 41641 is the host's.
+    network_mode: host
+    environment:
+      TS_HOSTNAME: fitness
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_SOCKET: /tmp/tailscaled-fitness.sock
+      TS_TAILSCALED_EXTRA_ARGS: --port=0
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - tailscale_state:/var/lib/tailscale
+      - ./ops/tailscale/serve.json:/config/serve.json:ro
+
 volumes:
   postgres_data:
+  tailscale_state:
