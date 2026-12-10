@@ -48,7 +48,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
 
       - name: Cache Kotlin/Native toolchain
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('mobile/gradle/libs.versions.toml') }}
@@ -67,9 +67,21 @@ jobs:
           xcodegen generate
           xcodebuild -version
 
+      # Built here first so a Kotlin error is shown by this step (inside xcodebuild it ends up as a
+      # bare "exit code 65"); Xcode's build phase then finds the framework up to date. Error lines
+      # are repeated as annotations, visible on the run's summary page.
+      - name: Build Kotlin framework
+        run: |
+          set -o pipefail
+          ./gradlew :shared:linkReleaseFrameworkIosArm64 --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle.log" || {
+            grep -E -A2 '^e: |error:|What went wrong' "$RUNNER_TEMP/gradle.log" | head -30 | sed 's/^/::error::/'
+            exit 1
+          }
+
       - name: Build app
         working-directory: mobile/iosApp
         run: |
+          set -o pipefail
           xcodebuild build \
             -project iosApp.xcodeproj \
             -scheme iosApp \
@@ -79,7 +91,10 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            API_BASE_URL="$API_BASE_URL"
+            API_BASE_URL="$API_BASE_URL" 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" || {
+            grep -E -A2 'error:|^e: |What went wrong' "$RUNNER_TEMP/xcodebuild.log" | head -30 | sed 's/^/::error::/'
+            exit 1
+          }
 
       # Ad-hoc signature carrying the entitlements (HealthKit): installers that re-sign with your
       # Apple ID keep the entitlements found in the binary.
