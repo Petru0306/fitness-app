@@ -17,6 +17,9 @@ import platform.UserNotifications.UNUserNotificationCenter
 
 private var container: AppContainer? = null
 
+/** Strong reference: `UNUserNotificationCenter.delegate` is weak. */
+private val notificationDelegate = ForegroundNotificationDelegate()
+
 /** Application Support: private to the app and not shown in the Files app. */
 @OptIn(ExperimentalForeignApi::class)
 private fun photoDirectory(): String {
@@ -44,7 +47,7 @@ fun MainViewController(apiBaseUrl: String): UIViewController {
         healthData = HealthKitData(),
     ).also {
         container = it
-        UNUserNotificationCenter.currentNotificationCenter().delegate = ForegroundNotificationDelegate
+        UNUserNotificationCenter.currentNotificationCenter().delegate = notificationDelegate
     }
     return ComposeUIViewController { App(appContainer) }
 }
