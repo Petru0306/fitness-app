@@ -8,6 +8,10 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -131,7 +135,7 @@ fun MainNavigation(container: AppContainer) {
                                     navController.openTab(tab.route)
                                 },
                                 icon = { Icon(tab.icon, contentDescription = null) },
-                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
+                                label = { TabLabel(tab.label) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = Palette.Bronze,
                                     selectedTextColor = Palette.Marble,
@@ -399,4 +403,19 @@ private fun NavHostController.openTab(route: Any) {
         launchSingleTop = true
         restoreState = true
     }
+}
+
+/**
+ * A tab's name on one line: five tabs share a narrow iPhone (about 75 pt each), where
+ * "Antrenament" at the usual size would wrap. It shrinks a step at a time only when it doesn't fit.
+ */
+@Composable
+private fun TabLabel(text: String) {
+    BasicText(
+        text,
+        style = MaterialTheme.typography.labelMedium.copy(color = LocalContentColor.current, letterSpacing = 0.sp),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp, stepSize = 0.5.sp),
+    )
 }
