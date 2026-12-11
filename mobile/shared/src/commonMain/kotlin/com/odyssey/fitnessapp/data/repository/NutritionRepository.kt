@@ -75,6 +75,21 @@ class NutritionRepository(
         )
     }
 
+    /** Every logged day's totals with the goal in force that day (the progress calendar). */
+    fun observeDailyTotals(): Flow<Map<LocalDate, Pair<NutritionTotals, NutritionGoal?>>> = combine(
+        db.foodLogQueries.selectDailyTotals().asFlow().mapToList(database.io),
+        observeGoals(),
+    ) { rows, goals ->
+        rows.associate { row ->
+            val day = LocalDate.parse(row.logged_on)
+            day to (
+                NutritionRules.fromProductSums(
+                    row.kcal_e4 ?: 0, row.protein_e4 ?: 0, row.carbs_e4 ?: 0, row.fat_e4 ?: 0,
+                ) to NutritionRules.goalFor(day, goals)
+            )
+        }
+    }
+
     fun observeRecentFoods(limit: Long = 30): Flow<List<RecentFood>> =
         db.foodLogQueries.selectRecentFoods(limit).asFlow().mapToList(database.io).map { rows ->
             rows.map {

@@ -56,6 +56,17 @@ DELETE FROM food_entry WHERE id = ?;
 deleteAll:
 DELETE FROM food_entry;
 
+-- Every logged day's totals for the calendar: products summed exactly, rounded once in Kotlin
+-- (as NutritionRules.total does), so a day reads the same here as on its own screen.
+selectDailyTotals:
+SELECT logged_on,
+       sum(quantity_grams_x100 * kcal_x100) AS kcal_e4,
+       sum(quantity_grams_x100 * protein_x100) AS protein_e4,
+       sum(quantity_grams_x100 * carbs_x100) AS carbs_e4,
+       sum(quantity_grams_x100 * fat_x100) AS fat_e4
+FROM food_entry
+GROUP BY logged_on;
+
 selectGoals:
 SELECT * FROM nutrition_goal ORDER BY effective_from;
 

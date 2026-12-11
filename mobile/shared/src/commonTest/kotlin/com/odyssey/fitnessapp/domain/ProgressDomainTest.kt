@@ -84,12 +84,56 @@ class TrainingCalendarTest {
     }
 
     @Test
-    fun theGridEndsWithTheCurrentWeekAndHidesTheFuture() {
-        val grid = TrainingCalendar(emptyList(), today).grid(weeks = 3)
-        assertEquals(d("2026-11-23"), grid.first().first())
-        assertEquals(d("2026-12-07"), grid.last().first())
-        assertEquals(today, grid.last()[2])
-        assertNull(grid.last()[3])
-        assertEquals(0, TrainingCalendar(emptyList(), today).currentWeekStreak)
+    fun noWorkoutsNoStreak() = assertEquals(0, TrainingCalendar(emptyList(), today).currentWeekStreak)
+}
+
+class DayCalendarTest {
+    private fun d(s: String) = LocalDate.parse(s)
+    private val goal = NutritionGoal(d("2026-01-01"), kcal = 2000, proteinG = 150, carbsG = 200, fatG = 70)
+    private fun eaten(kcal: Int, protein: Int) = NutritionTotals(kcal * 100L, protein * 100L, 0, 0)
+
+    @Test
+    fun monthRowsStartOnMonday() {
+        // December 2026 starts on a Tuesday and has 31 days: 5 rows.
+        val weeks = CalendarMonth(2026, 12).weeks()
+        assertEquals(5, weeks.size)
+        assertNull(weeks[0][0])
+        assertEquals(d("2026-12-01"), weeks[0][1])
+        assertEquals(d("2026-12-31"), weeks[4][3])
+        assertNull(weeks[4][6])
+        assertEquals(6, CalendarMonth(2026, 12).weeks(minRows = 6).size)
     }
+
+    @Test
+    fun monthsWrapAroundTheYear() {
+        assertEquals(CalendarMonth(2027, 1), CalendarMonth(2026, 12).next())
+        assertEquals(CalendarMonth(2025, 12), CalendarMonth(2026, 1).previous())
+        assertEquals(d("2028-02-29"), CalendarMonth(2028, 2).lastDay)
+        assertEquals(3, CalendarMonth.range(CalendarMonth(2026, 11), CalendarMonth(2027, 1)).size)
+    }
+
+    @Test
+    fun calendarGoesBackToTheOldestDataButAtLeastSixMonths() {
+        val today = d("2026-12-11")
+        assertEquals(CalendarMonth(2026, 7), calendarStart(null, today))
+        assertEquals(CalendarMonth(2026, 7), calendarStart(d("2026-11-02"), today))
+        assertEquals(CalendarMonth(2025, 3), calendarStart(d("2025-03-30"), today))
+    }
+
+    @Test
+    fun trafficLight() {
+        assertEquals(DayVerdict.ON_TARGET, NutritionVerdict.of(eaten(2150, 140), goal))
+        assertEquals(DayVerdict.CLOSE, NutritionVerdict.of(eaten(1700, 140), goal)) // 15 % under
+        assertEquals(DayVerdict.CLOSE, NutritionVerdict.of(eaten(2000, 120), goal)) // protein 80 %
+        assertEquals(DayVerdict.OFF, NutritionVerdict.of(eaten(2600, 160), goal)) // 30 % over
+        assertEquals(DayVerdict.OFF, NutritionVerdict.of(eaten(2000, 90), goal)) // protein 60 %
+        assertEquals(DayVerdict.INCOMPLETE, NutritionVerdict.of(eaten(800, 60), goal)) // forgot to log
+        assertNull(NutritionVerdict.of(eaten(2000, 150), null))
+        assertNull(NutritionVerdict.of(NutritionTotals.ZERO, goal))
+        assertEquals(-15, NutritionVerdict.kcalDeltaPercent(eaten(1700, 0), goal))
+    }
+
+    @Test
+    fun noProteinTargetJudgesOnCaloriesAlone() =
+        assertEquals(DayVerdict.ON_TARGET, NutritionVerdict.of(eaten(2000, 0), goal.copy(proteinG = 0)))
 }

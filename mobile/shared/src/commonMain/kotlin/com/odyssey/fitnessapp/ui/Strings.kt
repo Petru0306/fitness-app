@@ -381,15 +381,52 @@ object Strings {
     // Progress
     const val progress = "Progres"
     const val workoutHistory = "Istoric antrenamente"
-    const val gymDays = "Zile de sală"
     const val streakWeeks = "Serie actuală"
     const val longestStreak = "Cea mai lungă serie"
     const val last30Days = "Ultimele 30 de zile"
     fun weeks(n: Int) = if (n == 1) "1 săptămână" else "$n săptămâni"
     fun days(n: Int) = if (n == 1) "1 zi" else "$n zile"
+    const val weeksShort = "săpt."
+    fun daysWord(n: Int) = if (n == 1) "zi" else "zile"
     const val streakHint = "O serie numără săptămânile la rând cu cel puțin un antrenament."
-    const val less = "Mai puțin"
-    const val more = "Mai mult"
+    // Calendar
+    const val calendar = "Calendar"
+    const val wholeCalendar = "Tot calendarul"
+    val weekdayInitials = listOf("L", "M", "M", "J", "V", "S", "D")
+    private val monthNames = listOf(
+        "Ianuarie", "Februarie", "Martie", "Aprilie", "Mai", "Iunie",
+        "Iulie", "August", "Septembrie", "Octombrie", "Noiembrie", "Decembrie",
+    )
+    fun monthName(month: Int) = monthNames[month - 1]
+    fun monthTitle(year: Int, month: Int, currentYear: Int) =
+        if (year == currentYear) monthName(month) else "${monthName(month)} $year"
+    fun monthSummary(workouts: Int, onTarget: Int, judged: Int) = buildList {
+        add(plural(workouts, "antrenament", "antrenamente"))
+        if (judged > 0) add("$onTarget din $judged zile pe țintă")
+    }.joinToString(" · ")
+    const val freeWorkoutShort = "Liber"
+    fun moreWorkouts(n: Int) = "+$n"
+    const val verdictOnTarget = "Pe țintă"
+    const val verdictClose = "Aproape"
+    const val verdictOff = "Departe de țintă"
+    const val verdictIncomplete = "Jurnal incomplet"
+    const val verdictInProgress = "Ziua e în curs"
+    const val verdictLegendIncomplete = "Incomplet"
+    fun verdictExplain(kcalDelta: Int, proteinPercent: Int?) = buildList {
+        add(when {
+            kcalDelta == 0 -> "calorii exact pe țintă"
+            kcalDelta > 0 -> "calorii cu $kcalDelta% peste țintă"
+            else -> "calorii cu ${-kcalDelta}% sub țintă"
+        })
+        proteinPercent?.let { add("proteine $it% din țintă") }
+    }.joinToString(" · ").replaceFirstChar { it.uppercase() }
+    const val incompleteExplain = "Sub jumătate din țintă: probabil n-ai logat tot ce ai mâncat."
+    const val noGoalForDay = "Fără țintă setată pentru ziua asta."
+    const val restDay = "Zi de odihnă — nimic înregistrat."
+    const val noMealsLogged = "Nicio masă logată."
+    const val workoutsOfDay = "Antrenamente"
+    const val nutritionOfDay = "Nutriție"
+    fun kcalOf(eaten: String, target: String) = "$eaten / $target kcal"
     fun workoutsOn(day: String, count: Int) = when (count) {
         0 -> "$day: niciun antrenament"
         1 -> "$day: 1 antrenament"

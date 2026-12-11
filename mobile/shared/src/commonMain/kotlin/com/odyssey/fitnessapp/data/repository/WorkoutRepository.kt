@@ -110,6 +110,9 @@ class WorkoutRepository(
 
     fun today(): LocalDate = clock.todayIn(timeZone())
 
+    /** The local calendar day a workout started on. */
+    fun dayOf(instant: Instant): LocalDate = instant.toLocalDateTime(timeZone()).date
+
     // ------------------------------------------------------------------ reading
 
     /** The workout in progress (at most one), live. */

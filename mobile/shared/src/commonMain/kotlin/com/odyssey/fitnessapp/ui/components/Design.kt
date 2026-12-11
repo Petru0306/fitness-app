@@ -162,13 +162,22 @@ fun SectionHeader(
 
 /** A value with its label under it; [accent] paints the value bronze. */
 @Composable
-fun StatTile(value: String, label: String, modifier: Modifier = Modifier, accent: Boolean = false) {
+fun StatTile(value: String, label: String, modifier: Modifier = Modifier, accent: Boolean = false, unit: String? = null) {
     Column(modifier) {
-        Text(
-            value,
-            style = MaterialTheme.typography.titleLarge,
-            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        )
+        val color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+        // A big number with its unit small beside it, so "11 săpt." stays on one line in a third of a card.
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, style = MaterialTheme.typography.titleLarge, color = color, maxLines = 1)
+            if (unit != null) {
+                Text(
+                    " $unit",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = color,
+                    maxLines = 1,
+                    modifier = Modifier.padding(bottom = 3.dp),
+                )
+            }
+        }
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -215,4 +215,25 @@ class NutritionRepositoryTest {
         assertEquals("delete", f.database.db.outboxQueries.selectOne("body_weight", "other").executeAsOne().operation)
         assertFailsWith<IllegalArgumentException> { f.bodyWeight.log(day, 19_999) }
     }
+
+    @Test
+    fun dailyTotalsMatchEachDayAndCarryTheGoalInForce() = runTest {
+        val f = setUp()
+        f.database.db.foodLogQueries.insertGoal(
+            com.odyssey.fitnessapp.db.Nutrition_goal("2026-12-02", 2000, 150, 200, 70),
+        )
+        val next = day.plus(DatePeriod(days = 1))
+        f.nutrition.log(day, Meal.BREAKFAST, yogurt, 173_33)
+        f.nutrition.log(day, Meal.LUNCH, chicken, 212_50)
+        f.nutrition.log(next, Meal.DINNER, chicken, 99_99)
+
+        val totals = f.nutrition.observeDailyTotals().first()
+        assertEquals(setOf(day, next), totals.keys)
+        // Same rounding as the day's own screen, to the hundredth.
+        assertEquals(f.nutrition.observeDay(day).first().total, totals.getValue(day).first)
+        assertEquals(f.nutrition.observeDay(next).first().total, totals.getValue(next).first)
+        // The goal starts on the second day.
+        assertNull(totals.getValue(day).second)
+        assertEquals(2000, totals.getValue(next).second?.kcal)
+    }
 }

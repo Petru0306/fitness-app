@@ -52,6 +52,10 @@ fun LocalDate.monthShort(): String = months[month.ordinal]
 /** "12 nov" */
 fun LocalDate.shortDate(): String = "$day ${months[month.ordinal]}"
 
+/** "Joi, 12 nov" (with the year when it isn't [currentYear]). */
+fun LocalDate.weekdayDate(currentYear: Int): String =
+    "${weekdays[dayOfWeek.ordinal]}, ${shortDate()}" + if (year != currentYear) " $year" else ""
+
 /** "Azi" / "Ieri" / "Mâine" / "Joi, 12 nov" (with the year when it isn't this year). */
 fun LocalDate.dayLabel(today: LocalDate): String = when (daysUntil(today)) {
     0 -> com.odyssey.fitnessapp.ui.Strings.today

@@ -50,17 +50,6 @@ class TrainingCalendar(workoutDays: List<LocalDate>, private val today: LocalDat
         return countByDay.keys.count { it in from..today }
     }
 
-    /**
-     * The heatmap grid: [weeks] columns of 7 days (Monday first), the last column being the
-     * current week. Days after today are null.
-     */
-    fun grid(weeks: Int): List<List<LocalDate?>> {
-        val firstWeek = weekStart(today).minus(DatePeriod(days = 7 * (weeks - 1)))
-        return List(weeks) { w ->
-            List(7) { d -> firstWeek.plus(DatePeriod(days = w * 7 + d)).takeIf { it <= today } }
-        }
-    }
-
     companion object {
         fun weekStart(day: LocalDate): LocalDate =
             day.minus(DatePeriod(days = day.dayOfWeek.ordinal - DayOfWeek.MONDAY.ordinal))

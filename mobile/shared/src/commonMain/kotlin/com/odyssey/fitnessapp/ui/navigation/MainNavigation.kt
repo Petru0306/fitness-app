@@ -19,6 +19,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.unit.dp
 import com.odyssey.fitnessapp.ui.components.rememberHaptics
+import com.odyssey.fitnessapp.ui.progress.CalendarScreen
+import com.odyssey.fitnessapp.ui.progress.CalendarViewModel
 import com.odyssey.fitnessapp.ui.progress.JourneyScreen
 import com.odyssey.fitnessapp.ui.progress.JourneyViewModel
 import com.odyssey.fitnessapp.ui.theme.Motion
@@ -216,12 +218,21 @@ fun MainNavigation(container: AppContainer) {
             }
             composable<ProgressTab> {
                 ProgressScreen(
-                    viewModel = viewModel { ProgressViewModel(container.workouts, container.health) },
+                    viewModel = viewModel { ProgressViewModel(container.workouts, container.nutrition, container.profile, container.health) },
                     onOpenHistory = { navController.navigate(HistoryRoute) },
                     onOpenBodyWeight = { navController.navigate(BodyWeightRoute) },
                     onOpenMeasurements = { navController.navigate(MeasurementsRoute) },
                     onOpenPhotos = { navController.navigate(PhotosRoute) },
                     onOpenJourney = { navController.navigate(JourneyRoute) },
+                    onOpenCalendar = { navController.navigate(CalendarRoute) },
+                    onOpenSession = { navController.navigate(SessionDetailRoute(it)) },
+                )
+            }
+            composable<CalendarRoute> {
+                CalendarScreen(
+                    viewModel = viewModel { CalendarViewModel(container.workouts, container.nutrition, container.profile) },
+                    onBack = { navController.popBackStack() },
+                    onOpenSession = { navController.navigate(SessionDetailRoute(it)) },
                 )
             }
             composable<JourneyRoute> {

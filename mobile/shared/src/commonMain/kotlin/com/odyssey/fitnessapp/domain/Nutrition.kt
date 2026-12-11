@@ -69,6 +69,10 @@ object NutritionRules {
         return NutritionTotals(round(kcal), round(protein), round(carbs), round(fat))
     }
 
+    /** Totals from exact sums of grams x per-100g products (x10^4), rounded once, like [total]. */
+    fun fromProductSums(kcalE4: Long, proteinE4: Long, carbsE4: Long, fatE4: Long): NutritionTotals =
+        NutritionTotals(round(kcalE4), round(proteinE4), round(carbsE4), round(fatE4))
+
     /** The goal in force on [day]: the latest one starting on or before it. */
     fun goalFor(day: LocalDate, goals: List<NutritionGoal>): NutritionGoal? =
         goals.filter { it.effectiveFrom <= day }.maxByOrNull { it.effectiveFrom }
