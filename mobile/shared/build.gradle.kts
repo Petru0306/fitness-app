@@ -51,6 +51,8 @@ kotlin {
             implementation(libs.kotlinx.io.core)
             implementation(libs.filekit.core)
             implementation(libs.filekit.dialogs.compose)
+            implementation(libs.coil.compose)
+            implementation(libs.coil.network.ktor3)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)

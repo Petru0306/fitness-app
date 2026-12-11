@@ -2,6 +2,7 @@ package com.odyssey.fitnessapp.data.local
 
 import app.cash.sqldelight.adapter.primitive.IntColumnAdapter
 import app.cash.sqldelight.db.SqlDriver
+import com.odyssey.fitnessapp.db.Exercise
 import com.odyssey.fitnessapp.db.FitnessDatabase
 import com.odyssey.fitnessapp.db.Nutrition_goal
 import com.odyssey.fitnessapp.db.Routine_exercise
@@ -22,6 +23,12 @@ class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher, photoDirecto
 
     val db = FitnessDatabase(
         driver = driver,
+        exerciseAdapter = Exercise.Adapter(
+            primary_musclesAdapter = StringListAdapter,
+            secondary_musclesAdapter = StringListAdapter,
+            instructionsAdapter = StringListAdapter,
+            media_framesAdapter = StringListAdapter,
+        ),
         routine_exerciseAdapter = Routine_exercise.Adapter(
             order_indexAdapter = IntColumnAdapter,
             target_setsAdapter = IntColumnAdapter,

@@ -384,11 +384,84 @@ object Strings {
         "glutes" to "Fesieri",
         "calves" to "Gambe",
         "forearms" to "Antebrațe",
+        "neck" to "Gât",
     )
 
     /** Muscle groups come from the server by their English key. */
     fun muscleGroup(key: String): String =
         muscleGroupNames[key] ?: key.replaceFirstChar { it.uppercase() }
+
+    // Exercise info (library content from the server, keys in English)
+    const val exerciseInfo = "Despre exercițiu"
+    const val howTo = "Cum se execută"
+    const val instructionsInEnglish = "Pașii sunt în engleză, din biblioteca free-exercise-db."
+    const val primaryMuscles = "Mușchi principali"
+    const val secondaryMuscles = "Mușchi secundari"
+    const val recordsAndHistory = "Recorduri și istoric"
+    const val noGuide = "Exercițiu propriu: nu are imagini sau instrucțiuni."
+    const val mediaUnavailable = "Imaginea nu se poate încărca acum (fără conexiune?)"
+    const val playAnimation = "Pornește animația"
+    const val pauseAnimation = "Oprește animația"
+    const val allEquipment = "Tot echipamentul"
+
+    private val equipmentNames = mapOf(
+        "barbell" to "Bară",
+        "dumbbell" to "Gantere",
+        "cable" to "Cablu",
+        "machine" to "Aparat",
+        "body_only" to "Greutatea corpului",
+        "kettlebells" to "Kettlebell",
+        "bands" to "Benzi elastice",
+        "ez_curl_bar" to "Bară EZ",
+        "medicine_ball" to "Minge medicinală",
+        "exercise_ball" to "Minge de fitness",
+        "foam_roll" to "Rulou de spumă",
+        "other" to "Altele",
+    )
+    private val levelNames = mapOf("beginner" to "Începător", "intermediate" to "Intermediar", "expert" to "Avansat")
+    private val categoryNames = mapOf(
+        "strength" to "Forță",
+        "stretching" to "Stretching",
+        "plyometrics" to "Pliometrie",
+        "powerlifting" to "Powerlifting",
+        "olympic_weightlifting" to "Haltere olimpice",
+        "strongman" to "Strongman",
+        "cardio" to "Cardio",
+    )
+    private val mechanicNames = mapOf("compound" to "Multiarticular", "isolation" to "Izolare")
+    private val forceNames = mapOf("push" to "Împingere", "pull" to "Tracțiune", "static" to "Static")
+    private val muscleNames = mapOf(
+        "abdominals" to "Abdomen",
+        "abductors" to "Abductori",
+        "adductors" to "Adductori",
+        "biceps" to "Biceps",
+        "calves" to "Gambe",
+        "chest" to "Piept",
+        "forearms" to "Antebrațe",
+        "glutes" to "Fesieri",
+        "hamstrings" to "Femurali",
+        "lats" to "Dorsali",
+        "lower_back" to "Lombari",
+        "middle_back" to "Spate (mijloc)",
+        "neck" to "Gât",
+        "quadriceps" to "Cvadricepși",
+        "shoulders" to "Umeri",
+        "traps" to "Trapez",
+        "triceps" to "Triceps",
+    )
+
+    /** Order of the equipment filter: most common in a gym first, "other" last. */
+    val equipmentOrder: List<String> = equipmentNames.keys.toList()
+
+    fun equipment(key: String): String = equipmentNames[key] ?: humanize(key)
+    fun level(key: String): String = levelNames[key] ?: humanize(key)
+    fun category(key: String): String = categoryNames[key] ?: humanize(key)
+    fun mechanic(key: String): String = mechanicNames[key] ?: humanize(key)
+    fun force(key: String): String = forceNames[key] ?: humanize(key)
+    fun muscle(key: String): String = muscleNames[key] ?: humanize(key)
+
+    /** A key the app doesn't know yet (newer server): still readable. */
+    private fun humanize(key: String): String = key.replace('_', ' ').replaceFirstChar { it.uppercase() }
 
     /** 90 -> "1:30", 45 -> "0:45" */
     fun formatSeconds(seconds: Int): String = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"

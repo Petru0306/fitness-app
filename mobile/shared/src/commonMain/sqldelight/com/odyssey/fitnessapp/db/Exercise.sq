@@ -1,17 +1,33 @@
+import kotlin.String;
+import kotlin.collections.List;
+
 -- Predefined (custom = 0) and the user's own exercises. Timestamps are epoch microseconds:
 -- the server keeps microsecond precision, so finer values would never compare equal on re-push.
+-- equipment ... media_thumbnail: how-to content of library exercises, from the server (empty for
+-- custom ones). Keys are English identifiers translated by the app; media paths are relative to
+-- the server's /api/exercise-media/.
 CREATE TABLE exercise (
     id TEXT NOT NULL PRIMARY KEY,
     name TEXT NOT NULL,
     muscle_group_id TEXT NOT NULL,
     custom INTEGER AS kotlin.Boolean NOT NULL,
-    modified_at INTEGER NOT NULL
+    modified_at INTEGER NOT NULL,
+    equipment TEXT,
+    level TEXT,
+    category TEXT,
+    mechanic TEXT,
+    force TEXT,
+    primary_muscles TEXT AS List<String> NOT NULL DEFAULT '[]',
+    secondary_muscles TEXT AS List<String> NOT NULL DEFAULT '[]',
+    instructions TEXT AS List<String> NOT NULL DEFAULT '[]',
+    media_frames TEXT AS List<String> NOT NULL DEFAULT '[]',
+    media_thumbnail TEXT
 );
 
 CREATE INDEX exercise_muscle_group ON exercise (muscle_group_id);
 
 selectLibrary:
-SELECT e.id, e.name, e.custom, mg.id AS muscle_group_id, mg.name AS muscle_group_name
+SELECT e.id, e.name, e.custom, e.equipment, e.media_thumbnail, mg.id AS muscle_group_id, mg.name AS muscle_group_name
 FROM exercise e
 JOIN muscle_group mg ON mg.id = e.muscle_group_id
 ORDER BY mg.name, e.name COLLATE NOCASE;
@@ -20,13 +36,24 @@ selectById:
 SELECT * FROM exercise WHERE id = ?;
 
 selectWithGroup:
-SELECT e.id, e.name, e.custom, mg.name AS muscle_group_name
+SELECT e.*, mg.name AS muscle_group_name
 FROM exercise e
 LEFT JOIN muscle_group mg ON mg.id = e.muscle_group_id
 WHERE e.id = ?;
 
+-- An exercise without content (made on this device): content columns get their defaults.
 upsert:
 INSERT OR REPLACE INTO exercise (id, name, muscle_group_id, custom, modified_at) VALUES (?, ?, ?, ?, ?);
+
+-- From a pull: the whole row, content included.
+upsertFromServer:
+INSERT OR REPLACE INTO exercise (id, name, muscle_group_id, custom, modified_at, equipment, level, category,
+    mechanic, force, primary_muscles, secondary_muscles, instructions, media_frames, media_thumbnail)
+VALUES ?;
+
+-- Media of the given exercises, to download ahead of a workout.
+selectMedia:
+SELECT id, media_frames, media_thumbnail FROM exercise WHERE id IN ?;
 
 deleteById:
 DELETE FROM exercise WHERE id = ?;

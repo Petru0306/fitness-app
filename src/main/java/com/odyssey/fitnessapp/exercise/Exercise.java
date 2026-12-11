@@ -3,6 +3,7 @@ package com.odyssey.fitnessapp.exercise;
 import com.odyssey.fitnessapp.common.SyncableEntity;
 import com.odyssey.fitnessapp.user.User;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
@@ -36,6 +37,10 @@ public class Exercise extends SyncableEntity {
 
     @Column(name = "is_custom", nullable = false)
     private boolean custom = false;
+
+    /** Library content; read-only (written by migrations), empty for custom exercises. */
+    @Embedded
+    private ExerciseContent content;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -85,6 +90,11 @@ public class Exercise extends SyncableEntity {
 
     public void setCustom(boolean custom) {
         this.custom = custom;
+    }
+
+    /** Null when the exercise has no library content (custom exercises). */
+    public ExerciseContent getContent() {
+        return content;
     }
 
     public OffsetDateTime getCreatedAt() {

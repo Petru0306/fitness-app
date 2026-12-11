@@ -47,6 +47,7 @@ import com.odyssey.fitnessapp.ui.history.SessionDetailScreen
 import com.odyssey.fitnessapp.ui.history.SessionDetailViewModel
 import com.odyssey.fitnessapp.ui.library.ExerciseDetailScreen
 import com.odyssey.fitnessapp.ui.library.ExerciseDetailViewModel
+import com.odyssey.fitnessapp.ui.library.ExerciseInfoSheet
 import com.odyssey.fitnessapp.ui.library.ExercisePickerScreen
 import com.odyssey.fitnessapp.ui.library.LibraryScreen
 import com.odyssey.fitnessapp.ui.library.LibraryViewModel
@@ -240,6 +241,19 @@ fun MainNavigation(container: AppContainer) {
                     pickedExerciseId = picked,
                     onPickedExerciseConsumed = { entry.savedStateHandle[PICKED_EXERCISE_KEY] = null },
                     onPickExercise = { navController.navigate(ExercisePickerRoute) },
+                    exerciseInfo = { exerciseId, onDismiss ->
+                        ExerciseInfoSheet(
+                            viewModel = viewModel(key = "exercise-info-$exerciseId") {
+                                ExerciseDetailViewModel(exerciseId, container.exercises, container.workouts, container.profile)
+                            },
+                            onDismiss = onDismiss,
+                            onOpenDetails = {
+                                onDismiss()
+                                navController.navigate(ExerciseDetailRoute(exerciseId))
+                            },
+                        )
+                    },
+                    mediaUrls = container.exercises::mediaUrls,
                     onClose = { navController.popBackStack() },
                 )
             }
@@ -258,6 +272,7 @@ fun MainNavigation(container: AppContainer) {
                 RoutineEditorScreen(
                     viewModel = viewModel,
                     onPickExercise = { navController.navigate(ExercisePickerRoute) },
+                    onExerciseInfo = { navController.navigate(ExerciseDetailRoute(it)) },
                     onDone = { navController.popBackStack() },
                 )
             }
@@ -268,6 +283,7 @@ fun MainNavigation(container: AppContainer) {
                         navController.previousBackStackEntry?.savedStateHandle?.set(PICKED_EXERCISE_KEY, id)
                         navController.popBackStack()
                     },
+                    onInfo = { navController.navigate(ExerciseDetailRoute(it)) },
                     onBack = { navController.popBackStack() },
                 )
             }

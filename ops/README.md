@@ -53,3 +53,12 @@ Real restore (backend stopped, values from `.env`):
 docker exec -i fitness-app-postgres-1 pg_restore -U "$DB_USER" -d "$DB_NAME" --clean --if-exists --no-owner < DIR/db.dump
 tar -C "$(dirname "${PHOTOS_DIR:-$HOME/fitness-app-data/photos}")" -xf DIR/photos.tar
 ```
+
+## Exercise library photos
+
+The predefined exercises' pictures (free-exercise-db, public domain) are files on disk, not in the
+database: `ops/exercise-library/fetch-media.sh` downloads the pinned dataset commit, makes the
+thumbnails and swaps them into `EXERCISE_MEDIA_DIR` (default `~/fitness-app-data/exercise-media`,
+~110 MB). Run it once on a new server (done here 2026-12-11) and again only if a migration moves the
+library to another commit. Reproducible, so not in the backup. Without the files the app still works
+and shows placeholders.

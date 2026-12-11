@@ -7,12 +7,15 @@ import com.odyssey.fitnessapp.data.repository.MuscleGroup
 import com.odyssey.fitnessapp.data.repository.MuscleGroupSection
 import com.odyssey.fitnessapp.data.sync.SyncCoordinator
 import com.odyssey.fitnessapp.data.sync.SyncStatus
+import com.odyssey.fitnessapp.ui.components.equipmentKeys
+import com.odyssey.fitnessapp.ui.components.filterByEquipment
 import com.odyssey.fitnessapp.ui.components.filterByName
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -25,10 +28,21 @@ class LibraryViewModel(
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
+    private val _equipment = MutableStateFlow<String?>(null)
+    /** Equipment filter (library key), null = all. */
+    val equipment: StateFlow<String?> = _equipment.asStateFlow()
+
+    private val library = exercises.observeLibrary()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** Always from the local database, so it works offline; null until first loaded. */
     val sections: StateFlow<List<MuscleGroupSection>?> =
-        combine(exercises.observeLibrary(), _query) { all, q -> all.filterByName(q) }
+        combine(library, _query, _equipment) { all, q, eq -> all?.filterByEquipment(eq)?.filterByName(q) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The equipment chips: what the library actually contains. */
+    val equipmentKeys: StateFlow<List<String>> = library.map { it?.equipmentKeys().orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val muscleGroups: StateFlow<List<MuscleGroup>> = exercises.observeMuscleGroups()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -37,6 +51,10 @@ class LibraryViewModel(
 
     fun onQueryChange(value: String) {
         _query.value = value
+    }
+
+    fun onEquipmentChange(value: String?) {
+        _equipment.value = value
     }
 
     fun refresh() = sync.requestSync()

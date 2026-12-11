@@ -93,6 +93,7 @@ public class ExerciseController {
     }
 
     private ExerciseResponse toResponse(Exercise exercise) {
-        return new ExerciseResponse(exercise.getId(), exercise.getName(), exercise.getMuscleGroup().getName(), exercise.isCustom());
+        return new ExerciseResponse(exercise.getId(), exercise.getName(), exercise.getMuscleGroup().getName(), exercise.isCustom(),
+                ExerciseContentResponse.of(exercise.getContent()));
     }
 }

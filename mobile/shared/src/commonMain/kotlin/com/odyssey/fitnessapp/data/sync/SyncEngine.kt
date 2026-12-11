@@ -31,6 +31,7 @@ import com.odyssey.fitnessapp.data.remote.SyncRoutineExerciseDto
 import com.odyssey.fitnessapp.data.remote.SyncSessionDto
 import com.odyssey.fitnessapp.data.remote.SyncSetDto
 import com.odyssey.fitnessapp.db.Body_weight
+import com.odyssey.fitnessapp.db.Exercise
 import com.odyssey.fitnessapp.db.Food
 import com.odyssey.fitnessapp.db.Food_entry
 import com.odyssey.fitnessapp.db.Nutrition_goal
@@ -312,7 +313,26 @@ class SyncEngine(
         for (e in response.exercises) {
             val modifiedAt = e.modifiedAt.toEpochMicros()
             if (acceptRemote(EntityType.EXERCISE, e.id, modifiedAt)) {
-                db.exerciseQueries.upsert(e.id, e.name, e.muscleGroupId, e.custom, modifiedAt)
+                val c = e.content
+                db.exerciseQueries.upsertFromServer(
+                    Exercise(
+                        id = e.id,
+                        name = e.name,
+                        muscle_group_id = e.muscleGroupId,
+                        custom = e.custom,
+                        modified_at = modifiedAt,
+                        equipment = c?.equipment,
+                        level = c?.level,
+                        category = c?.category,
+                        mechanic = c?.mechanic,
+                        force = c?.force,
+                        primary_muscles = c?.primaryMuscles.orEmpty(),
+                        secondary_muscles = c?.secondaryMuscles.orEmpty(),
+                        instructions = c?.instructions.orEmpty(),
+                        media_frames = c?.mediaFrames.orEmpty(),
+                        media_thumbnail = c?.mediaThumbnail,
+                    ),
+                )
             }
         }
         for (r in response.routines) {

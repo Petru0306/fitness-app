@@ -36,6 +36,7 @@ import com.odyssey.fitnessapp.data.repository.RoutineProblem
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.BackButton
+import com.odyssey.fitnessapp.ui.components.ExerciseTitle
 import com.odyssey.fitnessapp.ui.components.Loading
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -43,6 +44,7 @@ import com.odyssey.fitnessapp.ui.components.Loading
 fun RoutineEditorScreen(
     viewModel: RoutineEditorViewModel,
     onPickExercise: () -> Unit,
+    onExerciseInfo: (exerciseId: String) -> Unit,
     onDone: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -107,6 +109,7 @@ fun RoutineEditorScreen(
                     onMoveUp = { viewModel.move(index, -1) },
                     onMoveDown = { viewModel.move(index, 1) },
                     onRemove = { viewModel.remove(index) },
+                    onInfo = { onExerciseInfo(exercise.exerciseId) },
                 )
             }
             item {
@@ -130,6 +133,7 @@ private fun EditorExerciseCard(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onRemove: () -> Unit,
+    onInfo: () -> Unit,
 ) {
     Card(
         colors = if (highlighted) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
@@ -138,7 +142,7 @@ private fun EditorExerciseCard(
     ) {
         Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(exercise.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                ExerciseTitle(exercise.name, onInfo, Modifier.weight(1f))
                 IconButton(onClick = onMoveUp, enabled = !isFirst) { Icon(AppIcons.ArrowUp, Strings.moveUp) }
                 IconButton(onClick = onMoveDown, enabled = !isLast) { Icon(AppIcons.ArrowDown, Strings.moveDown) }
                 IconButton(onClick = onRemove) { Icon(AppIcons.Delete, Strings.delete) }

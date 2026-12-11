@@ -54,6 +54,23 @@ data class SyncExerciseDto(
     val muscleGroupId: String,
     val custom: Boolean,
     val modifiedAt: IsoInstant,
+    /** How-to content of a library exercise, only in a pull; null for custom exercises. */
+    val content: ExerciseContentDto? = null,
+)
+
+/** Keys are English identifiers (translated in the UI); media paths are relative to /api/exercise-media/. */
+@Serializable
+data class ExerciseContentDto(
+    val equipment: String? = null,
+    val level: String? = null,
+    val category: String? = null,
+    val mechanic: String? = null,
+    val force: String? = null,
+    val primaryMuscles: List<String> = emptyList(),
+    val secondaryMuscles: List<String> = emptyList(),
+    val instructions: List<String> = emptyList(),
+    val mediaFrames: List<String> = emptyList(),
+    val mediaThumbnail: String? = null,
 )
 
 @Serializable

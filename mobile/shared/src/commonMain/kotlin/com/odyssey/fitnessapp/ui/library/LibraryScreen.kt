@@ -26,6 +26,7 @@ import com.odyssey.fitnessapp.data.sync.SyncStatus
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.EmptyState
+import com.odyssey.fitnessapp.ui.components.EquipmentFilter
 import com.odyssey.fitnessapp.ui.components.ExerciseList
 import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.NewExerciseDialog
@@ -38,9 +39,14 @@ fun LibraryScreen(viewModel: LibraryViewModel, onExerciseClick: (String) -> Unit
     val query by viewModel.query.collectAsStateWithLifecycle()
     val muscleGroups by viewModel.muscleGroups.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val equipmentKeys by viewModel.equipmentKeys.collectAsStateWithLifecycle()
+    val equipment by viewModel.equipment.collectAsStateWithLifecycle()
     LibraryContent(
         sections = sections,
         query = query,
+        equipmentKeys = equipmentKeys,
+        equipment = equipment,
+        onEquipmentChange = viewModel::onEquipmentChange,
         muscleGroups = muscleGroups,
         syncStatus = syncStatus,
         onQueryChange = viewModel::onQueryChange,
@@ -55,6 +61,9 @@ fun LibraryScreen(viewModel: LibraryViewModel, onExerciseClick: (String) -> Unit
 fun LibraryContent(
     sections: List<MuscleGroupSection>?,
     query: String,
+    equipmentKeys: List<String>,
+    equipment: String?,
+    onEquipmentChange: (String?) -> Unit,
     muscleGroups: List<MuscleGroup>,
     syncStatus: SyncStatus,
     onQueryChange: (String) -> Unit,
@@ -84,11 +93,12 @@ fun LibraryContent(
                 SyncBanner(syncStatus)
                 when {
                     sections == null -> Loading()
-                    sections.isEmpty() && query.isBlank() ->
+                    sections.isEmpty() && query.isBlank() && equipment == null ->
                         // Scrollable, so pull-to-refresh also works on the empty state.
                         LazyColumn(Modifier.fillMaxSize()) { item { EmptyState(Strings.emptyLibrary) } }
                     else -> {
                         SearchField(query, onQueryChange)
+                        EquipmentFilter(equipmentKeys, equipment, onEquipmentChange)
                         ExerciseList(sections, onExerciseClick)
                     }
                 }

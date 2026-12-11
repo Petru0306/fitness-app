@@ -5,6 +5,7 @@ import com.odyssey.fitnessapp.data.auth.AuthRepository
 import com.odyssey.fitnessapp.data.auth.TokenStore
 import com.odyssey.fitnessapp.data.local.LocalDatabase
 import com.odyssey.fitnessapp.data.tempPhotoDirectory
+import com.odyssey.fitnessapp.data.remote.ExerciseMedia
 import com.odyssey.fitnessapp.data.remote.FitnessApi
 import com.odyssey.fitnessapp.data.repository.ExerciseRepository
 import com.odyssey.fitnessapp.data.repository.ProfileRepository
@@ -41,7 +42,7 @@ class WorkoutSyncEndToEndTest {
         val auth = AuthRepository(MemoryTokenStore(), database)
         val api = FitnessApi(baseUrl, tokenProvider = { auth.currentToken() }).also { auth.api = it }
         val sync = SyncEngine(database, api)
-        val exercises = ExerciseRepository(database)
+        val exercises = ExerciseRepository(database, ExerciseMedia(baseUrl))
         val routines = RoutineRepository(database)
         val workouts = WorkoutRepository(database)
         val profile = ProfileRepository(database, api)

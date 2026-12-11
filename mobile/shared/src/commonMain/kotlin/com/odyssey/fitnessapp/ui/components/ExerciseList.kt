@@ -8,10 +8,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Box
@@ -50,6 +54,44 @@ fun List<MuscleGroupSection>.filterByName(query: String): List<MuscleGroupSectio
     }
 }
 
+/** Only exercises done with [equipment] (a library key); null keeps everything. */
+fun List<MuscleGroupSection>.filterByEquipment(equipment: String?): List<MuscleGroupSection> {
+    if (equipment == null) return this
+    return mapNotNull { section ->
+        section.exercises.filter { it.equipment == equipment }
+            .takeIf { it.isNotEmpty() }
+            ?.let { section.copy(exercises = it) }
+    }
+}
+
+/** The equipment keys present in the library, in [Strings.equipmentOrder] (unknown keys last). */
+fun List<MuscleGroupSection>.equipmentKeys(): List<String> {
+    val present = flatMap { s -> s.exercises.mapNotNull { it.equipment } }.toSet()
+    return present.sortedWith(compareBy({ Strings.equipmentOrder.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it }))
+}
+
+/** One chip per equipment; tapping the selected one clears the filter. */
+@Composable
+fun EquipmentFilter(keys: List<String>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
+    if (keys.isEmpty()) return
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        modifier = modifier.fillMaxWidth().padding(bottom = 4.dp),
+    ) {
+        item(key = "all") {
+            FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text(Strings.allEquipment) })
+        }
+        items(keys, key = { it }) { key ->
+            FilterChip(
+                selected = selected == key,
+                onClick = { onSelect(if (selected == key) null else key) },
+                label = { Text(Strings.equipment(key)) },
+            )
+        }
+    }
+}
+
 private fun String.normalizeForSearch(): String = lowercase()
     .replace('ă', 'a').replace('â', 'a').replace('î', 'i').replace('ș', 's').replace('ş', 's')
     .replace('ț', 't').replace('ţ', 't')
@@ -72,6 +114,8 @@ fun ExerciseList(
     sections: List<MuscleGroupSection>,
     onExerciseClick: (LibraryExercise) -> Unit,
     modifier: Modifier = Modifier,
+    /** When set (e.g. in the picker, where a tap selects), each row gets an info button. */
+    onInfoClick: ((LibraryExercise) -> Unit)? = null,
 ) {
     if (sections.isEmpty()) {
         EmptyState(Strings.noResults, modifier)
@@ -91,18 +135,27 @@ fun ExerciseList(
             }
             items(section.exercises, key = { it.id }) { exercise ->
                 Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                         .clickable { onExerciseClick(exercise) }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(start = 16.dp, end = if (onInfoClick == null) 16.dp else 4.dp, top = 8.dp, bottom = 8.dp),
                 ) {
-                    Text(exercise.name, style = MaterialTheme.typography.bodyLarge)
-                    if (exercise.custom) {
-                        Text(Strings.custom, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    ExerciseThumbnail(exercise.thumbnailUrl)
+                    Column(Modifier.weight(1f)) {
+                        Text(exercise.name, style = MaterialTheme.typography.bodyLarge)
+                        val subtitle = if (exercise.custom) Strings.custom else exercise.equipment?.let(Strings::equipment)
+                        subtitle?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                    if (onInfoClick != null) {
+                        IconButton(onClick = { onInfoClick(exercise) }) {
+                            Icon(AppIcons.Info, contentDescription = Strings.exerciseInfo, tint = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
-                HorizontalDivider(Modifier.padding(start = 16.dp))
+                HorizontalDivider(Modifier.padding(start = 76.dp))
             }
         }
     }

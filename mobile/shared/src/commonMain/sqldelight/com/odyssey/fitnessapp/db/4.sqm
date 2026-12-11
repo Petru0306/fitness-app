@@ -1,0 +1,18 @@
+-- v4 -> v5: how-to content of the predefined exercise library (from the server; never edited here).
+-- Lists are JSON arrays of strings. Keys (equipment, level, muscles...) are English identifiers
+-- translated by the app; media paths are relative to the server's /api/exercise-media/.
+ALTER TABLE exercise ADD COLUMN equipment TEXT;
+ALTER TABLE exercise ADD COLUMN level TEXT;
+ALTER TABLE exercise ADD COLUMN category TEXT;
+ALTER TABLE exercise ADD COLUMN mechanic TEXT;
+ALTER TABLE exercise ADD COLUMN force TEXT;
+ALTER TABLE exercise ADD COLUMN primary_muscles TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE exercise ADD COLUMN secondary_muscles TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE exercise ADD COLUMN instructions TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE exercise ADD COLUMN media_frames TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE exercise ADD COLUMN media_thumbnail TEXT;
+
+-- The library arrives with the next pull, but a device whose cursor is already past the server's
+-- library migration would only get rows changed after it: start over with one full pull (upserts
+-- by id; local changes still in the outbox keep winning, as on any pull).
+DELETE FROM sync_state WHERE key = 'pull_cursor';

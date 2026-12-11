@@ -10,6 +10,7 @@ import com.odyssey.fitnessapp.data.local.FileKitImageProcessor
 import com.odyssey.fitnessapp.data.local.ImageProcessor
 import com.odyssey.fitnessapp.data.local.LocalDatabase
 import com.odyssey.fitnessapp.data.local.ioDispatcher
+import com.odyssey.fitnessapp.data.remote.ExerciseMedia
 import com.odyssey.fitnessapp.data.remote.FitnessApi
 import com.odyssey.fitnessapp.data.repository.BodyWeightRepository
 import com.odyssey.fitnessapp.data.repository.ExerciseRepository
@@ -56,7 +57,8 @@ class AppContainer(
     ).also { auth.api = it }
     val syncEngine = SyncEngine(database, api)
     val sync = SyncCoordinator(appScope, syncEngine, auth)
-    val exercises = ExerciseRepository(database)
+    val exerciseMedia = ExerciseMedia(apiBaseUrl)
+    val exercises = ExerciseRepository(database, exerciseMedia)
     val routines = RoutineRepository(database)
     val workouts = WorkoutRepository(database)
     val profile = ProfileRepository(database, api)

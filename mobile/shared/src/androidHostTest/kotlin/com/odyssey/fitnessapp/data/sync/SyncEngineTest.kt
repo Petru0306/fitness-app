@@ -6,6 +6,9 @@ import com.odyssey.fitnessapp.data.local.LocalDatabase
 import com.odyssey.fitnessapp.data.tempPhotoDirectory
 import com.odyssey.fitnessapp.data.remote.ApiJson
 import com.odyssey.fitnessapp.data.remote.ApiException
+import com.odyssey.fitnessapp.data.remote.ExerciseContentDto
+import com.odyssey.fitnessapp.data.remote.ExerciseMedia
+import com.odyssey.fitnessapp.data.remote.SyncExerciseDto
 import com.odyssey.fitnessapp.data.remote.FitnessApi
 import com.odyssey.fitnessapp.data.remote.MuscleGroupDto
 import com.odyssey.fitnessapp.data.remote.NutritionGoalDto
@@ -13,7 +16,6 @@ import com.odyssey.fitnessapp.data.remote.SyncBodyWeightDto
 import com.odyssey.fitnessapp.data.remote.SyncDeletionDto
 import com.odyssey.fitnessapp.data.remote.SyncFoodDto
 import com.odyssey.fitnessapp.data.remote.SyncFoodEntryDto
-import com.odyssey.fitnessapp.data.remote.SyncExerciseDto
 import com.odyssey.fitnessapp.data.remote.SyncItemResultDto
 import com.odyssey.fitnessapp.data.remote.SyncPullResponseDto
 import com.odyssey.fitnessapp.data.remote.SyncPushRequestDto
@@ -43,6 +45,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -79,7 +82,7 @@ class SyncEngineTest {
         val clock = object : Clock {
             override fun now() = t0.plusSeconds(60)
         }
-        return Triple(database, SyncEngine(database, api), ExerciseRepository(database, clock))
+        return Triple(database, SyncEngine(database, api), ExerciseRepository(database, ExerciseMedia("https://api.test"), clock))
     }
 
     private fun MockRequestHandleScope.route(request: HttpRequestData): HttpResponseData = when (request.url.encodedPath) {
@@ -245,6 +248,68 @@ class SyncEngineTest {
         engine.sync()
 
         assertEquals(1, engine.pendingChanges())
+    }
+
+    @Test
+    fun libraryContentArrivesWithThePullAndResolvesToServerUrls() = runTest {
+        val (_, engine, exercises) = fixture()
+        val guideContent = ExerciseContentDto(
+            equipment = "barbell",
+            level = "beginner",
+            force = "push",
+            primaryMuscles = listOf("chest"),
+            secondaryMuscles = listOf("shoulders", "triceps"),
+            // Stored as JSON, so any text survives, line breaks and commas included.
+            instructions = listOf("Lie back, feet flat.", "Lower the bar,\nthen press."),
+            mediaFrames = listOf("free-exercise-db/Bench/0.jpg", "free-exercise-db/Bench/1.jpg"),
+            mediaThumbnail = "free-exercise-db/Bench/thumb.jpg",
+        )
+        nextPull = pullResponse(
+            exercises = listOf(
+                predefined("ex-bench", "Bench Press").copy(content = guideContent),
+                custom("ex-mine", "My Fly", t0),
+            ),
+        )
+
+        engine.sync()
+
+        val guide = exercises.observeDetail("ex-bench").first()!!.guide!!
+        assertEquals("barbell", guide.equipment)
+        assertEquals(listOf("shoulders", "triceps"), guide.secondaryMuscles)
+        assertEquals(listOf("Lie back, feet flat.", "Lower the bar,\nthen press."), guide.instructions)
+        assertEquals(
+            listOf("https://api.test/api/exercise-media/free-exercise-db/Bench/0.jpg",
+                "https://api.test/api/exercise-media/free-exercise-db/Bench/1.jpg"),
+            guide.frameUrls,
+        )
+        assertNull(exercises.observeDetail("ex-mine").first()!!.guide, "custom exercises have nothing to show")
+
+        val row = exercises.observeLibrary().first().flatMap { it.exercises }.single { it.id == "ex-bench" }
+        assertEquals("https://api.test/api/exercise-media/free-exercise-db/Bench/thumb.jpg", row.thumbnailUrl)
+        assertEquals(
+            setOf("0.jpg", "1.jpg", "thumb.jpg"),
+            exercises.mediaUrls(listOf("ex-bench", "ex-mine")).map { it.substringAfterLast('/') }.toSet(),
+        )
+
+        // The server is the source of the content: a pull without it (content removed there) clears it here.
+        nextPull = pullResponse(exercises = listOf(predefined("ex-bench", "Bench Press")), cursor = t0.plusSeconds(60))
+        engine.sync()
+        assertNull(exercises.observeDetail("ex-bench").first()!!.guide)
+    }
+
+    @Test
+    fun theServersExerciseJsonParses() {
+        // Exactly as the backend writes a pulled library exercise (ExerciseLibraryIntegrationTest).
+        val json = """{"id":"e1","name":"Squat","muscleGroupId":"mg","custom":false,"modifiedAt":"2026-12-11T01:00:00.123456Z",
+            "content":{"equipment":"barbell","level":"beginner","category":"strength","mechanic":"compound","force":"push",
+            "primaryMuscles":["quadriceps"],"secondaryMuscles":[],"instructions":["Step"],
+            "mediaFrames":["a/0.jpg","a/1.jpg"],"mediaThumbnail":"a/thumb.jpg"}}"""
+        val dto = ApiJson.decodeFromString<SyncExerciseDto>(json)
+        assertEquals(listOf("a/0.jpg", "a/1.jpg"), dto.content!!.mediaFrames)
+        assertEquals("compound", dto.content.mechanic)
+
+        val customJson = """{"id":"e2","name":"Mine","muscleGroupId":"mg","custom":true,"modifiedAt":"2026-12-11T01:00:00Z","content":null}"""
+        assertNull(ApiJson.decodeFromString<SyncExerciseDto>(customJson).content)
     }
 
     @Test

@@ -1,0 +1,262 @@
+package com.odyssey.fitnessapp.ui.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.compose.LocalPlatformContext
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import coil3.SingletonImageLoader
+import com.odyssey.fitnessapp.data.repository.ExerciseGuide
+import com.odyssey.fitnessapp.ui.Strings
+import kotlinx.coroutines.delay
+
+/** The library's photos are 3:2 (850 x 567). */
+private const val FRAME_ASPECT = 3f / 2f
+private const val HOLD_MILLIS = 900L
+private const val FADE_MILLIS = 450
+
+/**
+ * The exercise "animation": its start and end photos (same camera, same framing) shown one after
+ * the other with a crossfade, in a loop. Both frames stay composed and only the second one's alpha
+ * changes, so nothing is reloaded or re-laid out per cycle. Tap to pause / resume.
+ *
+ * One frame is shown still; no frames (custom exercise) shows a placeholder.
+ */
+@Composable
+fun ExerciseAnimation(frameUrls: List<String>, contentDescription: String?, modifier: Modifier = Modifier) {
+    var playing by rememberSaveable { mutableStateOf(true) }
+    var failed by remember(frameUrls) { mutableStateOf(false) }
+    val second = remember(frameUrls) { Animatable(0f) }
+    val animated = frameUrls.size > 1 && !failed
+
+    LaunchedEffect(frameUrls, playing, animated) {
+        if (!animated || !playing) return@LaunchedEffect
+        while (true) {
+            delay(HOLD_MILLIS)
+            second.animateTo(1f, tween(FADE_MILLIS, easing = FastOutSlowInEasing))
+            delay(HOLD_MILLIS)
+            second.animateTo(0f, tween(FADE_MILLIS, easing = FastOutSlowInEasing))
+        }
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(FRAME_ASPECT)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .then(
+                if (animated) {
+                    Modifier.clickable(
+                        role = Role.Button,
+                        onClickLabel = if (playing) Strings.pauseAnimation else Strings.playAnimation,
+                    ) { playing = !playing }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        if (frameUrls.isEmpty()) {
+            Icon(AppIcons.Fitness, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(48.dp))
+            return@Box
+        }
+        AsyncImage(
+            model = frameUrls[0],
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            onState = { failed = it is AsyncImagePainter.State.Error },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (frameUrls.size > 1) {
+            AsyncImage(
+                model = frameUrls[1],
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = second.value },
+            )
+        }
+        if (failed) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+                Icon(AppIcons.Fitness, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(40.dp))
+                Text(Strings.mediaUnavailable, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else if (animated) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+            ) {
+                Icon(
+                    if (playing) AppIcons.Pause else AppIcons.Play,
+                    contentDescription = null,
+                    modifier = Modifier.padding(6.dp).size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Small square preview for exercise lists; a placeholder for exercises without pictures. */
+@Composable
+fun ExerciseThumbnail(url: String?, modifier: Modifier = Modifier, size: Dp = 48.dp) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.size(size).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        if (url == null) {
+            Icon(AppIcons.Fitness, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(size / 2))
+        } else {
+            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+/**
+ * Downloads [urls] into the image disk cache while there is a connection, so the exercises of a
+ * workout can still be looked up in a gym without signal. Kept out of the memory cache.
+ */
+@Composable
+fun PrefetchImages(urls: List<String>) {
+    val context = LocalPlatformContext.current
+    LaunchedEffect(urls) {
+        val loader = SingletonImageLoader.get(context)
+        urls.forEach { url ->
+            loader.enqueue(ImageRequest.Builder(context).data(url).memoryCachePolicy(CachePolicy.DISABLED).build())
+        }
+    }
+}
+
+/** Animation, tags, muscles and steps of a library exercise: shared by its page and the workout sheet. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ExerciseGuideContent(name: String, guide: ExerciseGuide, modifier: Modifier = Modifier) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = modifier.fillMaxWidth()) {
+        ExerciseAnimation(guide.frameUrls, contentDescription = name)
+
+        val tags = listOfNotNull(
+            guide.equipment?.let(Strings::equipment),
+            guide.level?.let(Strings::level),
+            guide.category?.let(Strings::category),
+            guide.mechanic?.let(Strings::mechanic),
+            guide.force?.let(Strings::force),
+        )
+        if (tags.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                tags.forEach { Tag(it) }
+            }
+        }
+
+        if (guide.primaryMuscles.isNotEmpty()) {
+            LabeledLine(Strings.primaryMuscles, guide.primaryMuscles.joinToString(", ", transform = Strings::muscle))
+        }
+        if (guide.secondaryMuscles.isNotEmpty()) {
+            LabeledLine(Strings.secondaryMuscles, guide.secondaryMuscles.joinToString(", ", transform = Strings::muscle))
+        }
+
+        if (guide.instructions.isNotEmpty()) {
+            Text(Strings.howTo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+            guide.instructions.forEachIndexed { index, step ->
+                Row {
+                    Text(
+                        "${index + 1}.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.width(28.dp),
+                    )
+                    Text(step, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                }
+            }
+            Text(Strings.instructionsInEnglish, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * An exercise's name as the way into its info: the whole title is the touch target, and the icon
+ * tells that it opens something. Used on the cards of the routine editor and the active workout.
+ */
+@Composable
+fun ExerciseTitle(name: String, onInfo: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClickLabel = Strings.exerciseInfo, onClick = onInfo)
+            .padding(vertical = 8.dp),
+    ) {
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            subtitle?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            }
+        }
+        Icon(
+            AppIcons.Info,
+            contentDescription = Strings.exerciseInfo,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 6.dp).size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun Tag(text: String) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(8.dp)) {
+        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+    }
+}
+
+@Composable
+private fun LabeledLine(label: String, value: String) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+        Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
+}

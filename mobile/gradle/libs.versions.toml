@@ -17,6 +17,8 @@ kotlinx-io = "0.9.3"
 filekit = "0.17.1"
 # Resolved 2026-12-07 (latest stable): Android health data (calories burned, heart rate)
 health-connect = "1.1.0"
+# Resolved 2026-12-11 (latest stable): exercise library pictures (memory + disk cache, Ktor network)
+coil = "3.7.0"
 android-compileSdk = "37"
 android-compileSdkMinor = "2"
 android-targetSdk = "36"
@@ -41,6 +43,8 @@ kotlinx-io-core = { module = "org.jetbrains.kotlinx:kotlinx-io-core", version.re
 filekit-core = { module = "io.github.vinceglb:filekit-core", version.ref = "filekit" }
 filekit-dialogs-compose = { module = "io.github.vinceglb:filekit-dialogs-compose", version.ref = "filekit" }
 androidx-health-connect = { module = "androidx.health.connect:connect-client", version.ref = "health-connect" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+coil-network-ktor3 = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }

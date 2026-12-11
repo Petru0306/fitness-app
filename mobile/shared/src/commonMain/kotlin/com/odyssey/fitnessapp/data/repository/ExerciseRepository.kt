@@ -7,6 +7,7 @@ import com.odyssey.fitnessapp.core.instantFromEpochMicros
 import com.odyssey.fitnessapp.core.newId
 import com.odyssey.fitnessapp.core.nowMicros
 import com.odyssey.fitnessapp.data.local.LocalDatabase
+import com.odyssey.fitnessapp.data.remote.ExerciseMedia
 import com.odyssey.fitnessapp.data.sync.EntityType
 import com.odyssey.fitnessapp.data.sync.Operation
 import kotlinx.coroutines.flow.Flow
@@ -16,7 +17,14 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-data class LibraryExercise(val id: String, val name: String, val custom: Boolean)
+/** [equipment]: English key (translated in the UI); [thumbnailUrl]: small picture, null for custom exercises. */
+data class LibraryExercise(
+    val id: String,
+    val name: String,
+    val custom: Boolean,
+    val equipment: String? = null,
+    val thumbnailUrl: String? = null,
+)
 
 data class MuscleGroupSection(val muscleGroupId: String, val muscleGroupName: String, val exercises: List<LibraryExercise>)
 
@@ -37,10 +45,30 @@ data class ExerciseDetail(
     val muscleGroupName: String?,
     val custom: Boolean,
     val records: List<PersonalRecord>,
+    /** How to do it; null when there is nothing to show (custom exercises). */
+    val guide: ExerciseGuide?,
+)
+
+/**
+ * How-to content of a library exercise. Keys (equipment, level, category, mechanic, force,
+ * muscles) are English identifiers translated in the UI. [frameUrls]: start and end position,
+ * shown alternately as an animation.
+ */
+data class ExerciseGuide(
+    val equipment: String?,
+    val level: String?,
+    val category: String?,
+    val mechanic: String?,
+    val force: String?,
+    val primaryMuscles: List<String>,
+    val secondaryMuscles: List<String>,
+    val instructions: List<String>,
+    val frameUrls: List<String>,
 )
 
 class ExerciseRepository(
     private val database: LocalDatabase,
+    private val media: ExerciseMedia,
     private val clock: Clock = Clock.System,
 ) {
     private val db get() = database.db
@@ -50,7 +78,9 @@ class ExerciseRepository(
         db.exerciseQueries.selectLibrary().asFlow().mapToList(database.io).map { rows ->
             rows.groupBy { it.muscle_group_id to it.muscle_group_name }
                 .map { (group, exercises) ->
-                    MuscleGroupSection(group.first, group.second, exercises.map { LibraryExercise(it.id, it.name, it.custom) })
+                    MuscleGroupSection(group.first, group.second, exercises.map {
+                        LibraryExercise(it.id, it.name, it.custom, it.equipment, it.media_thumbnail?.let(media::url))
+                    })
                 }
         }
 
@@ -73,7 +103,26 @@ class ExerciseRepository(
                     RecordType.entries.firstOrNull { type -> type.wire == r.record_type }
                         ?.let { type -> PersonalRecord(type, r.value_milli, instantFromEpochMicros(r.achieved_at)) }
                 }.sortedBy { r -> r.type.ordinal },
+                guide = ExerciseGuide(
+                    equipment = it.equipment,
+                    level = it.level,
+                    category = it.category,
+                    mechanic = it.mechanic,
+                    force = it.force,
+                    primaryMuscles = it.primary_muscles,
+                    secondaryMuscles = it.secondary_muscles,
+                    instructions = it.instructions,
+                    frameUrls = it.media_frames.map(media::url),
+                ).takeIf { guide -> guide.hasContent() },
             )
+        }
+    }
+
+    /** Every picture of these exercises, to download while there is a connection (before a workout). */
+    suspend fun mediaUrls(exerciseIds: Collection<String>): List<String> = withContext(database.io) {
+        if (exerciseIds.isEmpty()) return@withContext emptyList()
+        db.exerciseQueries.selectMedia(exerciseIds).executeAsList().flatMap { row ->
+            (row.media_frames + listOfNotNull(row.media_thumbnail)).map(media::url)
         }
     }
 
@@ -94,3 +143,6 @@ class ExerciseRepository(
         id
     }
 }
+
+private fun ExerciseGuide.hasContent(): Boolean =
+    frameUrls.isNotEmpty() || instructions.isNotEmpty() || primaryMuscles.isNotEmpty() || equipment != null

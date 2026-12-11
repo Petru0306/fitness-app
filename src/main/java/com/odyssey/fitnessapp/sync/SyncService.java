@@ -7,6 +7,7 @@ import com.odyssey.fitnessapp.exercise.Exercise;
 import com.odyssey.fitnessapp.exercise.ExerciseRepository;
 import com.odyssey.fitnessapp.exercise.MuscleGroup;
 import com.odyssey.fitnessapp.exercise.MuscleGroupRepository;
+import com.odyssey.fitnessapp.exercise.ExerciseContentResponse;
 import com.odyssey.fitnessapp.exercise.MuscleGroupResponse;
 import com.odyssey.fitnessapp.user.User;
 import com.odyssey.fitnessapp.user.UserResponse;
@@ -400,7 +401,7 @@ public class SyncService {
 
         List<SyncExercise> exercises = exerciseRepository.findVisibleChangedSince(userId, changedAfter).stream()
                 .map(e -> new SyncExercise(e.getId(), e.getName(), e.getMuscleGroup().getId(), e.isCustom(),
-                        e.getModifiedAt()))
+                        e.getModifiedAt(), ExerciseContentResponse.of(e.getContent())))
                 .toList();
 
         List<SyncRoutine> routines = routineRepository.findChangedSince(userId, changedAfter).stream()

@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +63,8 @@ import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.ConfirmDialog
 import com.odyssey.fitnessapp.ui.components.EmptyState
+import com.odyssey.fitnessapp.ui.components.ExerciseTitle
+import com.odyssey.fitnessapp.ui.components.PrefetchImages
 import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.clock
 import com.odyssey.fitnessapp.ui.components.shortDate
@@ -78,6 +81,10 @@ fun ActiveWorkoutScreen(
     pickedExerciseId: String?,
     onPickedExerciseConsumed: () -> Unit,
     onPickExercise: () -> Unit,
+    /** The exercise's how-to, shown over the workout (a bottom sheet). */
+    exerciseInfo: @Composable (exerciseId: String, onDismiss: () -> Unit) -> Unit,
+    /** Pictures of these exercises, downloaded ahead so the info works without signal. */
+    mediaUrls: suspend (Collection<String>) -> List<String>,
     onClose: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -111,6 +118,11 @@ fun ActiveWorkoutScreen(
     var confirmEmptyFinish by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<LoggedSet?>(null) }
+    var infoFor by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val exerciseIds = workout.exercises.map { it.exerciseId }
+    val prefetch by produceState(emptyList<String>(), exerciseIds) { value = mediaUrls(exerciseIds) }
+    PrefetchImages(prefetch)
 
     Scaffold(
         topBar = {
@@ -168,6 +180,7 @@ fun ActiveWorkoutScreen(
                     onLog = { viewModel.logSet(workout, exercise) },
                     onSetClick = { editing = it },
                     onRemove = { viewModel.removeExercise(workout.id, exercise.exerciseId) },
+                    onInfo = { infoFor = exercise.exerciseId },
                 )
             }
             item {
@@ -197,6 +210,7 @@ fun ActiveWorkoutScreen(
             onDismiss = { confirmEmptyFinish = false },
         )
     }
+    infoFor?.let { id -> exerciseInfo(id) { infoFor = null } }
     editing?.let { set ->
         EditSetDialog(
             set = set,
@@ -237,22 +251,23 @@ private fun ExerciseCard(
     onLog: () -> Unit,
     onSetClick: (LoggedSet) -> Unit,
     onRemove: () -> Unit,
+    onInfo: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(exercise.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    val info = listOfNotNull(
-                        exercise.target?.let { Strings.target(it.targetSets, it.targetReps) },
-                        exercise.target?.let { Strings.restLabel(it.restSeconds) },
-                        supersetLabel,
-                    )
-                    if (info.isNotEmpty()) {
-                        Text(info.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                    }
-                }
+                val info = listOfNotNull(
+                    exercise.target?.let { Strings.target(it.targetSets, it.targetReps) },
+                    exercise.target?.let { Strings.restLabel(it.restSeconds) },
+                    supersetLabel,
+                )
+                ExerciseTitle(
+                    name = exercise.name,
+                    onInfo = onInfo,
+                    subtitle = info.takeIf { it.isNotEmpty() }?.joinToString(" · "),
+                    modifier = Modifier.weight(1f),
+                )
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(AppIcons.MoreVert, contentDescription = null) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

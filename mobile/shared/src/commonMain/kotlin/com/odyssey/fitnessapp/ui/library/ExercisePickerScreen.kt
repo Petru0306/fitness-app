@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.BackButton
+import com.odyssey.fitnessapp.ui.components.EquipmentFilter
 import com.odyssey.fitnessapp.ui.components.ExerciseList
 import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.NewExerciseDialog
@@ -26,8 +27,15 @@ import com.odyssey.fitnessapp.ui.components.SearchField
 /** Picks one exercise (or creates a custom one) and hands its id back through [onPicked]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExercisePickerScreen(viewModel: LibraryViewModel, onPicked: (String) -> Unit, onBack: () -> Unit) {
+fun ExercisePickerScreen(
+    viewModel: LibraryViewModel,
+    onPicked: (String) -> Unit,
+    onInfo: (String) -> Unit,
+    onBack: () -> Unit,
+) {
     val sections by viewModel.sections.collectAsStateWithLifecycle()
+    val equipmentKeys by viewModel.equipmentKeys.collectAsStateWithLifecycle()
+    val equipment by viewModel.equipment.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val muscleGroups by viewModel.muscleGroups.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
@@ -45,9 +53,11 @@ fun ExercisePickerScreen(viewModel: LibraryViewModel, onPicked: (String) -> Unit
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
             SearchField(query, viewModel::onQueryChange)
+            EquipmentFilter(equipmentKeys, equipment, viewModel::onEquipmentChange)
             when (val s = sections) {
                 null -> Loading()
-                else -> ExerciseList(s, onExerciseClick = { onPicked(it.id) })
+                // A tap picks; the info button opens the exercise's page to check it first.
+                else -> ExerciseList(s, onExerciseClick = { onPicked(it.id) }, onInfoClick = { onInfo(it.id) })
             }
         }
     }
