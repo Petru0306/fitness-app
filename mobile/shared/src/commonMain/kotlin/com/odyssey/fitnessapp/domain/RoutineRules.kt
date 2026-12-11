@@ -7,7 +7,6 @@ object RoutineRules {
     const val MAX_REST_SECONDS = 3600
     const val MAX_TARGET_SETS = 100
     const val MAX_TARGET_REPS = 1000
-    const val DEFAULT_REST_SECONDS = 90
 
     /**
      * Superset groups from "linked to the next exercise" flags: each run of linked exercises

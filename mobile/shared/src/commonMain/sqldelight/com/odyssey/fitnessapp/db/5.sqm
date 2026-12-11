@@ -1,0 +1,24 @@
+-- v5 -> v6: automatic rest and rep ranges in routines (server V20).
+-- rest_seconds NULL = automatic (sized per set from the exercise and the set just done);
+-- target_reps_min = bottom of the rep range (NULL = single target, min = max = target_reps).
+-- SQLite can't drop NOT NULL in place: the table is rebuilt.
+CREATE TABLE routine_exercise_new (
+    id TEXT NOT NULL PRIMARY KEY,
+    routine_id TEXT NOT NULL,
+    exercise_id TEXT NOT NULL,
+    order_index INTEGER NOT NULL,
+    target_sets INTEGER NOT NULL,
+    target_reps INTEGER NOT NULL,
+    rest_seconds INTEGER,
+    superset_group INTEGER,
+    target_reps_min INTEGER
+);
+
+INSERT INTO routine_exercise_new (id, routine_id, exercise_id, order_index, target_sets, target_reps, rest_seconds, superset_group)
+SELECT id, routine_id, exercise_id, order_index, target_sets, target_reps, rest_seconds, superset_group
+FROM routine_exercise;
+
+DROP INDEX routine_exercise_routine;
+DROP TABLE routine_exercise;
+ALTER TABLE routine_exercise_new RENAME TO routine_exercise;
+CREATE INDEX routine_exercise_routine ON routine_exercise (routine_id);

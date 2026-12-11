@@ -7,9 +7,9 @@ import com.odyssey.fitnessapp.data.repository.MuscleGroup
 import com.odyssey.fitnessapp.data.repository.MuscleGroupSection
 import com.odyssey.fitnessapp.data.sync.SyncCoordinator
 import com.odyssey.fitnessapp.data.sync.SyncStatus
+import com.odyssey.fitnessapp.ui.components.ExerciseSearchIndex
 import com.odyssey.fitnessapp.ui.components.equipmentKeys
 import com.odyssey.fitnessapp.ui.components.filterByEquipment
-import com.odyssey.fitnessapp.ui.components.filterByName
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,9 +35,12 @@ class LibraryViewModel(
     private val library = exercises.observeLibrary()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Search index over the whole library, rebuilt only when the library changes. */
+    private val index = library.map { it?.let(::ExerciseSearchIndex) }
+
     /** Always from the local database, so it works offline; null until first loaded. */
     val sections: StateFlow<List<MuscleGroupSection>?> =
-        combine(library, _query, _equipment) { all, q, eq -> all?.filterByEquipment(eq)?.filterByName(q) }
+        combine(index, _query, _equipment) { idx, q, eq -> idx?.filter(q)?.filterByEquipment(eq) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The equipment chips: what the library actually contains. */

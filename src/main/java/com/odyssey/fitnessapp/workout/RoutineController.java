@@ -111,7 +111,7 @@ public class RoutineController {
     private List<Routine.ExerciseSpec> toSpecs(RoutineRequest request, UserPrincipal principal) {
         return request.exercises().stream()
                 .map(er -> new Routine.ExerciseSpec(null, resolveExercise(er.exerciseId(), principal), er.orderIndex(),
-                        er.targetSets(), er.targetReps(), er.restSecondsOrDefault(), er.supersetGroup()))
+                        er.targetSets(), er.targetReps(), er.targetRepsMin(), er.restSeconds(), er.supersetGroup()))
                 .toList();
     }
 
@@ -123,7 +123,7 @@ public class RoutineController {
     private RoutineResponse toResponse(Routine routine) {
         List<RoutineExerciseResponse> exercises = routine.getRoutineExercises().stream()
                 .map(re -> new RoutineExerciseResponse(re.getId(), re.getExercise().getId(), re.getExercise().getName(),
-                        re.getOrderIndex(), re.getTargetSets(), re.getTargetReps(), re.getRestSeconds(),
+                        re.getOrderIndex(), re.getTargetSets(), re.getTargetReps(), re.getTargetRepsMin(), re.getRestSeconds(),
                         re.getSupersetGroup()))
                 .toList();
         return new RoutineResponse(routine.getId(), routine.getName(), exercises, routine.getCreatedAt());

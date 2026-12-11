@@ -11,8 +11,11 @@ CREATE TABLE routine_exercise (
     order_index INTEGER AS kotlin.Int NOT NULL,
     target_sets INTEGER AS kotlin.Int NOT NULL,
     target_reps INTEGER AS kotlin.Int NOT NULL,
-    rest_seconds INTEGER AS kotlin.Int NOT NULL,
-    superset_group INTEGER AS kotlin.Int
+    -- NULL = automatic rest (sized per set by TrainingGuidance)
+    rest_seconds INTEGER AS kotlin.Int,
+    superset_group INTEGER AS kotlin.Int,
+    -- bottom of the rep range (top = target_reps); NULL = single target
+    target_reps_min INTEGER AS kotlin.Int
 );
 
 CREATE INDEX routine_exercise_routine ON routine_exercise (routine_id);
@@ -43,8 +46,8 @@ upsert:
 INSERT OR REPLACE INTO routine (id, name, modified_at) VALUES (?, ?, ?);
 
 insertExercise:
-INSERT INTO routine_exercise (id, routine_id, exercise_id, order_index, target_sets, target_reps, rest_seconds, superset_group)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO routine_exercise (id, routine_id, exercise_id, order_index, target_sets, target_reps, target_reps_min, rest_seconds, superset_group)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 deleteExercises:
 DELETE FROM routine_exercise WHERE routine_id = ?;

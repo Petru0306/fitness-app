@@ -27,7 +27,8 @@ CREATE TABLE exercise (
 CREATE INDEX exercise_muscle_group ON exercise (muscle_group_id);
 
 selectLibrary:
-SELECT e.id, e.name, e.custom, e.equipment, e.media_thumbnail, mg.id AS muscle_group_id, mg.name AS muscle_group_name
+SELECT e.id, e.name, e.custom, e.equipment, e.media_thumbnail, e.category, e.mechanic, e.primary_muscles,
+    mg.id AS muscle_group_id, mg.name AS muscle_group_name
 FROM exercise e
 JOIN muscle_group mg ON mg.id = e.muscle_group_id
 ORDER BY mg.name, e.name COLLATE NOCASE;

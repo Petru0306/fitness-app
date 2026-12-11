@@ -13,8 +13,8 @@ import com.odyssey.fitnessapp.data.sync.SyncCoordinator
 import com.odyssey.fitnessapp.data.timer.RestTimer
 import com.odyssey.fitnessapp.data.timer.RestTimerState
 import com.odyssey.fitnessapp.domain.Progression
-import com.odyssey.fitnessapp.domain.RoutineRules
 import com.odyssey.fitnessapp.domain.Suggestion
+import com.odyssey.fitnessapp.domain.TrainingGuidance
 import com.odyssey.fitnessapp.domain.WeightUnit
 import com.odyssey.fitnessapp.domain.formatHundredths
 import com.odyssey.fitnessapp.domain.parseHundredths
@@ -94,11 +94,12 @@ class ActiveWorkoutViewModel(
         for (exercise in workout.exercises) {
             if (exercise.exerciseId in _contexts.value) continue
             val last = workouts.recentPerformances(exercise.exerciseId, excludeSessionId = workout.id).firstOrNull()
-            val suggestion = exercise.target?.let { target ->
-                val lastWithWorkingSets = workouts.recentPerformances(
+            val suggestion = plan(exercise)?.let { plan ->
+                val recent = workouts.recentPerformances(
                     exercise.exerciseId, excludeSessionId = workout.id, requireWorkingSet = true,
-                ).firstOrNull()
-                Progression.suggest(lastWithWorkingSets?.workingSets.orEmpty(), target.targetSets, target.targetReps, unit)
+                    limit = Progression.LOOKBACK.toLong(),
+                )
+                Progression.suggest(recent.map { it.workingSets }, plan.sets, plan.repsMin, plan.repsMax, unit)
             }
             _contexts.update { it + (exercise.exerciseId to ExerciseContext(last, suggestion)) }
         }
@@ -113,8 +114,20 @@ class ActiveWorkoutViewModel(
         context?.last?.sets?.firstOrNull { !it.warmup }?.let {
             return SetInput(unit.format(it.weightMilli, withUnit = false), it.reps.toString(), false)
         }
-        return SetInput("", exercise.target?.targetReps?.toString() ?: "", false)
+        return SetInput("", plan(exercise)?.repsMin?.toString() ?: "", false)
     }
+
+    /**
+     * What the suggestion works toward: the routine's target, or for an exercise added freely the
+     * recommended range for its kind (none for stretches and cardio, which aren't loaded).
+     */
+    private fun plan(exercise: WorkoutExercise): Plan? = exercise.target
+        ?.let { Plan(it.targetSets, it.repsMin, it.targetReps) }
+        ?: TrainingGuidance.recommendation(exercise.profile)
+            ?.takeUnless { it.holdSeconds }
+            ?.let { Plan(it.defaultSets, it.repsMin, it.repsMax) }
+
+    private data class Plan(val sets: Int, val repsMin: Int, val repsMax: Int)
 
     fun onInputChange(exerciseId: String, input: SetInput) = _inputs.update { it + (exerciseId to input.copy(error = null)) }
 
@@ -134,17 +147,22 @@ class ActiveWorkoutViewModel(
             }
             // Next set starts from what was just done (the default), with warmup reset.
             _inputs.update { it - exercise.exerciseId }
-            startRest(workout, exercise)
+            startRest(workout, exercise, parsed.second, input.warmup)
         }
     }
 
-    /** Rest after a set; inside a superset only after its last exercise (the group is done back-to-back). */
-    private suspend fun startRest(workout: Workout, exercise: WorkoutExercise) {
+    /**
+     * Rest after a set; inside a superset only after its last exercise (the group is done
+     * back-to-back). A fixed rest from the routine wins; otherwise it is sized from the exercise
+     * and the set just done (heavier and bigger lifts rest longer, warm-ups less).
+     */
+    private suspend fun startRest(workout: Workout, exercise: WorkoutExercise, reps: Int, warmup: Boolean) {
         val group = exercise.target?.supersetGroup
         val index = workout.exercises.indexOfFirst { it.exerciseId == exercise.exerciseId }
         val next = workout.exercises.getOrNull(index + 1)
         if (group != null && next?.target?.supersetGroup == group) return
-        restTimer.start(exercise.target?.restSeconds ?: RoutineRules.DEFAULT_REST_SECONDS, exercise.name)
+        val seconds = exercise.target?.restSeconds ?: TrainingGuidance.restAfter(exercise.profile, reps, warmup)
+        restTimer.start(seconds, exercise.name)
     }
 
     /** Returns an error message, or null when saved. */

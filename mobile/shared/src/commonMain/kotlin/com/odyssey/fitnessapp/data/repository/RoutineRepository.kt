@@ -21,8 +21,12 @@ data class RoutineExerciseDraft(
     val exerciseId: String,
     val exerciseName: String,
     val targetSets: Int = 3,
+    /** Top of the rep range (or the single target). */
     val targetReps: Int = 10,
-    val restSeconds: Int = RoutineRules.DEFAULT_REST_SECONDS,
+    /** Bottom of the rep range; null = single target. */
+    val targetRepsMin: Int? = null,
+    /** Null = automatic rest. */
+    val restSeconds: Int? = null,
     /** Performed back-to-back with the next exercise (superset), resting only after the last one. */
     val linkedToNext: Boolean = false,
 )
@@ -63,7 +67,7 @@ class RoutineRepository(
             name = routine.name,
             exercises = rows.mapIndexed { i, row ->
                 RoutineExerciseDraft(row.id, row.exercise_id, row.exercise_name, row.target_sets, row.target_reps,
-                    row.rest_seconds, linked[i])
+                    row.target_reps_min, row.rest_seconds, linked[i])
             },
         )
     }
@@ -78,7 +82,8 @@ class RoutineRepository(
             else -> draft.exercises.indexOfFirst {
                 it.targetSets !in 1..RoutineRules.MAX_TARGET_SETS ||
                     it.targetReps !in 1..RoutineRules.MAX_TARGET_REPS ||
-                    it.restSeconds !in 0..RoutineRules.MAX_REST_SECONDS
+                    (it.targetRepsMin != null && it.targetRepsMin !in 1..it.targetReps) ||
+                    (it.restSeconds != null && it.restSeconds !in 0..RoutineRules.MAX_REST_SECONDS)
             }.takeIf { it >= 0 }?.let { RoutineProblem.InvalidTarget(it) }
         }
     }
@@ -94,7 +99,9 @@ class RoutineRepository(
             db.routineQueries.upsert(id, draft.name.trim(), stamp)
             db.routineQueries.deleteExercises(id)
             draft.exercises.forEachIndexed { index, e ->
-                db.routineQueries.insertExercise(e.id, id, e.exerciseId, index, e.targetSets, e.targetReps,
+                // A range whose ends meet is a single target.
+                val repsMin = e.targetRepsMin?.takeIf { it != e.targetReps }
+                db.routineQueries.insertExercise(e.id, id, e.exerciseId, index, e.targetSets, e.targetReps, repsMin,
                     e.restSeconds, groups[index])
             }
             db.outboxQueries.enqueue(EntityType.ROUTINE.wire, id, Operation.UPSERT, null, stamp)

@@ -246,7 +246,8 @@ public class SyncService {
         Map<UUID, Exercise> exercises = new HashMap<>();
         List<Routine.ExerciseSpec> specs = dto.exercises().stream()
                 .map(re -> new Routine.ExerciseSpec(re.id(), visibleExercise(re.exerciseId(), user, exercises),
-                        re.orderIndex(), re.targetSets(), re.targetReps(), re.restSeconds(), re.supersetGroup()))
+                        re.orderIndex(), re.targetSets(), re.targetReps(), re.targetRepsMin(), re.restSeconds(),
+                        re.supersetGroup()))
                 .toList();
 
         Routine routine = existing.orElseGet(() -> new Routine(dto.id(), user, dto.name()));
@@ -409,7 +410,7 @@ public class SyncService {
                         r.getRoutineExercises().stream()
                                 .map(re -> new SyncRoutineExercise(re.getId(), re.getExercise().getId(),
                                         re.getOrderIndex(), re.getTargetSets(), re.getTargetReps(),
-                                        re.getRestSeconds(), re.getSupersetGroup()))
+                                        re.getTargetRepsMin(), re.getRestSeconds(), re.getSupersetGroup()))
                                 .toList()))
                 .toList();
 

@@ -43,7 +43,8 @@ class WorkoutRepositoryTest {
             name = "Push",
             exercises = listOf(
                 RoutineExerciseDraft(exerciseId = "ex-bench", exerciseName = "Bench Press", targetSets = 3, targetReps = 5, restSeconds = 180),
-                RoutineExerciseDraft(exerciseId = "ex-fly", exerciseName = "Cable Fly", linkedToNext = true),
+                RoutineExerciseDraft(exerciseId = "ex-fly", exerciseName = "Cable Fly", targetReps = 15, targetRepsMin = 10,
+                    linkedToNext = true),
                 RoutineExerciseDraft(exerciseId = "ex-dip", exerciseName = "Dip"),
             ),
         )
@@ -60,6 +61,11 @@ class WorkoutRepositoryTest {
         assertEquals("Push", workout.routineName)
         assertEquals(listOf("ex-bench", "ex-fly", "ex-dip"), workout.exercises.map { it.exerciseId })
         assertEquals(ExerciseTarget(3, 5, 180, null), workout.exercises[0].target)
+        // A rep range, and no rest typed = automatic.
+        assertEquals(10, workout.exercises[1].target?.repsMin)
+        assertEquals(15, workout.exercises[1].target?.targetReps)
+        assertNull(workout.exercises[1].target?.restSeconds)
+        assertEquals(10, workout.exercises[2].target?.repsMin) // single target: min = max
         // Fly + Dip are a superset: same group.
         assertEquals(workout.exercises[1].target?.supersetGroup, workout.exercises[2].target?.supersetGroup)
         assertNotNull(workout.exercises[1].target?.supersetGroup)
@@ -200,5 +206,7 @@ class WorkoutRepositoryTest {
         val badRest = RoutineExerciseDraft(exerciseId = "ex-bench", exerciseName = "Bench", restSeconds = 3601)
         assertEquals(RoutineProblem.InvalidTarget(0), routines.validate(RoutineDraft(null, "Push", listOf(badRest))))
         assertFailsWith<RoutineValidationException> { routines.save(RoutineDraft(null, "Push", listOf(badRest))) }
+        val badRange = RoutineExerciseDraft(exerciseId = "ex-bench", exerciseName = "Bench", targetRepsMin = 12, targetReps = 8)
+        assertEquals(RoutineProblem.InvalidTarget(0), routines.validate(RoutineDraft(null, "Push", listOf(badRange))))
     }
 }

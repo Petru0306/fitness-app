@@ -2,6 +2,8 @@ package com.odyssey.fitnessapp.ui
 
 import com.odyssey.fitnessapp.data.repository.RecordType
 import com.odyssey.fitnessapp.domain.Meal
+import com.odyssey.fitnessapp.domain.Recommendation
+import com.odyssey.fitnessapp.domain.Suggestion
 import com.odyssey.fitnessapp.domain.SuggestionType
 
 /**
@@ -53,6 +55,9 @@ object Strings {
     const val sets = "Seturi"
     const val reps = "Rep."
     const val rest = "Pauză (s)"
+    const val repsMin = "Rep. min"
+    const val repsMax = "Rep. max"
+    const val auto = "Auto"
     const val warmup = "Încălzire"
     const val warmupShort = "Î"
 
@@ -129,14 +134,37 @@ object Strings {
     const val alarmPermissionHint = "Ca alerta de final de pauză să vină la timp cu ecranul stins, permite „Alarme și mementouri”."
     const val allow = "Permite"
     const val emptyWorkout = "Adaugă primul exercițiu ca să începi."
-    fun target(sets: Int, reps: Int) = "Țintă: $sets × $reps"
-    fun restLabel(seconds: Int) = "pauză ${formatSeconds(seconds)}"
+    fun target(sets: Int, repsMin: Int, repsMax: Int) = "Țintă: $sets × ${range(repsMin, repsMax)}"
 
-    fun suggestion(type: SuggestionType) = when (type) {
+    /** Null = automatic rest (sized after each set). */
+    fun restLabel(seconds: Int?) = if (seconds == null) "pauză auto" else "pauză ${formatSeconds(seconds)}"
+
+    fun range(min: Int, max: Int) = if (min == max) "$min" else "$min–$max"
+
+    /** One line for the info page and the workout card. */
+    fun recommended(r: Recommendation): String {
+        val work = if (r.holdSeconds) "${range(r.setsMin, r.setsMax)} serii, ține ${range(r.repsMin, r.repsMax)} s"
+        else "${range(r.setsMin, r.setsMax)} serii × ${range(r.repsMin, r.repsMax)} repetări"
+        return "$work · pauză ~${formatSeconds(r.restSeconds)}"
+    }
+
+    fun recommendedShort(r: Recommendation) = "Recomandat: ${recommended(r)}"
+    const val recommendedTitle = "Interval recomandat"
+    const val recommendedExplanation =
+        "Pentru forță și masă musculară. Pauza automată crește la seturile grele (puține repetări) și la exercițiile compuse mari."
+
+    /** Working sets done so far against the recommended range: "Serii: 2 din 3–4". */
+    fun setsProgress(done: Int, r: Recommendation) = "Serii: $done din ${range(r.setsMin, r.setsMax)}"
+
+    /** The suggestion's headline, with the context that explains it. */
+    fun suggestion(s: Suggestion) = when (s.type) {
         SuggestionType.NO_HISTORY -> "Prima dată"
         SuggestionType.INCREASE_WEIGHT -> "Crește greutatea"
         SuggestionType.INCREASE_REPS -> "Mai fă o repetare"
+        SuggestionType.BUILD_REPS -> "Saltul a fost prea mare: adaugă repetări"
         SuggestionType.HOLD_WEIGHT -> "Aceeași greutate, mai multe repetări"
+        SuggestionType.PLATEAU -> "De ${s.sessionsAtWeight} antrenamente la aceeași greutate: încă o repetare"
+        SuggestionType.DELOAD -> "Blocat de ${s.sessionsAtWeight} antrenamente: scade puțin și reconstruiește"
     }
 
     // History

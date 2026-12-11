@@ -7,6 +7,7 @@ import com.odyssey.fitnessapp.core.instantFromEpochMicros
 import com.odyssey.fitnessapp.core.newId
 import com.odyssey.fitnessapp.core.nowMicros
 import com.odyssey.fitnessapp.data.local.LocalDatabase
+import com.odyssey.fitnessapp.domain.ExerciseProfile
 import com.odyssey.fitnessapp.data.sync.EntityType
 import com.odyssey.fitnessapp.data.sync.Operation
 import com.odyssey.fitnessapp.db.Workout_session
@@ -28,14 +29,25 @@ import kotlin.time.Instant
 
 data class LoggedSet(val id: String, val setNumber: Int, val weightMilli: Long, val reps: Int, val warmup: Boolean)
 
-/** The routine's plan for an exercise; null for exercises added freely during a workout. */
-data class ExerciseTarget(val targetSets: Int, val targetReps: Int, val restSeconds: Int, val supersetGroup: Int?)
+/**
+ * The routine's plan for an exercise; null for exercises added freely during a workout.
+ * [repsMin]..[targetReps] is the rep range (equal for a single target); [restSeconds] null = automatic.
+ */
+data class ExerciseTarget(
+    val targetSets: Int,
+    val targetReps: Int,
+    val restSeconds: Int?,
+    val supersetGroup: Int?,
+    val repsMin: Int = targetReps,
+)
 
 data class WorkoutExercise(
     val exerciseId: String,
     val name: String,
     val target: ExerciseTarget?,
     val sets: List<LoggedSet>,
+    /** How the exercise is trained (automatic rest, recommended range). */
+    val profile: ExerciseProfile = ExerciseProfile(),
 )
 
 data class Workout(
@@ -106,8 +118,14 @@ class WorkoutRepository(
             if (routineId == null) flowOf(null) else db.routineQueries.selectById(routineId).asFlow().mapToOneOrNull(database.io),
         ) { sets, order, library, routineExercises, routine ->
             val names = library.associate { it.id to it.name }
+            val profiles = library.associate {
+                it.id to ExerciseProfile(it.category, it.mechanic, it.equipment, it.primary_muscles, it.muscle_group_name)
+            }
             val targets = routineExercises.groupBy { it.exercise_id }.mapValues { (_, rows) ->
-                rows.first().let { ExerciseTarget(it.target_sets, it.target_reps, it.rest_seconds, it.superset_group) }
+                rows.first().let {
+                    ExerciseTarget(it.target_sets, it.target_reps, it.rest_seconds, it.superset_group,
+                        it.target_reps_min ?: it.target_reps)
+                }
             }
             val setsByExercise = sets.groupBy { it.exercise_id }
 
@@ -130,6 +148,7 @@ class WorkoutRepository(
                         name = names[exerciseId] ?: "?",
                         target = targets[exerciseId],
                         sets = setsByExercise[exerciseId].orEmpty().map { it.toLoggedSet() },
+                        profile = profiles[exerciseId] ?: ExerciseProfile(),
                     )
                 },
             )

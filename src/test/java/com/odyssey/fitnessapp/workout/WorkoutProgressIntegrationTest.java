@@ -148,6 +148,31 @@ class WorkoutProgressIntegrationTest {
     }
 
     @Test
+    void suggestionsLookAtSeveralWorkoutsAndTheRoutinesRepRange() {
+        Routine routine = new Routine(user, "Pull");
+        routine.addExercise(new Routine.ExerciseSpec(null, bench, 0, 2, 10, 8, null, null));
+        routineRepository.saveAndFlush(routine);
+
+        ProgressionSuggestionResponse first = progressionService.suggestForRoutine(routine.getId(), user, null).get(0);
+        assertThat(first.suggestionType()).isEqualTo("NO_HISTORY");
+        assertThat(first.suggestedReps()).as("bottom of the 8-10 range").isEqualTo(8);
+        assertThat(first.targetRepsMin()).isEqualTo(8);
+
+        for (int daysAgo = 3; daysAgo >= 1; daysAgo--) {
+            WorkoutSession session = workoutSessionService.startSession(user, routine.getId());
+            log(session, 1, "60", 8);
+            log(session, 2, "60", 8);
+            setStartedAt(session, OffsetDateTime.now().minusDays(daysAgo));
+        }
+
+        ProgressionSuggestionResponse stuck = progressionService.suggestForRoutine(routine.getId(), user, null).get(0);
+        assertThat(stuck.suggestionType()).isEqualTo("PLATEAU");
+        assertThat(stuck.sessionsAtWeight()).isEqualTo(3);
+        assertThat(stuck.suggestedWeight()).isEqualByComparingTo("60");
+        assertThat(stuck.suggestedReps()).isEqualTo(9);
+    }
+
+    @Test
     void lbsUserEntersAndSeesLbsWhileStorageStaysKg() {
         user.setWeightUnitPref(WeightUnit.LBS);
         WorkoutSession session = workoutSessionService.startSession(user, null);

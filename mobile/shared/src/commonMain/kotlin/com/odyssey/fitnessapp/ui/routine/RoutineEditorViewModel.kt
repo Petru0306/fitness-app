@@ -9,22 +9,29 @@ import com.odyssey.fitnessapp.data.repository.RoutineExerciseDraft
 import com.odyssey.fitnessapp.data.repository.RoutineProblem
 import com.odyssey.fitnessapp.data.repository.RoutineRepository
 import com.odyssey.fitnessapp.data.sync.SyncCoordinator
-import com.odyssey.fitnessapp.domain.RoutineRules
+import com.odyssey.fitnessapp.domain.Recommendation
+import com.odyssey.fitnessapp.domain.TrainingGuidance
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Numbers are kept as typed text, so a field can be empty while it is being edited. */
+/**
+ * Numbers are kept as typed text, so a field can be empty while it is being edited.
+ * [repsMin] empty = a single target ([reps]); [rest] empty = automatic rest.
+ */
 data class EditorExercise(
     val id: String,
     val exerciseId: String,
     val name: String,
     val sets: String,
+    val repsMin: String,
     val reps: String,
     val rest: String,
     val linkedToNext: Boolean,
+    /** What the app recommends for this exercise, shown as a hint; null if it has none (cardio). */
+    val recommendation: Recommendation? = null,
 )
 
 data class RoutineEditorState(
@@ -50,6 +57,9 @@ class RoutineEditorViewModel(
         if (routineId != null) {
             viewModelScope.launch {
                 val draft = routines.load(routineId)
+                val recommendations = draft?.exercises.orEmpty().associate {
+                    it.exerciseId to exercises.profile(it.exerciseId)?.second?.let(TrainingGuidance::recommendation)
+                }
                 _state.value = if (draft == null) {
                     RoutineEditorState(loading = false, isNew = true)
                 } else {
@@ -59,7 +69,8 @@ class RoutineEditorViewModel(
                         name = draft.name,
                         exercises = draft.exercises.map {
                             EditorExercise(it.id, it.exerciseId, it.exerciseName, it.targetSets.toString(),
-                                it.targetReps.toString(), it.restSeconds.toString(), it.linkedToNext)
+                                it.targetRepsMin?.toString().orEmpty(), it.targetReps.toString(),
+                                it.restSeconds?.toString().orEmpty(), it.linkedToNext, recommendations[it.exerciseId])
                         },
                     )
                 }
@@ -71,14 +82,21 @@ class RoutineEditorViewModel(
 
     fun addExercise(exerciseId: String) {
         viewModelScope.launch {
-            val name = exercises.name(exerciseId) ?: return@launch
-            _state.update {
-                it.copy(
-                    problem = null,
-                    exercises = it.exercises + EditorExercise(newId(), exerciseId, name, "3", "10",
-                        RoutineRules.DEFAULT_REST_SECONDS.toString(), linkedToNext = false),
-                )
-            }
+            val (name, profile) = exercises.profile(exerciseId) ?: return@launch
+            // Starts from the recommended range for this kind of exercise, with automatic rest.
+            val recommendation = TrainingGuidance.recommendation(profile)
+            val entry = EditorExercise(
+                id = newId(),
+                exerciseId = exerciseId,
+                name = name,
+                sets = (recommendation?.defaultSets ?: 3).toString(),
+                repsMin = recommendation?.repsMin?.toString() ?: "",
+                reps = (recommendation?.repsMax ?: 10).toString(),
+                rest = "",
+                linkedToNext = false,
+                recommendation = recommendation,
+            )
+            _state.update { it.copy(problem = null, exercises = it.exercises + entry) }
         }
     }
 
@@ -111,7 +129,8 @@ class RoutineEditorViewModel(
                     exerciseName = it.name,
                     targetSets = it.sets.toIntOrNull() ?: 0,
                     targetReps = it.reps.toIntOrNull() ?: 0,
-                    restSeconds = it.rest.toIntOrNull() ?: -1,
+                    targetRepsMin = if (it.repsMin.isBlank()) null else it.repsMin.toIntOrNull() ?: 0,
+                    restSeconds = if (it.rest.isBlank()) null else it.rest.toIntOrNull() ?: -1,
                     linkedToNext = it.linkedToNext,
                 )
             },

@@ -33,7 +33,6 @@ import java.util.UUID;
 @Table(name = "routines")
 public class Routine extends SyncableEntity {
 
-    public static final int DEFAULT_REST_SECONDS = 90;
 
     @NotNull
     @ManyToOne(fetch = FetchType.LAZY)
@@ -67,7 +66,7 @@ public class Routine extends SyncableEntity {
     }
 
     public RoutineExercise addExercise(Exercise exercise, int orderIndex, int targetSets, int targetReps) {
-        return addExercise(new ExerciseSpec(null, exercise, orderIndex, targetSets, targetReps, DEFAULT_REST_SECONDS, null));
+        return addExercise(new ExerciseSpec(null, exercise, orderIndex, targetSets, targetReps, null, null, null));
     }
 
     /**
@@ -78,7 +77,7 @@ public class Routine extends SyncableEntity {
     public RoutineExercise addExercise(ExerciseSpec spec) {
         RoutineExercise routineExercise = new RoutineExercise(
                 spec.id() == null ? UUID.randomUUID() : spec.id(), this, spec.exercise(), spec.orderIndex(),
-                spec.targetSets(), spec.targetReps(), spec.restSeconds(), spec.supersetGroup());
+                spec.targetSets(), spec.targetReps(), spec.targetRepsMin(), spec.restSeconds(), spec.supersetGroup());
         routineExercises.add(routineExercise);
         touch();
         return routineExercise;
@@ -139,6 +138,10 @@ public class Routine extends SyncableEntity {
             if (!orderIndexes.add(spec.orderIndex())) {
                 throw new IllegalArgumentException("Duplicate orderIndex: " + spec.orderIndex());
             }
+            Integer min = spec.targetRepsMin();
+            if (min != null && (min < 1 || min > spec.targetReps())) {
+                throw new IllegalArgumentException("Rep range " + min + "-" + spec.targetReps() + " is invalid");
+            }
         }
 
         List<ExerciseSpec> ordered = specs.stream()
@@ -170,9 +173,13 @@ public class Routine extends SyncableEntity {
         });
     }
 
-    /** {@code id} is the routine exercise's own id: null for a new row created by the server. */
+    /**
+     * {@code id} is the routine exercise's own id: null for a new row created by the server.
+     * {@code targetRepsMin}: bottom of the rep range (null = single target); {@code restSeconds}:
+     * null = automatic rest.
+     */
     public record ExerciseSpec(UUID id, Exercise exercise, int orderIndex, int targetSets, int targetReps,
-                               int restSeconds, Integer supersetGroup) {
+                               Integer targetRepsMin, Integer restSeconds, Integer supersetGroup) {
         public ExerciseSpec {
             Objects.requireNonNull(exercise, "exercise");
         }

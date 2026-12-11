@@ -35,6 +35,7 @@ class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher, photoDirecto
             target_repsAdapter = IntColumnAdapter,
             rest_secondsAdapter = IntColumnAdapter,
             superset_groupAdapter = IntColumnAdapter,
+            target_reps_minAdapter = IntColumnAdapter,
         ),
         session_exerciseAdapter = Session_exercise.Adapter(positionAdapter = IntColumnAdapter),
         nutrition_goalAdapter = Nutrition_goal.Adapter(

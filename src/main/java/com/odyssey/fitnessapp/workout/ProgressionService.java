@@ -7,39 +7,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Progressive overload: if every working set hit the routine's target reps last time (and there
- * were at least as many working sets as targeted), add one load increment (2.5 kg / 5 lbs);
- * otherwise keep the weight and aim for one more rep than the weakest set, up to the target.
- * Bodyweight exercises (logged at 0) progress by reps instead of load.
+ * Suggested targets for a routine's exercises, from the last workouts (see {@link ProgressionRules}:
+ * double progression over the routine's rep range, plateau and deload detection). Weights are
+ * converted to the user's unit before the rules run, so the phone computes the same numbers.
  */
 @Service
 @Transactional(readOnly = true)
 public class ProgressionService {
-
-    public enum SuggestionType {
-        /** Never performed: no weight suggestion, aim for the target reps. */
-        NO_HISTORY,
-        /** Target achieved on every set: add one increment, keep target reps. */
-        INCREASE_WEIGHT,
-        /** Target achieved on a bodyweight exercise: one more rep than the weakest set. */
-        INCREASE_REPS,
-        /** Target missed: same weight, one more rep than the weakest set (capped at target). */
-        HOLD_WEIGHT
-    }
-
-    /** A completed working set, weight in kg. */
-    record SetResult(BigDecimal weightKg, int reps) {
-    }
-
-    /** {@code weight} is in the user's unit; null for {@link SuggestionType#NO_HISTORY}. */
-    record Suggestion(SuggestionType type, BigDecimal weight, int reps) {
-    }
 
     private final RoutineRepository routineRepository;
     private final ExerciseHistoryService exerciseHistoryService;
@@ -59,42 +39,36 @@ public class ProgressionService {
 
         List<ProgressionSuggestionResponse> result = new ArrayList<>();
         for (RoutineExercise re : routine.getRoutineExercises()) {
-            List<ExerciseHistoryService.Performance> last = exerciseHistoryService.findRecentPerformances(
-                    user.getId(), re.getExercise().getId(), excludeSessionId, true, 1);
-            List<WorkoutSet> workingSets = last.isEmpty() ? List.of() : last.get(0).workingSets();
+            List<ExerciseHistoryService.Performance> recent = exerciseHistoryService.findRecentPerformances(
+                    user.getId(), re.getExercise().getId(), excludeSessionId, true, ProgressionRules.LOOKBACK);
+            List<WorkoutSet> lastWorkingSets = recent.isEmpty() ? List.of() : recent.getFirst().workingSets();
 
-            Suggestion suggestion = suggest(
-                    workingSets.stream().map(s -> new SetResult(s.getWeight(), s.getReps())).toList(),
-                    re.getTargetSets(), re.getTargetReps(), unit);
+            ProgressionRules.Suggestion suggestion = suggest(
+                    recent.stream().map(ExerciseHistoryService.Performance::workingSets).toList(),
+                    re.getTargetSets(), re.getRepRangeMin(), re.getTargetReps(), unit);
 
             result.add(new ProgressionSuggestionResponse(re.getId(), re.getExercise().getId(), re.getExercise().getName(),
-                    re.getTargetSets(), re.getTargetReps(), suggestion.type().name(), suggestion.weight(),
-                    suggestion.reps(), unit.toDbValue(),
-                    last.isEmpty() ? null : last.get(0).session().getStartedAt(),
-                    ExerciseHistoryService.toSummaries(workingSets, unit)));
+                    re.getTargetSets(), re.getRepRangeMin(), re.getTargetReps(), suggestion.type().name(),
+                    suggestion.weight() == null ? null : BigDecimal.valueOf(suggestion.weight(), 2),
+                    suggestion.reps(), suggestion.sessionsAtWeight(), unit.toDbValue(),
+                    recent.isEmpty() ? null : recent.getFirst().session().getStartedAt(),
+                    ExerciseHistoryService.toSummaries(lastWorkingSets, unit)));
         }
         return result;
     }
 
-    static Suggestion suggest(List<SetResult> lastWorkingSets, int targetSets, int targetReps, WeightUnit unit) {
-        if (lastWorkingSets.isEmpty()) {
-            return new Suggestion(SuggestionType.NO_HISTORY, null, targetReps);
-        }
+    /** The rules on weights converted to hundredths of the user's unit (as the phone stores them). */
+    static ProgressionRules.Suggestion suggest(List<List<WorkoutSet>> sessions, int targetSets, int repsMin, int repsMax,
+                                               WeightUnit unit) {
+        List<List<ProgressionRules.Set>> converted = sessions.stream()
+                .map(sets -> sets.stream()
+                        .map(set -> new ProgressionRules.Set(hundredths(unit.fromKg(set.getWeight())), set.getReps()))
+                        .toList())
+                .toList();
+        return ProgressionRules.suggest(converted, targetSets, repsMin, repsMax, hundredths(unit.progressionIncrement()));
+    }
 
-        BigDecimal topWeightKg = lastWorkingSets.stream()
-                .map(SetResult::weightKg)
-                .max(Comparator.naturalOrder())
-                .orElseThrow();
-        int weakestReps = lastWorkingSets.stream().mapToInt(SetResult::reps).min().orElseThrow();
-        boolean targetAchieved = lastWorkingSets.size() >= targetSets && weakestReps >= targetReps;
-        BigDecimal topWeight = unit.fromKg(topWeightKg);
-
-        if (!targetAchieved) {
-            return new Suggestion(SuggestionType.HOLD_WEIGHT, topWeight, Math.min(targetReps, weakestReps + 1));
-        }
-        if (topWeightKg.signum() == 0) {
-            return new Suggestion(SuggestionType.INCREASE_REPS, topWeight, weakestReps + 1);
-        }
-        return new Suggestion(SuggestionType.INCREASE_WEIGHT, topWeight.add(unit.progressionIncrement()), targetReps);
+    private static long hundredths(BigDecimal value) {
+        return value.setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact();
     }
 }

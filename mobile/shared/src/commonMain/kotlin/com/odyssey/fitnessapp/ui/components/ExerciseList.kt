@@ -43,17 +43,6 @@ import com.odyssey.fitnessapp.data.repository.MuscleGroup
 import com.odyssey.fitnessapp.data.repository.MuscleGroupSection
 import com.odyssey.fitnessapp.ui.Strings
 
-/** Sections filtered by a case- and diacritics-insensitive search on the exercise name. */
-fun List<MuscleGroupSection>.filterByName(query: String): List<MuscleGroupSection> {
-    val q = query.trim().normalizeForSearch()
-    if (q.isEmpty()) return this
-    return mapNotNull { section ->
-        section.exercises.filter { q in it.name.normalizeForSearch() }
-            .takeIf { it.isNotEmpty() }
-            ?.let { section.copy(exercises = it) }
-    }
-}
-
 /** Only exercises done with [equipment] (a library key); null keeps everything. */
 fun List<MuscleGroupSection>.filterByEquipment(equipment: String?): List<MuscleGroupSection> {
     if (equipment == null) return this
@@ -91,10 +80,6 @@ fun EquipmentFilter(keys: List<String>, selected: String?, onSelect: (String?) -
         }
     }
 }
-
-private fun String.normalizeForSearch(): String = lowercase()
-    .replace('ă', 'a').replace('â', 'a').replace('î', 'i').replace('ș', 's').replace('ş', 's')
-    .replace('ț', 't').replace('ţ', 't')
 
 @Composable
 fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {

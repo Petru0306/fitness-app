@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.ExerciseGuideContent
+import com.odyssey.fitnessapp.ui.components.RecommendationCard
 import com.odyssey.fitnessapp.ui.components.Loading
 
 /**
@@ -47,6 +48,7 @@ fun ExerciseInfoSheet(viewModel: ExerciseDetailViewModel, onDismiss: () -> Unit,
                 if (guide != null) ExerciseGuideContent(d.name, guide)
                 else Text(Strings.noGuide, style = MaterialTheme.typography.bodyMedium)
             }
+            item(key = "recommendation") { RecommendationCard(d.profile) }
             item(key = "details") {
                 OutlinedButton(onClick = onOpenDetails, modifier = Modifier.fillMaxWidth()) { Text(Strings.recordsAndHistory) }
             }

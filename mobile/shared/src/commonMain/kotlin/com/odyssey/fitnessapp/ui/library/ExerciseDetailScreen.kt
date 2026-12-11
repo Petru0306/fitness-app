@@ -31,6 +31,7 @@ import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.EmptyState
 import com.odyssey.fitnessapp.ui.components.ExerciseGuideContent
+import com.odyssey.fitnessapp.ui.components.RecommendationCard
 import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.shortDate
 import com.odyssey.fitnessapp.ui.workout.formatSets
@@ -87,6 +88,7 @@ fun ExerciseDetailScreen(viewModel: ExerciseDetailViewModel, onBack: () -> Unit)
         ) {
             d.muscleGroupName?.let { item { Text(Strings.muscleGroup(it), color = MaterialTheme.colorScheme.secondary) } }
             d.guide?.let { guide -> item(key = "guide") { ExerciseGuideContent(d.name, guide) } }
+            item(key = "recommendation") { RecommendationCard(d.profile) }
             item { Text(Strings.records, style = MaterialTheme.typography.titleMedium) }
             if (d.records.isEmpty()) {
                 item { Text(Strings.noRecords, style = MaterialTheme.typography.bodyMedium) }

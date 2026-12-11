@@ -2,9 +2,10 @@ package com.odyssey.fitnessapp.domain
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
-/** Same cases as the backend's WeightUnitTest / ProgressionServiceTest: both sides must agree. */
+/** Same cases as the backend's WeightUnitTest / ProgressionRulesTest: both sides must agree. */
 class WeightUnitTest {
     @Test
     fun valuesTypedInLbsComeBackExactly() {
@@ -53,59 +54,177 @@ class WeightUnitTest {
 }
 
 class ProgressionTest {
-    /** "102.058" -> 102058: kg with up to 3 decimals, as stored. */
-    private fun set(kg: String, reps: Int): SetResult {
+    /** One workout, every set at [kg] (kg with up to 3 decimals, as stored). */
+    private fun workout(kg: String, vararg reps: Int): List<SetResult> {
         val whole = kg.substringBefore('.').toLong()
         val fraction = kg.substringAfter('.', "").padEnd(3, '0').toLong()
-        return SetResult(whole * 1000 + fraction, reps)
+        return reps.map { SetResult(whole * 1000 + fraction, it) }
+    }
+
+    private fun suggest(vararg newestFirst: List<SetResult>, sets: Int = 3, min: Int, max: Int, unit: WeightUnit = WeightUnit.KG) =
+        Progression.suggest(newestFirst.toList(), sets, min, max, unit)
+
+    private fun assertSuggestion(s: Suggestion, type: SuggestionType, weight: Long?, reps: Int) {
+        assertEquals(type, s.type)
+        assertEquals(weight, s.weightHundredths)
+        assertEquals(reps, s.reps)
     }
 
     @Test
-    fun noHistorySuggestsTargetRepsWithoutWeight() {
-        assertEquals(Suggestion(SuggestionType.NO_HISTORY, null, 8), Progression.suggest(emptyList(), 3, 8, WeightUnit.KG))
+    fun noHistoryAimsForTheBottomOfTheRangeWithoutWeight() =
+        assertSuggestion(suggest(min = 8, max = 12), SuggestionType.NO_HISTORY, null, 8)
+
+    @Test
+    fun topOfASingleTargetAddsOneIncrement() =
+        assertSuggestion(suggest(workout("100", 5, 5, 6), min = 5, max = 5), SuggestionType.INCREASE_WEIGHT, 10_250, 5)
+
+    @Test
+    fun lbsUseTheLbsIncrement() =
+        // 225 lbs as stored in kg (3 decimals)
+        assertSuggestion(suggest(workout("102.058", 5, 5, 5), min = 5, max = 5, unit = WeightUnit.LBS),
+            SuggestionType.INCREASE_WEIGHT, 23_000, 5)
+
+    @Test
+    fun repsWellPastTheRangeMakeABiggerJumpBackToTheBottomOfTheRange() =
+        assertSuggestion(suggest(workout("100", 9, 9, 9), min = 6, max = 8), SuggestionType.INCREASE_WEIGHT, 10_750, 6)
+
+    @Test
+    fun theJumpIsCappedAtTenPercent() =
+        assertSuggestion(suggest(workout("100", 12, 12, 11), min = 6, max = 8), SuggestionType.INCREASE_WEIGHT, 11_000, 6)
+
+    @Test
+    fun insideTheRangeKeepsTheWeightAndAddsARepToTheWeakestSet() =
+        assertSuggestion(suggest(workout("100", 10, 9, 8), min = 8, max = 12), SuggestionType.HOLD_WEIGHT, 10_000, 9)
+
+    @Test
+    fun theNextRepIsCappedAtTheTopOfTheRange() =
+        assertSuggestion(suggest(workout("100", 12, 12, 11), min = 8, max = 12), SuggestionType.HOLD_WEIGHT, 10_000, 12)
+
+    @Test
+    fun fewerSetsThanTargetedIsNotTheTopOfTheRange() =
+        assertSuggestion(suggest(workout("100", 5, 5), min = 5, max = 5), SuggestionType.HOLD_WEIGHT, 10_000, 5)
+
+    @Test
+    fun bodyweightProgressesByReps() =
+        assertSuggestion(suggest(workout("0", 10, 9, 10), min = 8, max = 8), SuggestionType.INCREASE_REPS, 0, 10)
+
+    @Test
+    fun threeWorkoutsAtTheSameWeightWithoutANewBestIsAPlateau() {
+        val s = suggest(workout("100", 8, 8, 8), workout("100", 8, 8, 8), workout("100", 8, 8, 8), min = 8, max = 10)
+        assertSuggestion(s, SuggestionType.PLATEAU, 10_000, 9)
+        assertEquals(3, s.sessionsAtWeight)
     }
 
     @Test
-    fun allSetsAtTargetAddsKgIncrement() {
-        val s = Progression.suggest(listOf(set("100", 5), set("100", 5), set("100", 6)), 3, 5, WeightUnit.KG)
-        assertEquals(Suggestion(SuggestionType.INCREASE_WEIGHT, 10_250, 5), s)
+    fun stillAddingRepsAtTheSameWeightIsNotAPlateau() = assertSuggestion(
+        suggest(workout("100", 9, 9, 8), workout("100", 8, 8, 8), workout("100", 8, 8, 7), min = 8, max = 10),
+        SuggestionType.HOLD_WEIGHT, 10_000, 9,
+    )
+
+    @Test
+    fun aWeightChangeStartsCountingAgain() {
+        val s = suggest(workout("100", 8, 8, 8), workout("97.5", 8, 8, 8), workout("97.5", 8, 8, 8), min = 8, max = 10)
+        assertSuggestion(s, SuggestionType.HOLD_WEIGHT, 10_000, 9)
+        assertEquals(1, s.sessionsAtWeight)
     }
 
     @Test
-    fun lbsUserGetsLbsIncrementOnDisplayedWeight() {
-        val s = Progression.suggest(List(3) { set("102.058", 5) }, 3, 5, WeightUnit.LBS)
-        assertEquals(Suggestion(SuggestionType.INCREASE_WEIGHT, 23_000, 5), s)
-    }
+    fun fiveWorkoutsStuckDeloadAboutTenPercentAimingForTheTop() = assertSuggestion(
+        suggest(*Array(5) { workout("100", 8, 8, 8) }, min = 8, max = 10),
+        SuggestionType.DELOAD, 9_000, 10,
+    )
 
     @Test
-    fun missedRepsHoldsWeightAndAimsForOneMoreRepThanWeakestSet() {
-        val s = Progression.suggest(listOf(set("100", 8), set("100", 6), set("100", 5)), 3, 8, WeightUnit.KG)
-        assertEquals(Suggestion(SuggestionType.HOLD_WEIGHT, 10_000, 6), s)
-    }
+    fun aDeloadOfALightWeightIsStillOneIncrementLower() = assertSuggestion(
+        suggest(*Array(5) { workout("5", 8, 8) }, sets = 2, min = 8, max = 12),
+        SuggestionType.DELOAD, 250, 12,
+    )
 
     @Test
-    fun oneMoreRepIsCappedAtTarget() {
-        val s = Progression.suggest(listOf(set("100", 8), set("100", 8), set("100", 7)), 3, 8, WeightUnit.KG)
-        assertEquals(Suggestion(SuggestionType.HOLD_WEIGHT, 10_000, 8), s)
-    }
+    fun afterAJumpThatWasTooBigBuildRepsAtTheLighterWeight() = assertSuggestion(
+        suggest(workout("100", 10, 10, 10), workout("102.5", 7, 6, 6), min = 8, max = 10),
+        SuggestionType.BUILD_REPS, 10_000, 11,
+    )
 
     @Test
-    fun fewerSetsThanTargetIsNotAchievedEvenIfRepsWereHit() {
-        val s = Progression.suggest(listOf(set("100", 5), set("100", 5)), 3, 5, WeightUnit.KG)
-        assertEquals(SuggestionType.HOLD_WEIGHT, s.type)
-        assertEquals(10_000, s.weightHundredths)
-    }
+    fun aRecentFailedHeavierAttemptLimitsTheNextJumpToOneIncrement() = assertSuggestion(
+        suggest(workout("100", 12, 12, 12), workout("100", 9, 9, 9), workout("102.5", 5, 5, 4), min = 6, max = 8),
+        SuggestionType.INCREASE_WEIGHT, 10_250, 6,
+    )
 
     @Test
-    fun achievedBodyweightExerciseProgressesByReps() {
-        val s = Progression.suggest(listOf(set("0", 10), set("0", 9), set("0", 10)), 3, 8, WeightUnit.KG)
-        assertEquals(Suggestion(SuggestionType.INCREASE_REPS, 0, 10), s)
+    fun onlyTheLastSixWorkoutsCount() = assertSuggestion(
+        suggest(
+            workout("100", 9, 9, 9), workout("100", 8, 8, 8), workout("100", 8, 8, 8), workout("100", 8, 8, 8),
+            workout("100", 8, 8, 8), workout("100", 8, 8, 8), workout("100", 10, 10, 10),
+            min = 8, max = 12,
+        ),
+        SuggestionType.HOLD_WEIGHT, 10_000, 10,
+    )
+
+    @Test
+    fun anInvalidRangeIsRefused() {
+        assertFailsWith<IllegalArgumentException> { suggest(min = 10, max = 8) }
     }
 
     @Test
     fun epley() {
         assertEquals(116_667, Progression.epleyMilli(100_000, 5)) // matches the server's 116.667
         assertEquals(100_000, Progression.epleyMilli(100_000, 1))
+    }
+}
+
+class TrainingGuidanceTest {
+    private val squat = ExerciseProfile("strength", "compound", "barbell", listOf("quadriceps"), "legs")
+    private val bench = ExerciseProfile("strength", "compound", "barbell", listOf("chest"), "chest")
+    private val dumbbellPress = ExerciseProfile("strength", "compound", "dumbbell", listOf("shoulders"), "shoulders")
+    private val curl = ExerciseProfile("strength", "isolation", "dumbbell", listOf("biceps"), "biceps")
+    private val calfRaise = ExerciseProfile("strength", "isolation", "machine", listOf("calves"), "calves")
+    private val deadlift = ExerciseProfile("powerlifting", "compound", "barbell", listOf("lower_back"), "back")
+
+    @Test
+    fun exercisesAreClassifiedFromTheLibraryData() {
+        assertEquals(ExerciseKind.HEAVY_COMPOUND, TrainingGuidance.kind(squat))
+        assertEquals(ExerciseKind.COMPOUND, TrainingGuidance.kind(dumbbellPress))
+        assertEquals(ExerciseKind.ISOLATION, TrainingGuidance.kind(curl))
+        assertEquals(ExerciseKind.SMALL_MUSCLE, TrainingGuidance.kind(calfRaise))
+        assertEquals(ExerciseKind.POWER, TrainingGuidance.kind(deadlift))
+        assertEquals(ExerciseKind.STRETCH, TrainingGuidance.kind(ExerciseProfile(category = "stretching")))
+        // Custom exercises only have a muscle group.
+        assertEquals(ExerciseKind.COMPOUND, TrainingGuidance.kind(ExerciseProfile(muscleGroup = "legs")))
+        assertEquals(ExerciseKind.ISOLATION, TrainingGuidance.kind(ExerciseProfile(muscleGroup = "triceps")))
+        assertEquals(ExerciseKind.CORE, TrainingGuidance.kind(ExerciseProfile(muscleGroup = "core")))
+    }
+
+    @Test
+    fun heavierAndBiggerLiftsRestLonger() {
+        // Heavy lower-body barbell lift: base 2:30 + 30 s.
+        assertEquals(180, TrainingGuidance.restAfter(squat, reps = 8, warmup = false))
+        assertEquals(210, TrainingGuidance.restAfter(squat, reps = 5, warmup = false))
+        assertEquals(270, TrainingGuidance.restAfter(squat, reps = 3, warmup = false))
+        assertEquals(150, TrainingGuidance.restAfter(bench, reps = 8, warmup = false))
+        assertEquals(120, TrainingGuidance.restAfter(dumbbellPress, reps = 10, warmup = false))
+        assertEquals(90, TrainingGuidance.restAfter(curl, reps = 12, warmup = false))
+        assertEquals(60, TrainingGuidance.restAfter(curl, reps = 15, warmup = false))
+        assertEquals(60, TrainingGuidance.restAfter(calfRaise, reps = 12, warmup = false))
+        assertEquals(TrainingGuidance.MIN_REST, TrainingGuidance.restAfter(calfRaise, reps = 20, warmup = false))
+        // A low-rep isolation set isn't a heavy compound set.
+        assertEquals(90, TrainingGuidance.restAfter(curl, reps = 4, warmup = false))
+    }
+
+    @Test
+    fun warmUpSetsRestBriefly() {
+        assertEquals(60, TrainingGuidance.restAfter(squat, reps = 5, warmup = true))
+        assertEquals(30, TrainingGuidance.restAfter(ExerciseProfile(category = "stretching"), reps = 1, warmup = true))
+    }
+
+    @Test
+    fun recommendationsFollowTheKind() {
+        assertEquals(Recommendation(3, 5, 5, 8, 180), TrainingGuidance.recommendation(squat))
+        assertEquals(Recommendation(2, 4, 10, 15, 90), TrainingGuidance.recommendation(curl))
+        assertEquals(3, TrainingGuidance.recommendation(curl)!!.defaultSets)
+        assertEquals(true, TrainingGuidance.recommendation(ExerciseProfile(category = "stretching"))!!.holdSeconds)
+        assertNull(TrainingGuidance.recommendation(ExerciseProfile(category = "cardio")))
     }
 }
 

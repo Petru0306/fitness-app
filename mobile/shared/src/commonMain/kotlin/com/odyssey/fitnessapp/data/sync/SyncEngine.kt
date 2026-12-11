@@ -178,7 +178,7 @@ class SyncEngine(
         val routine = db.routineQueries.selectById(id).executeAsOneOrNull() ?: return null
         val exercises = db.routineQueries.selectExercises(id).executeAsList().map {
             SyncRoutineExerciseDto(it.id, it.exercise_id, it.order_index, it.target_sets, it.target_reps,
-                it.rest_seconds, it.superset_group)
+                it.rest_seconds, it.superset_group, it.target_reps_min)
         }
         return SyncRoutineDto(routine.id, routine.name, instantFromEpochMicros(routine.modified_at), exercises)
     }
@@ -342,7 +342,7 @@ class SyncEngine(
             db.routineQueries.deleteExercises(r.id)
             r.exercises.forEach {
                 db.routineQueries.insertExercise(it.id, r.id, it.exerciseId, it.orderIndex, it.targetSets,
-                    it.targetReps, it.restSeconds, it.supersetGroup)
+                    it.targetReps, it.targetRepsMin, it.restSeconds, it.supersetGroup)
             }
         }
         for (s in response.sessions) {

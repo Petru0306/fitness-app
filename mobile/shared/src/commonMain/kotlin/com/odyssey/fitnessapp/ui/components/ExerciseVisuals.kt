@@ -47,6 +47,8 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.SingletonImageLoader
 import com.odyssey.fitnessapp.data.repository.ExerciseGuide
+import com.odyssey.fitnessapp.domain.ExerciseProfile
+import com.odyssey.fitnessapp.domain.TrainingGuidance
 import com.odyssey.fitnessapp.ui.Strings
 import kotlinx.coroutines.delay
 
@@ -243,6 +245,19 @@ fun ExerciseTitle(name: String, onInfo: () -> Unit, modifier: Modifier = Modifie
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 6.dp).size(20.dp),
         )
+    }
+}
+
+/** The recommended sets × reps and rest for this kind of exercise (custom ones: from the muscle group). */
+@Composable
+fun RecommendationCard(profile: ExerciseProfile, modifier: Modifier = Modifier) {
+    val recommendation = TrainingGuidance.recommendation(profile) ?: return
+    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(Strings.recommendedTitle, style = MaterialTheme.typography.labelMedium)
+            Text(Strings.recommended(recommendation), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(Strings.recommendedExplanation, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

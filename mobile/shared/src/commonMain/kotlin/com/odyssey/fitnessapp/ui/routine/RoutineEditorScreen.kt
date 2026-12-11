@@ -149,8 +149,19 @@ private fun EditorExerciseCard(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(end = 12.dp)) {
                 NumberField(Strings.sets, exercise.sets, invalid, Modifier.weight(1f)) { v -> onChange { it.copy(sets = v) } }
-                NumberField(Strings.reps, exercise.reps, invalid, Modifier.weight(1f)) { v -> onChange { it.copy(reps = v) } }
-                NumberField(Strings.rest, exercise.rest, invalid, Modifier.weight(1f)) { v -> onChange { it.copy(rest = v) } }
+                NumberField(Strings.repsMin, exercise.repsMin, invalid, Modifier.weight(1f)) { v -> onChange { it.copy(repsMin = v) } }
+                NumberField(Strings.repsMax, exercise.reps, invalid, Modifier.weight(1f)) { v -> onChange { it.copy(reps = v) } }
+                NumberField(Strings.rest, exercise.rest, invalid, Modifier.weight(1.2f), placeholder = Strings.auto) { v ->
+                    onChange { it.copy(rest = v) }
+                }
+            }
+            exercise.recommendation?.let { r ->
+                Text(
+                    Strings.recommendedShort(r),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(top = 4.dp, end = 12.dp),
+                )
             }
             if (!isLast) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -166,11 +177,19 @@ private fun EditorExerciseCard(
 }
 
 @Composable
-private fun NumberField(label: String, value: String, isError: Boolean, modifier: Modifier, onValueChange: (String) -> Unit) {
+private fun NumberField(
+    label: String,
+    value: String,
+    isError: Boolean,
+    modifier: Modifier,
+    placeholder: String? = null,
+    onValueChange: (String) -> Unit,
+) {
     OutlinedTextField(
         value = value,
         onValueChange = { text -> onValueChange(text.filter(Char::isDigit).take(4)) },
         label = { Text(label) },
+        placeholder = placeholder?.let { { Text(it) } },
         singleLine = true,
         isError = isError,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

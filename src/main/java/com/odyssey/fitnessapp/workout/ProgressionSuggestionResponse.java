@@ -8,10 +8,13 @@ import java.util.UUID;
 /**
  * Suggested target for the next time this routine exercise is performed.
  * {@code suggestedWeight} is null when there is no history (the user picks a starting weight).
- * {@code lastPerformedAt} / {@code lastWorkingSets} describe the session the suggestion is based on.
+ * {@code targetRepsMin}-{@code targetReps} is the rep range (equal for a single target);
+ * {@code sessionsAtWeight}: consecutive latest workouts at the current weight (plateau context).
+ * {@code lastPerformedAt} / {@code lastWorkingSets} describe the latest session.
  */
 public record ProgressionSuggestionResponse(UUID routineExerciseId, UUID exerciseId, String exerciseName,
-                                            int targetSets, int targetReps, String suggestionType,
-                                            BigDecimal suggestedWeight, int suggestedReps, String weightUnit,
+                                            int targetSets, int targetRepsMin, int targetReps, String suggestionType,
+                                            BigDecimal suggestedWeight, int suggestedReps, int sessionsAtWeight,
+                                            String weightUnit,
                                             OffsetDateTime lastPerformedAt, List<SetSummaryResponse> lastWorkingSets) {
 }

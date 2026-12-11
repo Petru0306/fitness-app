@@ -41,4 +41,34 @@ class LibraryMigrationTest {
             driver.close()
         }
     }
+
+    /**
+     * v5 -> v6 rebuilds routine_exercise (rest becomes optional, rep range added): every row and
+     * value survives, and the new columns accept null.
+     */
+    @Test
+    fun routineExercisesSurviveTheRestAndRangeUpgrade() {
+        val file = Files.createTempFile("fitness-v5", ".db").toFile().also { it.deleteOnExit() }
+        File("src/commonMain/sqldelight/databases/5.db").copyTo(file, overwrite = true)
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}")
+        try {
+            driver.execute(null, "INSERT INTO routine (id, name, modified_at) VALUES ('r1', 'Push', 5)", 0)
+            driver.execute(null, "INSERT INTO routine_exercise (id, routine_id, exercise_id, order_index, target_sets, " +
+                "target_reps, rest_seconds, superset_group) VALUES ('re1', 'r1', 'e1', 0, 4, 6, 150, 2)", 0)
+
+            FitnessDatabase.Schema.migrate(driver, 5, FitnessDatabase.Schema.version)
+
+            val db = LocalDatabase(driver, Dispatchers.Unconfined, tempPhotoDirectory()).db
+            val row = db.routineQueries.selectExercises("r1").executeAsOne()
+            assertEquals(listOf(4, 6, 150, 2), listOf(row.target_sets, row.target_reps, row.rest_seconds, row.superset_group))
+            assertNull(row.target_reps_min)
+
+            db.routineQueries.insertExercise("re2", "r1", "e1", 1, 3, 12, 8, null, null)
+            val auto = db.routineQueries.selectExercises("r1").executeAsList().single { it.id == "re2" }
+            assertNull(auto.rest_seconds)
+            assertEquals(8, auto.target_reps_min)
+        } finally {
+            driver.close()
+        }
+    }
 }

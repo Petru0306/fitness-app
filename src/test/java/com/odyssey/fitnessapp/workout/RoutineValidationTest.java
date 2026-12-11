@@ -15,7 +15,7 @@ class RoutineValidationTest {
     private static final Exercise EXERCISE = new Exercise(new MuscleGroup("chest"), "Bench Press", false);
 
     private static ExerciseSpec spec(int orderIndex, Integer supersetGroup) {
-        return new ExerciseSpec(null, EXERCISE, orderIndex, 3, 10, 90, supersetGroup);
+        return new ExerciseSpec(null, EXERCISE, orderIndex, 3, 10, null, 90, supersetGroup);
     }
 
     @Test

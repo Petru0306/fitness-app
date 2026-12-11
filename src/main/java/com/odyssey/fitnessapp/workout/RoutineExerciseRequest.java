@@ -8,15 +8,13 @@ import jakarta.validation.constraints.PositiveOrZero;
 import java.util.UUID;
 
 /**
- * @param restSeconds   rest after this exercise's sets; defaults to {@link Routine#DEFAULT_REST_SECONDS} when omitted
+ * @param targetRepsMin bottom of the rep range (top = targetReps); omit for a single target
+ * @param restSeconds   fixed rest after this exercise's sets; omit (null) for automatic rest
  * @param supersetGroup exercises sharing the same value form a superset/circuit; omit for a regular exercise
  */
 public record RoutineExerciseRequest(@NotNull UUID exerciseId, @PositiveOrZero int orderIndex,
                                       @Positive int targetSets, @Positive int targetReps,
+                                      @Positive Integer targetRepsMin,
                                       @PositiveOrZero @Max(3600) Integer restSeconds,
                                       @Positive Integer supersetGroup) {
-
-    public int restSecondsOrDefault() {
-        return restSeconds == null ? Routine.DEFAULT_REST_SECONDS : restSeconds;
-    }
 }

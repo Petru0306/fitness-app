@@ -1,46 +1,144 @@
 package com.odyssey.fitnessapp.domain
 
-import kotlin.math.min
-
 /**
- * Port of the backend's ProgressionService.suggest, so suggestions work offline during a workout.
- * Keep the two in step: the rules are part of the product, not of either implementation.
+ * Port of the backend's ProgressionRules, so suggestions work offline during a workout.
+ * Keep the two in step (same rules, same test cases in DomainTest / ProgressionRulesTest): the
+ * rules are part of the product, not of either implementation.
+ *
+ * Double progression over a rep range, looking at the last [LOOKBACK] workouts:
+ * 1. No history: no weight, aim for the bottom of the range.
+ * 2. Bodyweight (logged at 0): progress by reps.
+ * 3. Every target set reached the top of the range: if the previous workout tried a heavier weight
+ *    and fell short, the jump was too big → [SuggestionType.BUILD_REPS]; otherwise add weight and
+ *    restart at the bottom of the range. The jump follows how far past the range the sets went (the
+ *    weight the best set's Epley 1RM allows at the bottom of the range), in whole increments, at
+ *    least one, at most +10% — one only if a heavier attempt recently failed.
+ * 4. Not reached but stuck at this weight without a new best (total reps): for 4 workouts →
+ *    [SuggestionType.DELOAD] (~ -10%, top of the range); for 2 → [SuggestionType.PLATEAU].
+ * 5. Otherwise same weight, one more rep than the weakest set (up to the top of the range).
+ *
+ * Weights are hundredths of the user's unit, so both sides compute with the same integers.
  */
 enum class SuggestionType {
-    /** Never performed: no weight suggestion, aim for the target reps. */
+    /** Never performed: no weight suggestion, aim for the bottom of the range. */
     NO_HISTORY,
 
-    /** Target achieved on every set: add one increment, keep target reps. */
+    /** Every set reached the top of the range: more weight, back to the bottom of the range. */
     INCREASE_WEIGHT,
 
-    /** Target achieved on a bodyweight exercise: one more rep than the weakest set. */
+    /** Bodyweight exercise at the top of the range: one more rep than the weakest set. */
     INCREASE_REPS,
 
-    /** Target missed: same weight, one more rep than the weakest set (capped at target). */
+    /** A heavier attempt just fell short: more reps at this weight before trying again. */
+    BUILD_REPS,
+
+    /** Inside the range: same weight, one more rep than the weakest set. */
     HOLD_WEIGHT,
+
+    /** Several workouts at this weight without a new best: one more rep, explicitly. */
+    PLATEAU,
+
+    /** Stuck for long: about 10% less, aiming for the top of the range, to build back up. */
+    DELOAD,
 }
 
 /** A completed working set (warmups excluded). */
 data class SetResult(val weightMilli: Long, val reps: Int)
 
-/** [weightHundredths] is in the user's unit; null for [SuggestionType.NO_HISTORY]. */
-data class Suggestion(val type: SuggestionType, val weightHundredths: Long?, val reps: Int)
+/**
+ * [weightHundredths] is in the user's unit; null for [SuggestionType.NO_HISTORY].
+ * [sessionsAtWeight]: consecutive latest workouts at the current weight.
+ */
+data class Suggestion(
+    val type: SuggestionType,
+    val weightHundredths: Long?,
+    val reps: Int,
+    val sessionsAtWeight: Int = 0,
+)
 
 object Progression {
-    fun suggest(lastWorkingSets: List<SetResult>, targetSets: Int, targetReps: Int, unit: WeightUnit): Suggestion {
-        if (lastWorkingSets.isEmpty()) return Suggestion(SuggestionType.NO_HISTORY, null, targetReps)
+    const val LOOKBACK = 6
+    private const val PLATEAU_AFTER = 2
+    private const val DELOAD_AFTER = 4
 
-        val topWeightMilli = lastWorkingSets.maxOf { it.weightMilli }
-        val weakestReps = lastWorkingSets.minOf { it.reps }
-        val targetAchieved = lastWorkingSets.size >= targetSets && weakestReps >= targetReps
-        val topWeight = unit.fromMilli(topWeightMilli)
-
-        return when {
-            !targetAchieved -> Suggestion(SuggestionType.HOLD_WEIGHT, topWeight, min(targetReps, weakestReps + 1))
-            topWeightMilli == 0L -> Suggestion(SuggestionType.INCREASE_REPS, topWeight, weakestReps + 1)
-            else -> Suggestion(SuggestionType.INCREASE_WEIGHT, topWeight + unit.progressionIncrement, targetReps)
-        }
+    /**
+     * [sessions]: working sets of the latest workouts, newest first. [repsMin]..[repsMax] is the
+     * rep range (equal for a single target).
+     */
+    fun suggest(sessions: List<List<SetResult>>, targetSets: Int, repsMin: Int, repsMax: Int, unit: WeightUnit): Suggestion {
+        require(repsMin in 1..repsMax) { "Invalid rep range $repsMin-$repsMax" }
+        val history = sessions.filter { it.isNotEmpty() }.take(LOOKBACK)
+            .map { sets -> sets.map { Set(unit.fromMilli(it.weightMilli), it.reps) } }
+        return suggestHundredths(history, targetSets, repsMin, repsMax, unit.progressionIncrement)
     }
+
+    private data class Set(val weight: Long, val reps: Int)
+
+    private fun suggestHundredths(history: List<List<Set>>, targetSets: Int, repsMin: Int, repsMax: Int, step: Long): Suggestion {
+        if (history.isEmpty()) return Suggestion(SuggestionType.NO_HISTORY, null, repsMin)
+
+        val last = history.first()
+        val weight = top(last)
+        val weakest = weakest(last)
+        val reachedTop = last.size >= targetSets && weakest >= repsMax
+        val atWeight = history.takeWhile { top(it) == weight }
+        val sessionsAtWeight = atWeight.size
+
+        if (weight == 0L) {
+            return if (reachedTop) Suggestion(SuggestionType.INCREASE_REPS, 0, weakest + 1, sessionsAtWeight)
+            else Suggestion(SuggestionType.HOLD_WEIGHT, 0, minOf(repsMax, weakest + 1), sessionsAtWeight)
+        }
+
+        if (reachedTop) {
+            if (history.size > 1 && top(history[1]) > weight && fellShort(history[1], targetSets, repsMin)) {
+                return Suggestion(SuggestionType.BUILD_REPS, weight, weakest + 1, sessionsAtWeight)
+            }
+            val heavierFailed = history.any { top(it) > weight && fellShort(it, targetSets, repsMin) }
+            val jumps = if (heavierFailed) 1 else jumps(last, weight, repsMin, step)
+            return Suggestion(SuggestionType.INCREASE_WEIGHT, weight + jumps * step, repsMin, sessionsAtWeight)
+        }
+
+        val sinceBest = workoutsSinceBest(atWeight)
+        if (sinceBest >= DELOAD_AFTER) {
+            return Suggestion(SuggestionType.DELOAD, deload(weight, step), repsMax, sessionsAtWeight)
+        }
+        val nextReps = minOf(repsMax, weakest + 1)
+        val type = if (sinceBest >= PLATEAU_AFTER) SuggestionType.PLATEAU else SuggestionType.HOLD_WEIGHT
+        return Suggestion(type, weight, nextReps, sessionsAtWeight)
+    }
+
+    /** Epley: the weight for n reps is w (30 + r) / (30 + n). At least one increment, at most 10%. */
+    private fun jumps(sets: List<Set>, weight: Long, repsMin: Int, step: Long): Long {
+        val best = sets.maxOf { it.weight * (30 + it.reps) }
+        val room = best - weight * (30 + repsMin)
+        val byStrength = if (room <= 0) 0 else room / (step * (30 + repsMin))
+        val cap = maxOf(1, weight / (10 * step))
+        return maxOf(1, minOf(byStrength, cap))
+    }
+
+    /** About 90%, on the increment grid, at least one increment lower, never negative. */
+    private fun deload(weight: Long, step: Long): Long =
+        maxOf(0, minOf((weight * 9 + 5 * step) / (10 * step) * step, weight - step))
+
+    /** Newer workouts (at this weight) after the oldest one with the best total reps. */
+    private fun workoutsSinceBest(atWeight: List<List<Set>>): Int {
+        var best = -1
+        var index = 0
+        atWeight.forEachIndexed { i, sets ->
+            val total = sets.sumOf { it.reps }
+            if (total >= best) {
+                best = total
+                index = i
+            }
+        }
+        return index
+    }
+
+    private fun fellShort(sets: List<Set>, targetSets: Int, repsMin: Int) = sets.size < targetSets || weakest(sets) < repsMin
+
+    private fun top(sets: List<Set>) = sets.maxOf { it.weight }
+
+    private fun weakest(sets: List<Set>) = sets.minOf { it.reps }
 
     /**
      * Provisional estimated 1RM (Epley: weight x (1 + reps / 30)), kg x 1000. The server's value

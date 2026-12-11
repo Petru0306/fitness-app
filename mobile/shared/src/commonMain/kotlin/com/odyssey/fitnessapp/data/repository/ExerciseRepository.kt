@@ -10,6 +10,7 @@ import com.odyssey.fitnessapp.data.local.LocalDatabase
 import com.odyssey.fitnessapp.data.remote.ExerciseMedia
 import com.odyssey.fitnessapp.data.sync.EntityType
 import com.odyssey.fitnessapp.data.sync.Operation
+import com.odyssey.fitnessapp.domain.ExerciseProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -24,6 +25,8 @@ data class LibraryExercise(
     val custom: Boolean,
     val equipment: String? = null,
     val thumbnailUrl: String? = null,
+    /** English keys, for search (translated there). */
+    val primaryMuscles: List<String> = emptyList(),
 )
 
 data class MuscleGroupSection(val muscleGroupId: String, val muscleGroupName: String, val exercises: List<LibraryExercise>)
@@ -47,6 +50,8 @@ data class ExerciseDetail(
     val records: List<PersonalRecord>,
     /** How to do it; null when there is nothing to show (custom exercises). */
     val guide: ExerciseGuide?,
+    /** How it is trained: recommended sets/reps and rest (custom exercises: from the muscle group). */
+    val profile: ExerciseProfile,
 )
 
 /**
@@ -79,7 +84,8 @@ class ExerciseRepository(
             rows.groupBy { it.muscle_group_id to it.muscle_group_name }
                 .map { (group, exercises) ->
                     MuscleGroupSection(group.first, group.second, exercises.map {
-                        LibraryExercise(it.id, it.name, it.custom, it.equipment, it.media_thumbnail?.let(media::url))
+                        LibraryExercise(it.id, it.name, it.custom, it.equipment, it.media_thumbnail?.let(media::url),
+                            it.primary_muscles)
                     })
                 }
         }
@@ -114,6 +120,7 @@ class ExerciseRepository(
                     instructions = it.instructions,
                     frameUrls = it.media_frames.map(media::url),
                 ).takeIf { guide -> guide.hasContent() },
+                profile = ExerciseProfile(it.category, it.mechanic, it.equipment, it.primary_muscles, it.muscle_group_name),
             )
         }
     }
@@ -123,6 +130,13 @@ class ExerciseRepository(
         if (exerciseIds.isEmpty()) return@withContext emptyList()
         db.exerciseQueries.selectMedia(exerciseIds).executeAsList().flatMap { row ->
             (row.media_frames + listOfNotNull(row.media_thumbnail)).map(media::url)
+        }
+    }
+
+    /** Name and training profile, e.g. for the defaults of an exercise added to a routine. */
+    suspend fun profile(exerciseId: String): Pair<String, ExerciseProfile>? = withContext(database.io) {
+        db.exerciseQueries.selectWithGroup(exerciseId).executeAsOneOrNull()?.let {
+            it.name to ExerciseProfile(it.category, it.mechanic, it.equipment, it.primary_muscles, it.muscle_group_name)
         }
     }
 

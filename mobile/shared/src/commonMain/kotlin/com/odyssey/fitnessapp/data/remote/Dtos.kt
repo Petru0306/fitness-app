@@ -80,8 +80,11 @@ data class SyncRoutineExerciseDto(
     val orderIndex: Int,
     val targetSets: Int,
     val targetReps: Int,
-    val restSeconds: Int,
+    /** Null = automatic rest (sized per set on the phone). */
+    val restSeconds: Int?,
     val supersetGroup: Int? = null,
+    /** Bottom of the rep range (top = targetReps); null = single target. */
+    val targetRepsMin: Int? = null,
 )
 
 @Serializable

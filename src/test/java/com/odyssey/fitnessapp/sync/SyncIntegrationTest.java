@@ -67,8 +67,8 @@ class SyncIntegrationTest {
         SyncPushRequest push = new SyncPushRequest(
                 List.of(new SyncExercise(fly, "Cable Fly", chest, true, t0)),
                 List.of(new SyncRoutine(routineId, "Push", t0, List.of(
-                        new SyncRoutineExercise(UUID.randomUUID(), bench, 0, 3, 5, 120, null),
-                        new SyncRoutineExercise(UUID.randomUUID(), fly, 1, 3, 12, 60, null)))),
+                        new SyncRoutineExercise(UUID.randomUUID(), bench, 0, 3, 5, null, 120, null),
+                        new SyncRoutineExercise(UUID.randomUUID(), fly, 1, 3, 12, 8, null, null)))),
                 List.of(session(sessionId, routineId, t0, set(bench, 1, "100", 5), set(bench, 2, "100", 5), set(fly, 1, "20", 12))),
                 null);
 

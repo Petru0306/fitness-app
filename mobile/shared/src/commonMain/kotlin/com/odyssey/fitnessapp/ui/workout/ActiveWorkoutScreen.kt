@@ -56,6 +56,7 @@ import com.odyssey.fitnessapp.data.repository.WorkoutExercise
 import com.odyssey.fitnessapp.data.timer.RestTimerState
 import com.odyssey.fitnessapp.domain.Progression
 import com.odyssey.fitnessapp.domain.SuggestionType
+import com.odyssey.fitnessapp.domain.TrainingGuidance
 import com.odyssey.fitnessapp.domain.WeightUnit
 import com.odyssey.fitnessapp.domain.formatHundredths
 import com.odyssey.fitnessapp.ui.Strings
@@ -258,7 +259,7 @@ private fun ExerciseCard(
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val info = listOfNotNull(
-                    exercise.target?.let { Strings.target(it.targetSets, it.targetReps) },
+                    exercise.target?.let { Strings.target(it.targetSets, it.repsMin, it.targetReps) },
                     exercise.target?.let { Strings.restLabel(it.restSeconds) },
                     supersetLabel,
                 )
@@ -277,6 +278,7 @@ private fun ExerciseCard(
             }
 
             PreviousPerformance(context, unit)
+            SetsAgainstRecommendation(exercise)
 
             if (exercise.sets.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
@@ -335,12 +337,34 @@ private fun PreviousPerformance(context: ExerciseContext?, unit: WeightUnit) {
         modifier = Modifier.padding(top = 6.dp),
     ) {
         Text(
-            "${Strings.suggestion(suggestion.type)}: " +
+            "${Strings.suggestion(suggestion)}: " +
                 "${suggestion.weightHundredths?.let { formatHundredths(it) + " " + unit.label } ?: ""} × ${suggestion.reps}",
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
+}
+
+/**
+ * Working sets done against the recommended range for this kind of exercise: neutral until the
+ * range is reached, then in the primary colour; a gentle warning past its top.
+ */
+@Composable
+private fun SetsAgainstRecommendation(exercise: WorkoutExercise) {
+    val recommendation = TrainingGuidance.recommendation(exercise.profile) ?: return
+    val done = exercise.sets.count { !it.warmup }
+    val color = when {
+        done > recommendation.setsMax -> MaterialTheme.colorScheme.tertiary
+        recommendation.setsInRange(done) -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Text(
+        "${Strings.setsProgress(done, recommendation)} · ${Strings.range(recommendation.repsMin, recommendation.repsMax)}" +
+            if (recommendation.holdSeconds) " s" else " rep.",
+        style = MaterialTheme.typography.labelMedium,
+        color = color,
+        modifier = Modifier.padding(top = 4.dp),
+    )
 }
 
 @Composable

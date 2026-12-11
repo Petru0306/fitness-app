@@ -45,10 +45,16 @@ public class RoutineExercise {
     @Column(name = "target_reps", nullable = false)
     private int targetReps;
 
+    /** Bottom of the rep range (top = targetReps); null = a single target. */
+    @Positive
+    @Column(name = "target_reps_min")
+    private Integer targetRepsMin;
+
+    /** Fixed rest after this exercise's sets; null = automatic (sized by the phone per set). */
     @PositiveOrZero
     @Max(3600)
-    @Column(name = "rest_seconds", nullable = false)
-    private int restSeconds;
+    @Column(name = "rest_seconds")
+    private Integer restSeconds;
 
     @Positive
     @Column(name = "superset_group")
@@ -58,13 +64,14 @@ public class RoutineExercise {
     }
 
     RoutineExercise(UUID id, Routine routine, Exercise exercise, int orderIndex, int targetSets, int targetReps,
-                    int restSeconds, Integer supersetGroup) {
+                    Integer targetRepsMin, Integer restSeconds, Integer supersetGroup) {
         this.id = id;
         this.routine = routine;
         this.exercise = exercise;
         this.orderIndex = orderIndex;
         this.targetSets = targetSets;
         this.targetReps = targetReps;
+        this.targetRepsMin = targetRepsMin;
         this.restSeconds = restSeconds;
         this.supersetGroup = supersetGroup;
     }
@@ -78,6 +85,7 @@ public class RoutineExercise {
         this.orderIndex = spec.orderIndex();
         this.targetSets = spec.targetSets();
         this.targetReps = spec.targetReps();
+        this.targetRepsMin = spec.targetRepsMin();
         this.restSeconds = spec.restSeconds();
         this.supersetGroup = spec.supersetGroup();
     }
@@ -114,11 +122,24 @@ public class RoutineExercise {
         this.targetReps = targetReps;
     }
 
-    public int getRestSeconds() {
+    public Integer getTargetRepsMin() {
+        return targetRepsMin;
+    }
+
+    public void setTargetRepsMin(Integer targetRepsMin) {
+        this.targetRepsMin = targetRepsMin;
+    }
+
+    /** The rep range's bottom: targetRepsMin, or targetReps when there is no range. */
+    public int getRepRangeMin() {
+        return targetRepsMin == null ? targetReps : targetRepsMin;
+    }
+
+    public Integer getRestSeconds() {
         return restSeconds;
     }
 
-    public void setRestSeconds(int restSeconds) {
+    public void setRestSeconds(Integer restSeconds) {
         this.restSeconds = restSeconds;
     }
 
