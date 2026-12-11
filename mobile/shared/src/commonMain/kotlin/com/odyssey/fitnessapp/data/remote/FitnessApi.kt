@@ -126,6 +126,20 @@ class FitnessApi(
         }.bodyOrThrow()
     }
 
+    suspend fun goalPlanStatus(): GoalPlanStatusDto = call {
+        authorized { token -> client.get("$baseUrl/api/nutrition/goals/plan") { bearerAuth(token) } }.bodyOrThrow()
+    }
+
+    /** Proposed daily targets for the questionnaire's answers; nothing is saved. */
+    suspend fun planGoals(answers: GoalQuestionnaireDto): GoalPlanDto = call {
+        authorized { token ->
+            client.post("$baseUrl/api/nutrition/goals/plan") {
+                bearerAuth(token)
+                json(answers)
+            }
+        }.bodyOrThrow()
+    }
+
     suspend fun push(request: SyncPushRequestDto): SyncPushResponseDto = call {
         authorized { token ->
             client.post("$baseUrl/api/sync/push") {

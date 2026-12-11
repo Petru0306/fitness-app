@@ -23,6 +23,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class MealScanRoute(val day: String, val meal: String)
 @Serializable data class CustomFoodRoute(val foodId: String? = null)
 @Serializable data object NutritionGoalsRoute
+@Serializable data object GoalPlannerRoute
 @Serializable data object BodyWeightRoute
 @Serializable data object HistoryRoute
 @Serializable data object MeasurementsRoute

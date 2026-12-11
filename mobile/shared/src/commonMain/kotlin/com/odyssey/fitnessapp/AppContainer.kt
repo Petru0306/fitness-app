@@ -16,6 +16,7 @@ import com.odyssey.fitnessapp.data.remote.FitnessApi
 import com.odyssey.fitnessapp.data.repository.BodyWeightRepository
 import com.odyssey.fitnessapp.data.repository.ExerciseRepository
 import com.odyssey.fitnessapp.data.repository.FoodRepository
+import com.odyssey.fitnessapp.data.repository.GoalPlanRepository
 import com.odyssey.fitnessapp.data.repository.MealScanRepository
 import com.odyssey.fitnessapp.data.repository.MeasurementRepository
 import com.odyssey.fitnessapp.data.repository.NutritionRepository
@@ -66,6 +67,7 @@ class AppContainer(
     val profile = ProfileRepository(database, api)
     val foods = FoodRepository(database, api)
     val nutrition = NutritionRepository(database, api)
+    val goalPlan = GoalPlanRepository(database, api)
     val bodyWeight = BodyWeightRepository(database)
     val measurements = MeasurementRepository(database)
     val photos = PhotoRepository(database, database.photos, imageProcessor, api)

@@ -278,3 +278,53 @@ data class ScannedFoodDto(
     val carbsPer100g: Double,
     val fatPer100g: Double,
 )
+
+/** The daily-targets questionnaire; kg and cm. Null = not answered (the server or its AI coach decides). */
+@Serializable
+data class GoalQuestionnaireDto(
+    val sex: com.odyssey.fitnessapp.domain.Sex,
+    val age: Int,
+    val heightCm: Double,
+    val weightKg: Double,
+    val bodyFatPercent: Double? = null,
+    val occupation: com.odyssey.fitnessapp.domain.Occupation,
+    val trainingSessionsPerWeek: Int,
+    val trainingMinutes: Int,
+    val goal: com.odyssey.fitnessapp.domain.BodyGoal? = null,
+    val pace: com.odyssey.fitnessapp.domain.Pace? = null,
+    val targetWeightKg: Double? = null,
+    val carbPreference: com.odyssey.fitnessapp.domain.CarbPreference? = null,
+    val description: String? = null,
+)
+
+@Serializable
+data class GoalPlanStatusDto(val coachEnabled: Boolean, val dailyLimit: Int, val remainingToday: Int)
+
+/** A proposal; nothing is saved on the server until the targets are set with PUT /api/nutrition/goals. */
+@Serializable
+data class GoalPlanDto(
+    val kcal: Int,
+    val proteinG: Int,
+    val carbsG: Int,
+    val fatG: Int,
+    val restingKcal: Int,
+    val maintenanceKcal: Int,
+    val exerciseKcal: Int,
+    val adjustmentKcal: Int,
+    val formula: String,
+    val weeklyChangeKg: Double,
+    val weeksToTarget: Int? = null,
+    val targetWeightKg: Double? = null,
+    val proteinPerKg: Double,
+    val limitedByFloor: Boolean,
+    val goal: com.odyssey.fitnessapp.domain.BodyGoal,
+    val pace: com.odyssey.fitnessapp.domain.Pace,
+    val carbPreference: com.odyssey.fitnessapp.domain.CarbPreference,
+    val coach: GoalCoachDto? = null,
+    /** NOT_ASKED, USED, UNAVAILABLE, LIMIT_REACHED */
+    val coachStatus: String,
+    val coachRemainingToday: Int,
+)
+
+@Serializable
+data class GoalCoachDto(val summary: String, val tips: List<String> = emptyList(), val warning: String? = null)

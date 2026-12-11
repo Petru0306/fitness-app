@@ -61,6 +61,8 @@ import com.odyssey.fitnessapp.ui.nutrition.FoodSearchViewModel
 import com.odyssey.fitnessapp.ui.nutrition.MealScanScreen
 import com.odyssey.fitnessapp.ui.profile.HealthPrivacyScreen
 import com.odyssey.fitnessapp.ui.nutrition.MealScanViewModel
+import com.odyssey.fitnessapp.ui.nutrition.GoalPlannerScreen
+import com.odyssey.fitnessapp.ui.nutrition.GoalPlannerViewModel
 import com.odyssey.fitnessapp.ui.nutrition.GoalsScreen
 import com.odyssey.fitnessapp.ui.nutrition.GoalsViewModel
 import com.odyssey.fitnessapp.ui.nutrition.NutritionScreen
@@ -212,6 +214,18 @@ fun MainNavigation(container: AppContainer) {
                 GoalsScreen(
                     viewModel = viewModel { GoalsViewModel(container.nutrition, container.auth) },
                     onDone = { navController.popBackStack() },
+                    onOpenPlanner = { navController.navigate(GoalPlannerRoute) },
+                )
+            }
+            composable<GoalPlannerRoute> {
+                GoalPlannerScreen(
+                    viewModel = viewModel {
+                        GoalPlannerViewModel(container.goalPlan, container.nutrition, container.bodyWeight, container.workouts,
+                            container.profile, container.auth)
+                    },
+                    onBack = { navController.popBackStack() },
+                    // The targets are set: back to the day, past the hand-written form.
+                    onApplied = { navController.popBackStack(NutritionGoalsRoute, inclusive = true) },
                 )
             }
             composable<BodyWeightRoute> {
