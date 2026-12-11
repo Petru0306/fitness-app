@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.history
 
+import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -149,7 +149,7 @@ fun SessionDetailScreen(viewModel: SessionDetailViewModel, onBack: () -> Unit) {
                 }
             }
             items(workout.exercises.filter { it.sets.isNotEmpty() }, key = { it.exerciseId }) { exercise ->
-                Card(Modifier.fillMaxWidth()) {
+                OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(exercise.name, style = MaterialTheme.typography.titleMedium)
                         exercise.sets.forEach { set ->

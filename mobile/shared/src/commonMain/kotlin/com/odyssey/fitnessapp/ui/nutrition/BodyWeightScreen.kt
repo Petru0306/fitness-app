@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.nutrition
 
+import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -123,7 +123,7 @@ fun BodyWeightScreen(viewModel: BodyWeightViewModel, onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             if (points != null && all.isEmpty()) {
-                item { EmptyState(Strings.noBodyWeight) }
+                item { EmptyState(Strings.noBodyWeight, title = Strings.noBodyWeightTitle, art = AppIcons.TrendingUp) }
             }
             if (all.isNotEmpty()) {
                 item {
@@ -136,7 +136,7 @@ fun BodyWeightScreen(viewModel: BodyWeightViewModel, onBack: () -> Unit) {
                 item {
                     val start = range.days?.let { today.minus(DatePeriod(days = it - 1)) }
                     val visible = if (start == null) all else all.filter { it.day >= start }
-                    Card(Modifier.fillMaxWidth()) {
+                    OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
                         WeightChart(visible, start ?: all.first().day, today, unit, Modifier.padding(16.dp))
                     }
                 }

@@ -30,7 +30,7 @@ selectAll:
 SELECT * FROM routine ORDER BY name COLLATE NOCASE;
 
 selectAllExerciseNames:
-SELECT re.routine_id, coalesce(e.name, '?') AS exercise_name
+SELECT re.routine_id, coalesce(e.name, '?') AS exercise_name, re.target_sets
 FROM routine_exercise re
 LEFT JOIN exercise e ON e.id = re.exercise_id
 ORDER BY re.routine_id, re.order_index;

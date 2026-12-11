@@ -282,3 +282,65 @@ class NutritionRulesTest {
         kotlin.test.assertEquals("0", formatWhole(0))
     }
 }
+
+class JourneyTest {
+    @Test
+    fun beforeTheFirstWorkoutTheVoyageHasNotStarted() {
+        val j = Journey(0)
+        assertNull(j.current)
+        assertEquals(JourneyStage.TROY, j.next)
+        assertEquals(1, j.remaining)
+        assertEquals(0f, j.progressToNext)
+        assertNull(j.justReached)
+    }
+
+    @Test
+    fun stagesAreReachedOnTheirExactWorkout() {
+        assertEquals(JourneyStage.TROY, Journey(1).justReached)
+        assertEquals(JourneyStage.CICONES, Journey(5).current)
+        assertEquals(JourneyStage.CICONES, Journey(5).justReached)
+        assertNull(Journey(6).justReached)
+        assertEquals(JourneyStage.CICONES, Journey(9).current)
+        assertEquals(JourneyStage.LOTUS_EATERS, Journey(9).next)
+        assertEquals(1, Journey(9).remaining)
+    }
+
+    @Test
+    fun progressIsMeasuredBetweenStages() {
+        // Cyclops at 20, Aeolus at 30.
+        assertEquals(0.5f, Journey(25).progressToNext)
+        assertEquals(0f, Journey(20).progressToNext)
+    }
+
+    @Test
+    fun homeIsTheEnd() {
+        val j = Journey(300)
+        assertEquals(JourneyStage.ITHACA, j.current)
+        assertNull(j.next)
+        assertEquals(true, j.home)
+        assertEquals(1f, j.progressToNext)
+        assertEquals(1f, j.overall)
+        assertEquals(0, j.remaining)
+    }
+
+    @Test
+    fun stagesGetFurtherApartAlongTheWay() {
+        val gaps = JourneyStage.entries.zipWithNext { a, b -> b.workouts - a.workouts }
+        assertEquals(gaps.sorted(), gaps)
+    }
+}
+
+class RoutineRotationTest {
+    private fun at(seconds: Long) = kotlin.time.Instant.fromEpochSeconds(seconds)
+
+    @Test
+    fun aRoutineNeverDoneComesFirstInListOrder() =
+        assertEquals("b", RoutineRotation.next(listOf("a", "b", "c"), mapOf("a" to at(10))))
+
+    @Test
+    fun otherwiseTheOneDoneLongestAgo() =
+        assertEquals("c", RoutineRotation.next(listOf("a", "b", "c"), mapOf("a" to at(30), "b" to at(20), "c" to at(10))))
+
+    @Test
+    fun noRoutinesNoSuggestion() = assertNull(RoutineRotation.next(emptyList(), emptyMap()))
+}

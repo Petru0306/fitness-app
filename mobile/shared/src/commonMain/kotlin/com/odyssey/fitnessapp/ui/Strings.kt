@@ -11,7 +11,107 @@ import com.odyssey.fitnessapp.domain.SuggestionType
  * languages later only touches this file and its call sites.
  */
 object Strings {
-    const val appName = "Fitness"
+    const val appName = "Odyssey"
+    const val tagline = "Fiecare antrenament e o etapă din drumul spre casă."
+
+    // Common states
+    const val somethingWentWrong = "Ceva n-a mers"
+    const val retry = "Încearcă din nou"
+
+    // Onboarding (shown once, before signing in)
+    const val next = "Mai departe"
+    const val beginJourney = "Pornește la drum"
+    const val onboardingTrainTitle = "Antrenează-te cu un plan"
+    const val onboardingTrainText =
+        "Rutine, serii, pauze care se adaptează exercițiului și sugestii de progres calculate din ultimele tale antrenamente. Merge și fără semnal în sală."
+    const val onboardingFuelTitle = "Hrănește drumul"
+    const val onboardingFuelText =
+        "Calorii și macronutrienți, alimente căutate sau scanate dintr-o poză, greutatea și măsurătorile tale în timp."
+    const val onboardingVoyageTitle = "Drumul spre Itaca"
+    const val onboardingVoyageText =
+        "Fiecare antrenament terminat te duce mai departe pe drumul lui Ulise: de la Troia, prin Ciclop și Sirene, până acasă."
+
+    // Home
+    fun greeting(hour: Int) = when (hour) {
+        in 5..11 -> "Bună dimineața"
+        in 12..17 -> "Bună ziua"
+        else -> "Bună seara"
+    }
+    const val nextStage = "Următorul antrenament"
+    const val quickStart = "Antrenament liber"
+    fun routineShape(exercises: Int, sets: Int) = "${plural(exercises, "exercițiu", "exerciții")} · ${plural(sets, "serie", "serii")}"
+    fun lastDone(daysAgo: Long?) = when (daysAgo) {
+        null -> "Încă nefăcută"
+        0L -> "Făcută azi"
+        1L -> "Făcută ieri"
+        else -> "Făcută acum $daysAgo zile"
+    }
+    const val noRoutinesTitle = "Pregătește-ți corabia"
+    const val createFirstRoutine = "Creează prima rutină"
+
+    // Journey
+    const val journey = "Călătoria"
+    const val journeyTitle = "Drumul spre Itaca"
+    fun journeyRemaining(remaining: Int, next: String) = "Încă ${plural(remaining, "antrenament", "antrenamente")} până la $next"
+    const val journeyNotStarted = "Primul antrenament terminat te scoate din Troia."
+    const val journeyHome = "Ai ajuns acasă. Odiseea e a ta."
+    fun journeyWorkouts(n: Int) = plural(n, "antrenament terminat", "antrenamente terminate")
+    fun stageAt(workouts: Int) = "la ${plural(workouts, "antrenament", "antrenamente")}"
+    const val stageReached = "Ai ajuns la"
+    const val youAreHere = "Ești aici"
+
+    fun stageName(key: String) = when (key) {
+        "troy" -> "Troia"
+        "cicones" -> "Ciconii"
+        "lotus" -> "Lotofagii"
+        "cyclops" -> "Ciclopul"
+        "aeolus" -> "Insula lui Eol"
+        "laestrygonians" -> "Lestrigonii"
+        "circe" -> "Circe"
+        "underworld" -> "Infernul"
+        "sirens" -> "Sirenele"
+        "scylla" -> "Scila și Caribda"
+        "helios" -> "Insula lui Helios"
+        "calypso" -> "Calipso"
+        "phaeacians" -> "Feacii"
+        "ithaca" -> "Itaca"
+        else -> key
+    }
+
+    fun stageText(key: String) = when (key) {
+        "troy" -> "Războiul s-a terminat. Drumul spre casă începe cu primul pas."
+        "cicones" -> "Prima luptă pe drumul de întoarcere. Ai trecut de ea."
+        "lotus" -> "Cine gustă lotusul uită de casă. Tu n-ai uitat de sală."
+        "cyclops" -> "Polifem a căzut prin minte, nu doar prin forță. Antrenează-te cu cap."
+        "aeolus" -> "Vânturile sunt închise în burduf. Nu lăsa o săptămână proastă să le scape."
+        "laestrygonians" -> "Uriașii au scufundat flota. Corabia ta a scăpat."
+        "circe" -> "Un an pe insula vrăjitoarei — o lecție despre răbdare."
+        "underworld" -> "Ai coborât printre umbre și te-ai întors mai puternic."
+        "sirens" -> "Legat de catarg, auzi cântecul scuzelor și treci mai departe."
+        "scylla" -> "Între două pericole, alegi drumul și nu te oprești."
+        "helios" -> "Disciplina se vede când ești flămând și obosit."
+        "calypso" -> "Șapte ani de confort pe insulă. Tu ai ales să pleci."
+        "phaeacians" -> "Ultimul port. Itaca se vede la orizont."
+        "ithaca" -> "Acasă. Douăzeci de ani de drum, iar arcul se întinde doar pentru tine."
+        else -> ""
+    }
+
+    // Workout summary
+    const val workoutDone = "Etapă încheiată"
+    const val done = "Gata"
+    const val restOver = "Pauza s-a terminat"
+    fun workoutProgress(started: Int, total: Int) = "$started din ${plural(total, "exercițiu", "exerciții")} începute"
+    const val workingSetsLabel = "Serii"
+    const val newRecords = "Recorduri noi"
+    const val record = "Record"
+    fun recordLine(weight: String, reps: Int, estimate: String) = "$weight × $reps · 1RM ≈ $estimate"
+    fun recordGain(previous: String) = "înainte: $previous"
+    const val noHistoryTitle = "Jurnalul de bord e gol"
+    const val noMeasurementsTitle = "Nicio măsurătoare încă"
+    const val noPhotosTitle = "Niciun portret încă"
+    const val noBodyWeightTitle = "Nicio cântărire încă"
+    const val noRecordsYet = "Fără recorduri azi — fiecare serie construiește următorul."
+
 
     // Auth
     const val email = "Email"
@@ -493,4 +593,11 @@ object Strings {
 
     /** 90 -> "1:30", 45 -> "0:45" */
     fun formatSeconds(seconds: Int): String = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+
+    /** "1 serie", "3 serii", "20 de serii" (Romanian: "de" from 20 up, except ..01-..19). */
+    fun plural(n: Int, one: String, many: String): String = when {
+        n == 1 -> "1 $one"
+        n % 100 in 1..19 || n < 20 -> "$n $many"
+        else -> "$n de $many"
+    }
 }

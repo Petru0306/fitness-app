@@ -20,11 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -56,7 +56,13 @@ import androidx.lifecycle.viewModelScope
 import com.odyssey.fitnessapp.data.repository.WorkoutRepository
 import com.odyssey.fitnessapp.domain.TrainingCalendar
 import com.odyssey.fitnessapp.ui.Strings
+import com.odyssey.fitnessapp.domain.Journey
 import com.odyssey.fitnessapp.ui.components.AppIcons
+import com.odyssey.fitnessapp.ui.components.Loading
+import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import com.odyssey.fitnessapp.ui.components.StatTile
+import com.odyssey.fitnessapp.ui.theme.Odyssey
+import com.odyssey.fitnessapp.ui.theme.Space
 import com.odyssey.fitnessapp.ui.components.monthShort
 import com.odyssey.fitnessapp.ui.components.shortDate
 import kotlinx.coroutines.flow.SharingStarted
@@ -66,6 +72,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.datetime.LocalDate
 
 class ProgressViewModel(private val workouts: WorkoutRepository, health: HealthRepository) : ViewModel() {
+    val journey: StateFlow<Journey?> = workouts.observeFinishedCount().map { Journey(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val calendar: StateFlow<TrainingCalendar?> = workouts.observeWorkoutDays()
         .map { TrainingCalendar(it, workouts.today()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -87,68 +96,94 @@ fun ProgressScreen(
     onOpenBodyWeight: () -> Unit,
     onOpenMeasurements: () -> Unit,
     onOpenPhotos: () -> Unit,
+    onOpenJourney: () -> Unit,
 ) {
     val calendar by viewModel.calendar.collectAsStateWithLifecycle()
+    val journey by viewModel.journey.collectAsStateWithLifecycle()
     val resting by viewModel.restingHeartRate.collectAsStateWithLifecycle()
     Scaffold(topBar = { TopAppBar(title = { Text(Strings.progress) }) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            calendar?.let { CalendarCard(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
-            Spacer(Modifier.height(8.dp))
-            NavRow(AppIcons.History, Strings.workoutHistory, onOpenHistory)
-            HorizontalDivider()
-            NavRow(AppIcons.TrendingUp, Strings.bodyWeight, onOpenBodyWeight)
-            HorizontalDivider()
-            NavRow(AppIcons.Ruler, Strings.measurements, onOpenMeasurements)
-            HorizontalDivider()
-            NavRow(AppIcons.PhotoCamera, Strings.photos, onOpenPhotos)
-            resting?.let {
-                HorizontalDivider()
-                ListItem(
-                    headlineContent = { Text(Strings.restingHeartRate) },
-                    supportingContent = { Text(it.day.dayLabel(viewModel.today())) },
-                    trailingContent = { Text("${it.bpm} ${Strings.bpm}", style = MaterialTheme.typography.titleMedium) },
-                )
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = Space.screen),
+            verticalArrangement = Arrangement.spacedBy(Space.md),
+        ) {
+            Spacer(Modifier.height(Space.xxs))
+            if (calendar == null || journey == null) {
+                Loading(cards = 2, padding = 0.dp)
             }
+            journey?.let { j ->
+                OdysseyCard(Modifier.fillMaxWidth(), onClick = onOpenJourney, hero = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            Strings.journeyTitle.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(Space.xs))
+                    JourneyProgress(j)
+                }
+            }
+            calendar?.let { CalendarCard(it) }
+            OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = Space.xxs)) {
+                NavRow(AppIcons.History, Strings.workoutHistory, onOpenHistory)
+                HorizontalDivider(color = Odyssey.hairline, modifier = Modifier.padding(start = 56.dp))
+                NavRow(AppIcons.TrendingUp, Strings.bodyWeight, onOpenBodyWeight)
+                HorizontalDivider(color = Odyssey.hairline, modifier = Modifier.padding(start = 56.dp))
+                NavRow(AppIcons.Ruler, Strings.measurements, onOpenMeasurements)
+                HorizontalDivider(color = Odyssey.hairline, modifier = Modifier.padding(start = 56.dp))
+                NavRow(AppIcons.PhotoCamera, Strings.photos, onOpenPhotos)
+            }
+            resting?.let {
+                OdysseyCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(Strings.restingHeartRate, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                it.day.dayLabel(viewModel.today()),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text("${it.bpm} ${Strings.bpm}", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+            Spacer(Modifier.height(Space.md))
         }
     }
 }
 
 @Composable
 private fun NavRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(label) },
-        leadingContent = { Icon(icon, contentDescription = null) },
-        trailingContent = { Icon(AppIcons.ChevronRight, contentDescription = null) },
-        modifier = Modifier.clickable(onClick = onClick),
-    )
-}
-
-@Composable
-private fun CalendarCard(calendar: TrainingCalendar, modifier: Modifier) {
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(Strings.gymDays, style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile(Strings.streakWeeks, Strings.weeks(calendar.currentWeekStreak), Modifier.weight(1f))
-                StatTile(Strings.longestStreak, Strings.weeks(calendar.longestWeekStreak), Modifier.weight(1f))
-                StatTile(Strings.last30Days, Strings.days(calendar.activeDaysInLast(30)), Modifier.weight(1f))
-            }
-            Text(
-                Strings.streakHint,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
-            )
-            Heatmap(calendar)
-        }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.md, vertical = Space.sm),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(Space.md))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun StatTile(label: String, value: String, modifier: Modifier) {
-    Column(modifier) {
-        Text(value, style = MaterialTheme.typography.titleLarge)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun CalendarCard(calendar: TrainingCalendar) {
+    OdysseyCard(Modifier.fillMaxWidth()) {
+        Text(Strings.gymDays, style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth().padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            StatTile(Strings.weeks(calendar.currentWeekStreak), Strings.streakWeeks, Modifier.weight(1f), accent = calendar.currentWeekStreak > 0)
+            StatTile(Strings.weeks(calendar.longestWeekStreak), Strings.longestStreak, Modifier.weight(1f))
+            StatTile(Strings.days(calendar.activeDaysInLast(30)), Strings.last30Days, Modifier.weight(1f))
+        }
+        Text(
+            Strings.streakHint,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Space.xs, bottom = Space.sm),
+        )
+        Heatmap(calendar)
     }
 }
 

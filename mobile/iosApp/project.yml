@@ -23,6 +23,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.odyssey.fitnessapp
         INFOPLIST_FILE: iosApp/Info.plist
         GENERATE_INFOPLIST_FILE: NO
+        # The helmet (ops/branding), from Assets.xcassets.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_ENTITLEMENTS: iosApp/iosApp.entitlements
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"

@@ -6,12 +6,14 @@ import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.odyssey.fitnessapp.core.instantFromEpochMicros
 import com.odyssey.fitnessapp.core.newId
 import com.odyssey.fitnessapp.core.nowMicros
+import com.odyssey.fitnessapp.core.toEpochMicros
 import com.odyssey.fitnessapp.data.local.LocalDatabase
-import com.odyssey.fitnessapp.domain.ExerciseProfile
 import com.odyssey.fitnessapp.data.sync.EntityType
 import com.odyssey.fitnessapp.data.sync.Operation
 import com.odyssey.fitnessapp.db.Workout_session
 import com.odyssey.fitnessapp.db.Workout_set
+import com.odyssey.fitnessapp.domain.ExerciseProfile
+import com.odyssey.fitnessapp.domain.Progression
 import com.odyssey.fitnessapp.domain.SetResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -66,12 +68,23 @@ data class Performance(val sessionId: String, val startedAt: Instant, val sets: 
 
 data class HistoryEntry(
     val id: String,
+    val routineId: String?,
     val routineName: String?,
     val startedAt: Instant,
     val endedAt: Instant,
     val workingSets: Long,
     val volumeMilli: Long,
     val exerciseNames: List<String>,
+)
+
+/** A personal record set in one workout: [estimatedMilli] beat [previousMilli] (Epley 1RM, kg x 1000). */
+data class SessionRecord(
+    val exerciseId: String,
+    val exerciseName: String,
+    val weightMilli: Long,
+    val reps: Int,
+    val estimatedMilli: Long,
+    val previousMilli: Long,
 )
 
 class WorkoutLimitException(message: String) : IllegalArgumentException(message)
@@ -186,6 +199,7 @@ class WorkoutRepository(
         sessions.map {
             HistoryEntry(
                 id = it.id,
+                routineId = it.routine_id,
                 routineName = it.routine_name,
                 startedAt = instantFromEpochMicros(it.started_at),
                 endedAt = instantFromEpochMicros(it.ended_at),
@@ -195,6 +209,41 @@ class WorkoutRepository(
             )
         }
     }
+
+    /**
+     * The best estimated 1RM (Epley, kg x 1000) of [exerciseId] in finished workouts started before
+     * [before], other than [sessionId]; null if it was never done with weight. A set above it is a
+     * personal record — provisional, the server's records are computed from the full history.
+     */
+    suspend fun bestEstimatedBefore(exerciseId: String, sessionId: String, before: Instant): Long? = withContext(database.io) {
+        db.workoutSessionQueries.selectEarlierWorkingSets(exerciseId, sessionId, before.toEpochMicros()).executeAsList()
+            .filter { it.weight_grams > 0 }
+            .maxOfOrNull { Progression.epleyMilli(it.weight_grams, it.reps) }
+    }
+
+    /** The records set in a workout: per exercise, its best set if it beat every earlier workout. */
+    suspend fun records(sessionId: String): List<SessionRecord> = withContext(database.io) {
+        val session = db.workoutSessionQueries.selectById(sessionId).executeAsOneOrNull() ?: return@withContext emptyList()
+        val names = db.exerciseQueries.selectLibrary().executeAsList().associate { it.id to it.name }
+        db.workoutSessionQueries.selectSets(sessionId).executeAsList()
+            .filter { !it.warmup && it.weight_grams > 0 }
+            .groupBy { it.exercise_id }
+            .mapNotNull { (exerciseId, sets) ->
+                val best = sets.maxBy { Progression.epleyMilli(it.weight_grams, it.reps) }
+                val estimate = Progression.epleyMilli(best.weight_grams, best.reps)
+                val previous = db.workoutSessionQueries
+                    .selectEarlierWorkingSets(exerciseId, sessionId, session.started_at).executeAsList()
+                    .filter { it.weight_grams > 0 }
+                    .maxOfOrNull { Progression.epleyMilli(it.weight_grams, it.reps) }
+                    ?: return@mapNotNull null // first time: nothing to beat
+                if (estimate <= previous) return@mapNotNull null
+                SessionRecord(exerciseId, names[exerciseId] ?: "?", best.weight_grams, best.reps, estimate, previous)
+            }
+            .sortedBy { it.exerciseName.lowercase() }
+    }
+
+    /** How many workouts have been finished: the voyage's distance. */
+    fun observeFinishedCount(): Flow<Int> = observeWorkoutDays().map { it.size }
 
     // ------------------------------------------------------------------ changing
 

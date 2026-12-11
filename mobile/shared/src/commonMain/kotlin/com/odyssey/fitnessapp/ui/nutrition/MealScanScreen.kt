@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.nutrition
 
+import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,7 +18,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -268,7 +268,7 @@ fun MealScanScreen(viewModel: MealScanViewModel, onDone: () -> Unit, onBack: () 
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(Strings.scanReview, style = MaterialTheme.typography.bodyMedium)
                         s.note?.let {
-                            Card(Modifier.fillMaxWidth()) {
+                            OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
                                 Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
                             }
                         }

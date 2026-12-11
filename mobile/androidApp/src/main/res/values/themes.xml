@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window behind Compose: the app's background (Palette.Abyss), so nothing flashes white
+         at start-up or between screens. The app is dark-only. -->
+    <style name="Theme.Odyssey" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/odyssey_abyss</item>
+        <item name="android:colorBackground">@color/odyssey_abyss</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <color name="odyssey_abyss">#FF0A0E14</color>
+</resources>

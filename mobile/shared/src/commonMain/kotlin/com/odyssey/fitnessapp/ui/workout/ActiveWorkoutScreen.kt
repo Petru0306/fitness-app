@@ -1,24 +1,34 @@
 package com.odyssey.fitnessapp.ui.workout
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,7 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -42,13 +51,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -68,15 +81,25 @@ import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.ConfirmDialog
 import com.odyssey.fitnessapp.ui.components.EmptyState
 import com.odyssey.fitnessapp.ui.components.ExerciseTitle
-import com.odyssey.fitnessapp.ui.components.PrefetchImages
 import com.odyssey.fitnessapp.ui.components.Loading
+import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import com.odyssey.fitnessapp.ui.components.PrefetchImages
+import com.odyssey.fitnessapp.ui.components.SecondaryButton
 import com.odyssey.fitnessapp.ui.components.clock
+import com.odyssey.fitnessapp.ui.components.rememberHaptics
 import com.odyssey.fitnessapp.ui.components.shortDate
 import com.odyssey.fitnessapp.ui.platform.RequestNotificationPermission
+import com.odyssey.fitnessapp.ui.theme.Motion
+import com.odyssey.fitnessapp.ui.theme.Odyssey
+import com.odyssey.fitnessapp.ui.theme.Palette
+import com.odyssey.fitnessapp.ui.theme.Space
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+
+/** Digits that don't shift as they change (timers, weights). */
+private val TabularNumbers = TextStyle(fontFeatureSettings = "tnum")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,6 +112,8 @@ fun ActiveWorkoutScreen(
     exerciseInfo: @Composable (exerciseId: String, onDismiss: () -> Unit) -> Unit,
     /** Pictures of these exercises, downloaded ahead so the info works without signal. */
     mediaUrls: suspend (Collection<String>) -> List<String>,
+    /** The workout was finished and kept: show its summary. */
+    onFinished: (sessionId: String) -> Unit,
     onClose: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -96,8 +121,17 @@ fun ActiveWorkoutScreen(
     val timer by viewModel.timer.collectAsStateWithLifecycle()
     val contexts by viewModel.contexts.collectAsStateWithLifecycle()
     val inputs by viewModel.inputs.collectAsStateWithLifecycle()
+    val exit by viewModel.exit.collectAsStateWithLifecycle()
 
     RequestNotificationPermission()
+
+    LaunchedEffect(exit) {
+        when (val e = exit) {
+            is WorkoutExit.Finished -> onFinished(e.sessionId)
+            WorkoutExit.Closed -> onClose()
+            null -> Unit
+        }
+    }
 
     val workout = when (val s = state) {
         ActiveWorkoutState.Loading -> {
@@ -105,7 +139,8 @@ fun ActiveWorkoutScreen(
             return
         }
         ActiveWorkoutState.None -> {
-            LaunchedEffect(Unit) { onClose() }
+            // Finishing: wait for the summary; otherwise nothing is in progress any more.
+            if (!viewModel.leaving) LaunchedEffect(Unit) { onClose() }
             return
         }
         is ActiveWorkoutState.Active -> s.workout
@@ -134,7 +169,7 @@ fun ActiveWorkoutScreen(
                 navigationIcon = { BackButton(onClose) },
                 title = {
                     Column {
-                        Text(workout.routineName ?: Strings.freeWorkout)
+                        Text(workout.routineName ?: Strings.freeWorkout, style = MaterialTheme.typography.titleMedium)
                         ElapsedTime(workout)
                     }
                 },
@@ -168,11 +203,22 @@ fun ActiveWorkoutScreen(
         },
     ) { padding ->
         LazyColumn(
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
             modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
         ) {
-            if (workout.exercises.isEmpty()) item { EmptyState(Strings.emptyWorkout) }
+            if (workout.exercises.isEmpty()) {
+                item {
+                    EmptyState(
+                        title = Strings.freeWorkout,
+                        text = Strings.emptyWorkout,
+                        actionLabel = Strings.addExercise,
+                        onAction = onPickExercise,
+                    )
+                }
+            } else {
+                item(key = "overview") { WorkoutOverview(workout) }
+            }
             items(workout.exercises, key = { it.exerciseId }) { exercise ->
                 ExerciseCard(
                     exercise = exercise,
@@ -185,12 +231,17 @@ fun ActiveWorkoutScreen(
                     onSetClick = { editing = it },
                     onRemove = { viewModel.removeExercise(workout.id, exercise.exerciseId) },
                     onInfo = { infoFor = exercise.exerciseId },
+                    modifier = Modifier.animateItem(),
                 )
             }
-            item {
-                OutlinedButton(onClick = onPickExercise, modifier = Modifier.fillMaxWidth()) {
-                    Icon(AppIcons.Add, contentDescription = null)
-                    Text(Strings.addExercise, Modifier.padding(start = 4.dp))
+            if (workout.exercises.isNotEmpty()) {
+                item(key = "add") {
+                    SecondaryButton(
+                        Strings.addExercise,
+                        onPickExercise,
+                        icon = AppIcons.Add,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = Space.xs),
+                    )
                 }
             }
         }
@@ -241,7 +292,52 @@ private fun ElapsedTime(workout: Workout) {
             delay(1_000)
         }
     }
-    Text(elapsed.clock(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+    Text(
+        elapsed.clock(),
+        style = MaterialTheme.typography.labelMedium.merge(TabularNumbers),
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+/**
+ * Where the workout stands, in one line: working sets done against the routine's plan (a bronze
+ * bar filling up), or just the count in a free workout.
+ */
+@Composable
+private fun WorkoutOverview(workout: Workout) {
+    val done = workout.exercises.sumOf { e -> e.sets.count { !it.warmup } }
+    val planned = workout.exercises.sumOf { it.target?.targetSets ?: 0 }
+    val exercisesStarted = workout.exercises.count { e -> e.sets.any { !it.warmup } }
+    Column(Modifier.fillMaxWidth().padding(bottom = Space.xxs)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                Strings.workoutProgress(exercisesStarted, workout.exercises.size),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (planned > 0) "$done / $planned ${Strings.workingSetsLabel.lowercase()}" else Strings.plural(done, "serie", "serii"),
+                style = MaterialTheme.typography.labelMedium.merge(TabularNumbers),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (planned > 0) {
+            val progress by animateFloatAsState(
+                (done.toFloat() / planned).coerceIn(0f, 1f),
+                tween(Motion.SLOW, easing = Motion.Settle),
+                label = "workout-progress",
+            )
+            LinearProgressIndicator(
+                progress = { progress },
+                trackColor = Palette.Rope,
+                drawStopIndicator = {},
+                gapSize = 0.dp,
+                strokeCap = StrokeCap.Round,
+                modifier = Modifier.fillMaxWidth().padding(top = Space.xs).height(4.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -256,11 +352,29 @@ private fun ExerciseCard(
     onSetClick: (LoggedSet) -> Unit,
     onRemove: () -> Unit,
     onInfo: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)) {
+    val haptics = rememberHaptics()
+
+    // The set that beats every earlier workout (best estimated 1RM), if one does.
+    val recordSetId = remember(exercise.sets, context?.bestBeforeMilli) {
+        val bar = context?.bestBeforeMilli ?: return@remember null
+        exercise.sets.filter { !it.warmup && it.weightMilli > 0 }
+            .maxByOrNull { Progression.epleyMilli(it.weightMilli, it.reps) }
+            ?.takeIf { Progression.epleyMilli(it.weightMilli, it.reps) > bar }
+            ?.id
+    }
+    // Celebrate a record when it happens, not when the screen is reopened on one.
+    var celebrated by remember { mutableStateOf(recordSetId) }
+    LaunchedEffect(recordSetId) {
+        if (recordSetId != null && recordSetId != celebrated) haptics.celebrate()
+        celebrated = recordSetId
+    }
+
+    OdysseyCard(modifier.fillMaxWidth(), contentPadding = PaddingValues(start = Space.md, end = Space.xs, top = Space.xxs, bottom = Space.md)) {
+        Column(Modifier.animateContentSize(tween(Motion.MEDIUM, easing = Motion.Settle))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val info = listOfNotNull(
                     exercise.target?.let { Strings.target(it.targetSets, it.repsMin, it.targetReps) },
@@ -281,50 +395,70 @@ private fun ExerciseCard(
                 }
             }
 
-            PreviousPerformance(context, unit)
-            SetsAgainstRecommendation(exercise)
+            Column(Modifier.padding(end = Space.xs)) {
+                PreviousPerformance(context, unit)
+                SetsAgainstRecommendation(exercise)
 
-            if (exercise.sets.isNotEmpty()) {
-                HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                exercise.sets.forEach { set -> SetRow(set, unit, onClick = { onSetClick(set) }) }
-            }
+                if (exercise.sets.isNotEmpty()) {
+                    HorizontalDivider(Modifier.padding(top = Space.sm, bottom = Space.xxs), color = Odyssey.hairline)
+                    exercise.sets.forEach { set ->
+                        SetRow(set, unit, record = set.id == recordSetId, onClick = { onSetClick(set) })
+                    }
+                }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 8.dp),
-            ) {
-                OutlinedTextField(
-                    value = input.weight,
-                    onValueChange = { onInputChange(input.copy(weight = it.take(8))) },
-                    label = { Text(unit.label) },
-                    singleLine = true,
-                    isError = input.error == Strings.weightInvalid,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedTextField(
-                    value = input.reps,
-                    onValueChange = { text -> onInputChange(input.copy(reps = text.filter(Char::isDigit).take(4))) },
-                    label = { Text(Strings.reps) },
-                    singleLine = true,
-                    isError = input.error == Strings.repsInvalid,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-                    modifier = Modifier.weight(1f),
-                )
-                FilterChip(
-                    selected = input.warmup,
-                    onClick = { onInputChange(input.copy(warmup = !input.warmup)) },
-                    label = { Text(Strings.warmupShort) },
-                )
-                FilledIconButton(onClick = {
-                    // The set is in: the keyboard would only hide the next exercise and the timer.
-                    focus.clearFocus()
-                    onLog()
-                }) { Icon(AppIcons.Check, contentDescription = Strings.logSet) }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                    modifier = Modifier.padding(top = Space.sm),
+                ) {
+                    OutlinedTextField(
+                        value = input.weight,
+                        onValueChange = { onInputChange(input.copy(weight = it.take(8))) },
+                        label = { Text(unit.label) },
+                        singleLine = true,
+                        isError = input.error == Strings.weightInvalid,
+                        textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = input.reps,
+                        onValueChange = { text -> onInputChange(input.copy(reps = text.filter(Char::isDigit).take(4))) },
+                        label = { Text(Strings.reps) },
+                        singleLine = true,
+                        isError = input.error == Strings.repsInvalid,
+                        textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+                        modifier = Modifier.weight(1f),
+                    )
+                    FilterChip(
+                        selected = input.warmup,
+                        onClick = {
+                            haptics.tick()
+                            onInputChange(input.copy(warmup = !input.warmup))
+                        },
+                        label = { Text(Strings.warmupShort) },
+                    )
+                    FilledIconButton(
+                        onClick = {
+                            // The set is in: the keyboard would only hide the next exercise and the timer.
+                            focus.clearFocus()
+                            haptics.confirm()
+                            onLog()
+                        },
+                        modifier = Modifier.size(48.dp),
+                    ) { Icon(AppIcons.Check, contentDescription = Strings.logSet) }
+                }
+                input.error?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = Space.xxs),
+                    )
+                }
             }
-            input.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
@@ -336,34 +470,47 @@ private fun PreviousPerformance(context: ExerciseContext?, unit: WeightUnit) {
     Text(
         if (last == null) Strings.firstTime else "${Strings.lastTime} (${last.startedAt.shortDate()}): ${formatSets(last.sets, unit)}",
         style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(top = 4.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = Space.xxs),
     )
     val suggestion = context.suggestion ?: return
     if (suggestion.type == SuggestionType.NO_HISTORY) return
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         shape = MaterialTheme.shapes.small,
-        modifier = Modifier.padding(top = 6.dp),
+        modifier = Modifier.padding(top = Space.xs),
     ) {
-        Text(
-            "${Strings.suggestion(suggestion)}: " +
-                "${suggestion.weightHundredths?.let { formatHundredths(it) + " " + unit.label } ?: ""} × ${suggestion.reps}",
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = Space.xs, vertical = Space.xxs),
+        ) {
+            Icon(
+                AppIcons.TrendingUp,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(Space.xs))
+            Text(
+                "${Strings.suggestion(suggestion)}: " +
+                    "${suggestion.weightHundredths?.let { formatHundredths(it) + " " + unit.label } ?: ""} × ${suggestion.reps}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
     }
 }
 
 /**
  * Working sets done against the recommended range for this kind of exercise: neutral until the
- * range is reached, then in the primary colour; a gentle warning past its top.
+ * range is reached, then bronze; ochre past its top.
  */
 @Composable
 private fun SetsAgainstRecommendation(exercise: WorkoutExercise) {
     val recommendation = TrainingGuidance.recommendation(exercise.profile) ?: return
     val done = exercise.sets.count { !it.warmup }
     val color = when {
-        done > recommendation.setsMax -> MaterialTheme.colorScheme.tertiary
+        done > recommendation.setsMax -> Odyssey.warning
         recommendation.setsInRange(done) -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -372,40 +519,61 @@ private fun SetsAgainstRecommendation(exercise: WorkoutExercise) {
             if (recommendation.holdSeconds) " s" else " rep.",
         style = MaterialTheme.typography.labelMedium,
         color = color,
-        modifier = Modifier.padding(top = 4.dp),
+        modifier = Modifier.padding(top = Space.xs),
     )
 }
 
+/**
+ * A logged set: its number in a disc (ochre "Î" for a warm-up, a filled bronze disc for a record),
+ * weight × reps, and the provisional 1RM — or the record mark.
+ */
 @Composable
-private fun SetRow(set: LoggedSet, unit: WeightUnit, onClick: () -> Unit) {
+private fun SetRow(set: LoggedSet, unit: WeightUnit, record: Boolean, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = Space.xs),
     ) {
-        Text(
-            if (set.warmup) Strings.warmupShort else set.setNumber.toString(),
-            style = MaterialTheme.typography.labelLarge,
-            color = if (set.warmup) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.width(32.dp),
-        )
+        val (disc, ink, edge) = when {
+            record -> Triple(Palette.Bronze, Palette.BronzeInk, Palette.Bronze)
+            set.warmup -> Triple(Odyssey.warningContainer, Odyssey.warning, Odyssey.warningContainer)
+            else -> Triple(Palette.Hull, MaterialTheme.colorScheme.onSurface, Palette.Stone)
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(28.dp).background(disc, CircleShape).border(BorderStroke(1.dp, edge), CircleShape),
+        ) {
+            Text(
+                if (set.warmup) Strings.warmupShort else set.setNumber.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                color = ink,
+            )
+        }
+        Spacer(Modifier.width(Space.sm))
         Text(
             "${unit.format(set.weightMilli)} × ${set.reps}",
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
             modifier = Modifier.weight(1f),
         )
-        if (!set.warmup && set.weightMilli > 0) {
+        if (record) {
+            Icon(AppIcons.Trophy, contentDescription = null, tint = Palette.Bronze, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(Space.xxs))
+            Text(Strings.record, style = MaterialTheme.typography.labelMedium, color = Palette.Bronze)
+        } else if (!set.warmup && set.weightMilli > 0) {
             // Provisional, computed here; the synced personal records are the server's numbers.
             Text(
                 "1RM ≈ ${unit.format(Progression.epleyMilli(set.weightMilli, set.reps), withUnit = false)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.padding(end = 8.dp),
+                style = MaterialTheme.typography.bodySmall.merge(TabularNumbers),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Icon(AppIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
     }
 }
 
+/**
+ * The rest countdown, docked at the bottom: a bronze ring that empties, the time in its centre,
+ * and the adjustments. Vibrates when the rest is over (the system alarm rings too, if the app is
+ * in the background).
+ */
 @Composable
 private fun RestTimerBar(
     state: RestTimerState,
@@ -414,6 +582,7 @@ private fun RestTimerBar(
     onSkip: () -> Unit,
     onAllow: () -> Unit,
 ) {
+    val haptics = rememberHaptics()
     val remaining by produceState(state.endsAt - Clock.System.now(), state) {
         while (true) {
             value = state.endsAt - Clock.System.now()
@@ -421,24 +590,65 @@ private fun RestTimerBar(
         }
     }
     val remainingSeconds = remaining.inWholeMilliseconds.coerceAtLeast(0).let { (it + 999) / 1000 }.toInt()
-    Surface(tonalElevation = 6.dp, shadowElevation = 6.dp) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            LinearProgressIndicator(
-                progress = { (remainingSeconds.toFloat() / state.totalSeconds).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(Strings.restTimer, style = MaterialTheme.typography.labelMedium)
-                    Text(Strings.formatSeconds(remainingSeconds), style = MaterialTheme.typography.headlineSmall)
+    val over = remainingSeconds == 0
+    LaunchedEffect(state, over) { if (over) haptics.celebrate() }
+    val fraction by animateFloatAsState(
+        (remaining.inWholeMilliseconds.toFloat() / (state.totalSeconds * 1000f)).coerceIn(0f, 1f),
+        tween(200),
+        label = "rest",
+    )
+
+    Surface(color = Palette.Hull) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            HorizontalDivider(color = Odyssey.hairline)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = Space.md, end = Space.xs, top = Space.sm, bottom = Space.sm),
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
+                    val track = Palette.Rope
+                    val bronze = Palette.Bronze
+                    Canvas(Modifier.fillMaxSize()) {
+                        val stroke = 5.dp.toPx()
+                        val inset = stroke / 2
+                        val arcSize = Size(size.width - stroke, size.height - stroke)
+                        drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                        drawArc(bronze, -90f, 360f * fraction, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                    }
+                    Text(
+                        Strings.formatSeconds(remainingSeconds),
+                        style = MaterialTheme.typography.labelLarge.merge(TabularNumbers),
+                    )
                 }
-                TextButton(onClick = { onAdjust(-15) }) { Text("−15") }
-                TextButton(onClick = { onAdjust(15) }) { Text("+15") }
-                TextButton(onClick = onSkip) { Text(Strings.skip) }
+                Spacer(Modifier.width(Space.sm))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (over) Strings.restOver else Strings.restTimer,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (over) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        state.exerciseName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                TextButton(onClick = { haptics.tick(); onAdjust(-15) }) { Text("−15", style = MaterialTheme.typography.labelLarge.merge(TabularNumbers)) }
+                TextButton(onClick = { haptics.tick(); onAdjust(15) }) { Text("+15", style = MaterialTheme.typography.labelLarge.merge(TabularNumbers)) }
+                TextButton(onClick = onSkip) { Text(if (over) Strings.done else Strings.skip) }
             }
             if (showPermissionHint) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(Strings.alarmPermissionHint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = Space.md, end = Space.xs, bottom = Space.xs),
+                ) {
+                    Text(
+                        Strings.alarmPermissionHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
                     TextButton(onClick = onAllow) { Text(Strings.allow) }
                 }
             }

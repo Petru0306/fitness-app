@@ -8,6 +8,7 @@ import com.odyssey.fitnessapp.data.health.HealthRepository
 import com.odyssey.fitnessapp.data.health.NoHealthData
 import com.odyssey.fitnessapp.data.local.FileKitImageProcessor
 import com.odyssey.fitnessapp.data.local.ImageProcessor
+import com.odyssey.fitnessapp.data.local.DeviceSettings
 import com.odyssey.fitnessapp.data.local.LocalDatabase
 import com.odyssey.fitnessapp.data.local.ioDispatcher
 import com.odyssey.fitnessapp.data.remote.ExerciseMedia
@@ -49,6 +50,7 @@ class AppContainer(
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val database = LocalDatabase(driver, ioDispatcher, photoDirectory)
+    val deviceSettings = DeviceSettings(database)
     val auth = AuthRepository(tokenStore, database, appScope)
     val api = FitnessApi(
         apiBaseUrl,

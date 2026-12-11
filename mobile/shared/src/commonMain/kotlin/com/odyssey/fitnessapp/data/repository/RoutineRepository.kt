@@ -13,7 +13,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 
-data class RoutineSummary(val id: String, val name: String, val exerciseNames: List<String>)
+/** [totalSets]: the routine's planned sets, all exercises together. */
+data class RoutineSummary(val id: String, val name: String, val exerciseNames: List<String>, val totalSets: Int = 0)
 
 data class RoutineExerciseDraft(
     /** Stable across edits, so the server updates the row in place (sync matches children by id). */
@@ -54,8 +55,11 @@ class RoutineRepository(
         db.routineQueries.selectAll().asFlow().mapToList(database.io),
         db.routineQueries.selectAllExerciseNames().asFlow().mapToList(database.io),
     ) { routines, names ->
-        val namesByRoutine = names.groupBy({ it.routine_id }, { it.exercise_name })
-        routines.map { RoutineSummary(it.id, it.name, namesByRoutine[it.id].orEmpty()) }
+        val byRoutine = names.groupBy { it.routine_id }
+        routines.map { r ->
+            val rows = byRoutine[r.id].orEmpty()
+            RoutineSummary(r.id, r.name, rows.map { it.exercise_name }, rows.sumOf { it.target_sets })
+        }
     }
 
     suspend fun load(id: String): RoutineDraft? = withContext(database.io) {

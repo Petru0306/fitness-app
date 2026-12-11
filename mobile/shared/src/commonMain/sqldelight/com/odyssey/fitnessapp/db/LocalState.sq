@@ -28,3 +28,7 @@ INSERT OR REPLACE INTO sync_state (key, value) VALUES (?, ?);
 
 deleteAllValues:
 DELETE FROM sync_state;
+
+-- Signing out wipes the account's data but keeps device settings (e.g. onboarding seen).
+deleteValuesExcept:
+DELETE FROM sync_state WHERE key NOT IN ?;

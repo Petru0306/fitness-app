@@ -275,7 +275,7 @@ fun PhotosScreen(
             }
             val all = photos.orEmpty()
             if (photos != null && all.isEmpty()) {
-                EmptyState(Strings.noPhotos)
+                EmptyState(Strings.noPhotos, title = Strings.noPhotosTitle, art = AppIcons.PhotoCamera)
                 return@Column
             }
             Row(

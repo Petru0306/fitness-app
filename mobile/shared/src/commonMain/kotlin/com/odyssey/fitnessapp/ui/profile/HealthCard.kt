@@ -1,12 +1,13 @@
 package com.odyssey.fitnessapp.ui.profile
 
+import androidx.compose.foundation.layout.PaddingValues
+import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,7 +56,7 @@ fun HealthCard(health: HealthRepository, onOpenPrivacy: () -> Unit) {
     }
     if (availability == HealthAvailability.NOT_SUPPORTED) return
 
-    Card(Modifier.fillMaxWidth()) {
+    OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(Strings.health, style = MaterialTheme.typography.titleSmall)
             when {

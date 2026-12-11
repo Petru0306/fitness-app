@@ -76,6 +76,12 @@ kotlin {
     }
 }
 
+compose.resources {
+    // Generated accessor for composeResources (the Inter font files): Res.font.inter_*.
+    packageOfResClass = "com.odyssey.fitnessapp.resources"
+    publicResClass = false
+}
+
 sqldelight {
     databases {
         create("FitnessDatabase") {

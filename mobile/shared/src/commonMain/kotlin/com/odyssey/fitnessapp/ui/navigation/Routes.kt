@@ -11,6 +11,8 @@ import kotlinx.serialization.Serializable
 
 // Screens
 @Serializable data object ActiveWorkoutRoute
+@Serializable data class WorkoutSummaryRoute(val sessionId: String)
+@Serializable data object JourneyRoute
 @Serializable data class RoutineEditorRoute(val routineId: String? = null)
 @Serializable data object ExercisePickerRoute
 @Serializable data class SessionDetailRoute(val sessionId: String)

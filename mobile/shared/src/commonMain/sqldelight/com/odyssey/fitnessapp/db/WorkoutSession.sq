@@ -132,3 +132,11 @@ DELETE FROM workout_session;
 -- Calendar / streak: when each finished workout started.
 selectFinishedStarts:
 SELECT started_at FROM workout_session WHERE ended_at IS NOT NULL ORDER BY started_at;
+
+-- Working sets of an exercise in finished workouts started before :before (other than :sessionId):
+-- the bar a new record has to clear.
+selectEarlierWorkingSets:
+SELECT ws.weight_grams, ws.reps FROM workout_set ws
+JOIN workout_session s ON s.id = ws.session_id
+WHERE ws.exercise_id = :exerciseId AND ws.warmup = 0 AND s.id <> :sessionId
+  AND s.ended_at IS NOT NULL AND s.started_at < :before;

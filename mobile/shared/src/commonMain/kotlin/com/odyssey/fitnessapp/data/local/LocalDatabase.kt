@@ -58,7 +58,10 @@ class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher, photoDirecto
         db.localStateQueries.upsertProfile(id, email, weightUnit)
     }
 
-    /** Removes everything this device holds for the signed-in account, including the sync cursor. */
+    /**
+     * Removes everything this device holds for the signed-in account, including the sync cursor.
+     * Settings of the device itself ([DeviceSettings]) stay.
+     */
     suspend fun wipe() = withContext(io) {
         db.transaction {
             db.outboxQueries.deleteAll()
@@ -77,7 +80,7 @@ class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher, photoDirecto
             db.routineQueries.deleteAll()
             db.exerciseQueries.deleteAll()
             db.muscleGroupQueries.deleteAll()
-            db.localStateQueries.deleteAllValues()
+            db.localStateQueries.deleteValuesExcept(DeviceSettings.KEYS)
             db.localStateQueries.deleteProfile()
         }
         photos.lock.withLock { photos.deleteAll() }

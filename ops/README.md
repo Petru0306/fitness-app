@@ -62,3 +62,14 @@ thumbnails and swaps them into `EXERCISE_MEDIA_DIR` (default `~/fitness-app-data
 ~110 MB). Run it once on a new server (done here 2026-12-11) and again only if a migration moves the
 library to another commit. Reproducible, so not in the backup. Without the files the app still works
 and shows placeholders.
+
+## Logo și iconițe (`ops/branding/`)
+
+Coiful corintic e un desen original, definit ca trasee într-un spațiu 100×100 în `generate_logo.py` — singura sursă. După o schimbare:
+
+```
+python3 ops/branding/generate_logo.py                                # Android (adaptiv + monocrom), OdysseyLogo.kt, logo.svg, layers.txt
+java -Djava.awt.headless=true ops/branding/RenderIcon.java [preview] # iosApp/.../AppIcon-1024.png (+ previzualizări în [preview])
+```
+
+Nu edita de mână fișierele generate. Fontul Inter e sub licența OFL (`mobile/licenses/Inter-OFL.txt`).

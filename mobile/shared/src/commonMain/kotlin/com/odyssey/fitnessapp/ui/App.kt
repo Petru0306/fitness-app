@@ -2,7 +2,21 @@ package com.odyssey.fitnessapp.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
+import com.odyssey.fitnessapp.ui.onboarding.OnboardingScreen
+import com.odyssey.fitnessapp.ui.theme.Motion
+import com.odyssey.fitnessapp.ui.theme.OdysseyHelmet
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,13 +61,32 @@ private fun Content(container: AppContainer) {
         if (container.auth.state.value == AuthState.Unknown) container.auth.restore()
     }
     when (val state = authState) {
-        AuthState.Unknown -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+        // Restoring the session takes a moment: the helmet on the night sea, like the launch screen.
+        AuthState.Unknown -> Box(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(OdysseyHelmet, contentDescription = null, modifier = Modifier.size(96.dp))
         }
-        AuthState.SignedOut, AuthState.SessionExpired -> LoginScreen(
-            viewModel = viewModel { LoginViewModel(container.auth, container.sync) },
-            sessionExpired = state == AuthState.SessionExpired,
-        )
+        AuthState.SignedOut, AuthState.SessionExpired -> {
+            // First launch on this device: the welcome pages, then sign-in.
+            var onboardingSeen by remember { mutableStateOf<Boolean?>(null) }
+            val scope = rememberCoroutineScope()
+            LaunchedEffect(Unit) { onboardingSeen = container.deviceSettings.onboardingSeen() }
+            Crossfade(onboardingSeen, animationSpec = tween(Motion.SLOW), label = "onboarding") { seen ->
+                when (seen) {
+                    null -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+                    false -> OnboardingScreen(onDone = {
+                        onboardingSeen = true
+                        scope.launch { container.deviceSettings.markOnboardingSeen() }
+                    })
+                    true -> LoginScreen(
+                        viewModel = viewModel { LoginViewModel(container.auth, container.sync) },
+                        sessionExpired = state == AuthState.SessionExpired,
+                    )
+                }
+            }
+        }
         is AuthState.SignedIn -> {
             LaunchedEffect(Unit) {
                 container.restTimer.restore()

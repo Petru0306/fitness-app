@@ -90,7 +90,7 @@ fun LibraryContent(
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             Column(Modifier.fillMaxSize().imePadding()) {
-                SyncBanner(syncStatus)
+                SyncBanner(syncStatus, onRetry = onRefresh)
                 when {
                     sections == null -> Loading()
                     sections.isEmpty() && query.isBlank() && equipment == null ->

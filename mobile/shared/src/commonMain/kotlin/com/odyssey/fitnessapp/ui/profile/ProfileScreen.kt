@@ -1,5 +1,7 @@
 package com.odyssey.fitnessapp.ui.profile
 
+import androidx.compose.foundation.layout.PaddingValues
+import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -108,7 +109,7 @@ fun ProfileScreen(viewModel: ProfileViewModel, health: HealthRepository, onOpenH
         ) {
             Text(profile?.email ?: "", style = MaterialTheme.typography.titleMedium)
 
-            Card(Modifier.fillMaxWidth()) {
+            OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(Strings.weightUnit, style = MaterialTheme.typography.titleSmall)
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -125,7 +126,7 @@ fun ProfileScreen(viewModel: ProfileViewModel, health: HealthRepository, onOpenH
                 }
             }
 
-            Card(Modifier.fillMaxWidth()) {
+            OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         when (syncStatus) {

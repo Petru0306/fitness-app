@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.nutrition
 
+import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.combine
 import com.odyssey.fitnessapp.data.health.HealthRepository
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -165,7 +165,7 @@ fun NutritionScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            SyncBanner(syncStatus)
+            SyncBanner(syncStatus, onRetry = viewModel::refresh)
             val current = log
             if (current == null || current.day != day) {
                 Loading()
@@ -221,7 +221,7 @@ fun NutritionScreen(
 
 @Composable
 private fun ActivityCard(eatenX100: Long, burnedX100: Long) {
-    Card(Modifier.fillMaxWidth()) {
+    OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row {
                 Text(Strings.burnedActive, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -242,7 +242,7 @@ private fun ActivityCard(eatenX100: Long, burnedX100: Long) {
 @Composable
 private fun SummaryCard(log: DayLog, onEditGoals: () -> Unit) {
     val goal = log.goal
-    Card(Modifier.fillMaxWidth().clickable(onClick = onEditGoals)) {
+    OdysseyCard(Modifier.fillMaxWidth(), onClick = onEditGoals, contentPadding = PaddingValues()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(formatWhole(log.total.kcalX100), style = MaterialTheme.typography.headlineMedium)
@@ -302,7 +302,7 @@ private fun Progress(eatenX100: Long, goal: Int) {
 
 @Composable
 private fun BodyWeightCard(latest: BodyWeightPoint?, unit: WeightUnit, today: LocalDate, onOpen: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+    OdysseyCard(Modifier.fillMaxWidth(), onClick = onOpen, contentPadding = PaddingValues()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -328,7 +328,7 @@ private fun MealCard(
     onAdd: () -> Unit,
     onEdit: (LoggedFood) -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth()) {
+    OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
         Column(Modifier.padding(vertical = 8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

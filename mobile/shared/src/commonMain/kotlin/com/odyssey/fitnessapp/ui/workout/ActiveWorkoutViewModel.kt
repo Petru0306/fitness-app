@@ -31,8 +31,18 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** What the previous workouts say about an exercise: shown as "last time" and as a suggestion. */
-data class ExerciseContext(val last: Performance?, val suggestion: Suggestion?)
+/**
+ * What the previous workouts say about an exercise: shown as "last time" and as a suggestion.
+ * [bestBeforeMilli]: the best estimated 1RM before this workout (kg x 1000), the bar for a record;
+ * null when there is nothing to beat yet.
+ */
+data class ExerciseContext(val last: Performance?, val suggestion: Suggestion?, val bestBeforeMilli: Long? = null)
+
+/** How the workout screen is left: to the summary of a finished workout, or simply closed. */
+sealed interface WorkoutExit {
+    data class Finished(val sessionId: String) : WorkoutExit
+    data object Closed : WorkoutExit
+}
 
 /** The set being typed for an exercise; only stored once the user edits it (otherwise defaults apply). */
 data class SetInput(val weight: String, val reps: String, val warmup: Boolean, val error: String? = null)
@@ -101,7 +111,8 @@ class ActiveWorkoutViewModel(
                 )
                 Progression.suggest(recent.map { it.workingSets }, plan.sets, plan.repsMin, plan.repsMax, unit)
             }
-            _contexts.update { it + (exercise.exerciseId to ExerciseContext(last, suggestion)) }
+            val best = workouts.bestEstimatedBefore(exercise.exerciseId, workout.id, workout.startedAt)
+            _contexts.update { it + (exercise.exerciseId to ExerciseContext(last, suggestion, best)) }
         }
     }
 
@@ -192,19 +203,35 @@ class ActiveWorkoutViewModel(
         }
     }
 
+    private val _exit = MutableStateFlow<WorkoutExit?>(null)
+
+    /** Set once the workout is finished or discarded: where to go next. */
+    val exit: StateFlow<WorkoutExit?> = _exit.asStateFlow()
+
+    /**
+     * True from the moment finish/discard is asked: the workout disappears from the database before
+     * [exit] is known, and the screen must not close itself in between.
+     */
+    var leaving = false
+        private set
+
     fun finish(workoutId: String) {
+        leaving = true
         viewModelScope.launch {
             restTimer.skip()
-            workouts.finish(workoutId)
+            val kept = workouts.finish(workoutId)
             sync.requestSync()
+            _exit.value = if (kept) WorkoutExit.Finished(workoutId) else WorkoutExit.Closed
         }
     }
 
     fun discard(workoutId: String) {
+        leaving = true
         viewModelScope.launch {
             restTimer.skip()
             workouts.delete(workoutId)
             sync.requestSync()
+            _exit.value = WorkoutExit.Closed
         }
     }
 

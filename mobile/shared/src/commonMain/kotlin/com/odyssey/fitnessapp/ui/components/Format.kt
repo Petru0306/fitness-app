@@ -33,6 +33,13 @@ fun Duration.clock(): String {
     return if (h > 0) "$h:$mm:$ss" else "$m:$ss"
 }
 
+/** "12 450": whole numbers with a thin space between thousands (Romanian style). */
+fun groupThousands(value: Long): String {
+    val digits = kotlin.math.abs(value).toString()
+    val grouped = digits.reversed().chunked(3).joinToString("\u202F").reversed()
+    return if (value < 0) "-$grouped" else grouped
+}
+
 /** "1 h 5 min" / "42 min" */
 fun Duration.humanize(): String {
     val minutes = inWholeMinutes.coerceAtLeast(0)

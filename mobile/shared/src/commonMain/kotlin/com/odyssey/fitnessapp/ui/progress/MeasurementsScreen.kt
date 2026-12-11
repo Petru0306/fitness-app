@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.progress
 
+import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -158,7 +158,7 @@ fun MeasurementsScreen(
         val all = series.orEmpty()
         LazyColumn(contentPadding = PaddingValues(bottom = 88.dp), modifier = Modifier.fillMaxSize().padding(padding)) {
             if (series != null && all.none { it.points.isNotEmpty() }) {
-                item { EmptyState(Strings.noMeasurements) }
+                item { EmptyState(Strings.noMeasurements, title = Strings.noMeasurementsTitle, art = AppIcons.Ruler) }
             }
             items(all.filter { !it.type.custom }, key = { it.type.id }) { s ->
                 SeriesRow(s, MeasurementDisplay.of(s.type.unit, unit), today) { onOpenType(s.type.id) }
@@ -346,10 +346,10 @@ fun MeasurementTypeScreen(viewModel: MeasurementsViewModel, typeId: String, onBa
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             if (series.points.isEmpty()) {
-                item { EmptyState(Strings.noMeasurements) }
+                item { EmptyState(Strings.noMeasurements, title = Strings.noMeasurementsTitle, art = AppIcons.Ruler) }
             } else {
                 item {
-                    Card(Modifier.fillMaxWidth()) {
+                    OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
                         TrendChart(
                             points = series.points.map { TrendPoint(it.day, display.fromE4(it.valueE4)) },
                             start = series.points.first().day,

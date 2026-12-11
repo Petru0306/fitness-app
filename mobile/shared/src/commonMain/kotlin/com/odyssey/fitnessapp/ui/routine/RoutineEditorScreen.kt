@@ -1,5 +1,7 @@
 package com.odyssey.fitnessapp.ui.routine
 
+import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import com.odyssey.fitnessapp.ui.theme.Palette
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -135,10 +135,11 @@ private fun EditorExerciseCard(
     onRemove: () -> Unit,
     onInfo: () -> Unit,
 ) {
-    Card(
-        colors = if (highlighted) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-        else CardDefaults.cardColors(),
-        modifier = Modifier.fillMaxWidth(),
+    OdysseyCard(
+        Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(),
+        // Superset members in Aegean: the group reads as one block.
+        color = if (highlighted) MaterialTheme.colorScheme.secondaryContainer else Palette.Plank,
     ) {
         Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

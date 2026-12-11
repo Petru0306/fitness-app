@@ -1,35 +1,70 @@
 package com.odyssey.fitnessapp.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val Accent = Color(0xFF2F6BFF)
-private val AccentDark = Color(0xFF8FB0FF)
-
-private val LightColors = lightColorScheme(
-    primary = Accent,
-    onPrimary = Color.White,
-    secondary = Color(0xFF4E5B73),
-    background = Color(0xFFF7F8FA),
-    surface = Color.White,
+/**
+ * One theme, dark: the app is used under gym lights and at night, and its look is the night sea.
+ * Material's roles are filled from [Palette], so stock components already follow the design;
+ * the app's own components live in ui/components.
+ */
+private val Scheme = darkColorScheme(
+    primary = Palette.Bronze,
+    onPrimary = Palette.BronzeInk,
+    primaryContainer = Palette.BronzeShadow,
+    onPrimaryContainer = Palette.BronzeLight,
+    inversePrimary = Palette.BronzeDeep,
+    secondary = Palette.Aegean,
+    onSecondary = Palette.Abyss,
+    secondaryContainer = Palette.AegeanShadow,
+    onSecondaryContainer = Palette.AegeanPale,
+    tertiary = Palette.Ochre,
+    onTertiary = Palette.Abyss,
+    tertiaryContainer = Palette.OchreShadow,
+    onTertiaryContainer = Palette.Ochre,
+    error = Palette.Blood,
+    onError = Palette.Abyss,
+    errorContainer = Palette.BloodShadow,
+    onErrorContainer = Palette.Blood,
+    background = Palette.Abyss,
+    onBackground = Palette.Marble,
+    surface = Palette.Abyss,
+    onSurface = Palette.Marble,
+    surfaceVariant = Palette.Plank,
+    onSurfaceVariant = Palette.Mist,
+    surfaceTint = Color.Transparent,
+    surfaceBright = Palette.Rope,
+    surfaceDim = Palette.Abyss,
+    surfaceContainerLowest = Palette.Abyss,
+    surfaceContainerLow = Palette.Deep,
+    surfaceContainer = Palette.Hull,
+    surfaceContainerHigh = Palette.HullHigh,
+    surfaceContainerHighest = Palette.Plank,
+    inverseSurface = Palette.Marble,
+    inverseOnSurface = Palette.Abyss,
+    outline = Palette.Stone,
+    outlineVariant = Palette.Rope,
+    scrim = Color.Black,
 )
 
-private val DarkColors = darkColorScheme(
-    primary = AccentDark,
-    onPrimary = Color(0xFF0B1B44),
-    secondary = Color(0xFFB7C3DA),
-    background = Color(0xFF0F1115),
-    surface = Color(0xFF171A20),
+private val OdysseyShapes = Shapes(
+    extraSmall = RoundedCornerShape(Radius.sm),
+    small = RoundedCornerShape(Radius.sm),
+    medium = RoundedCornerShape(Radius.lg),
+    large = RoundedCornerShape(Radius.lg),
+    extraLarge = RoundedCornerShape(Radius.xl),
 )
 
 @Composable
 fun FitnessTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
+        colorScheme = Scheme,
+        typography = odysseyTypography(),
+        shapes = OdysseyShapes,
         content = content,
     )
 }

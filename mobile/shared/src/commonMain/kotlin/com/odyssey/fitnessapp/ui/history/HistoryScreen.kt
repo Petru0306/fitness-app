@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.history
 
+import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -29,6 +29,7 @@ import com.odyssey.fitnessapp.data.repository.ProfileRepository
 import com.odyssey.fitnessapp.data.repository.WorkoutRepository
 import com.odyssey.fitnessapp.domain.WeightUnit
 import com.odyssey.fitnessapp.ui.Strings
+import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.EmptyState
 import com.odyssey.fitnessapp.ui.components.Loading
@@ -55,7 +56,7 @@ fun HistoryScreen(viewModel: HistoryViewModel, onOpen: (String) -> Unit, onBack:
         when (val list = entries) {
             null -> Loading(Modifier.padding(padding))
             else -> if (list.isEmpty()) {
-                EmptyState(Strings.noHistory, Modifier.padding(padding))
+                EmptyState(Strings.noHistory, Modifier.padding(padding), title = Strings.noHistoryTitle, art = AppIcons.History)
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(16.dp),
@@ -71,7 +72,7 @@ fun HistoryScreen(viewModel: HistoryViewModel, onOpen: (String) -> Unit, onBack:
 
 @Composable
 private fun HistoryCard(entry: HistoryEntry, unit: WeightUnit, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    OdysseyCard(Modifier.fillMaxWidth(), onClick = onClick, contentPadding = PaddingValues()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(entry.routineName ?: Strings.freeWorkout, style = MaterialTheme.typography.titleMedium)
             Text(entry.startedAt.longDateTime(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)

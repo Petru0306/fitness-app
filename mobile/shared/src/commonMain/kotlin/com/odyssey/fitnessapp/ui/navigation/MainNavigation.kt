@@ -5,6 +5,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.unit.dp
+import com.odyssey.fitnessapp.ui.components.rememberHaptics
+import com.odyssey.fitnessapp.ui.progress.JourneyScreen
+import com.odyssey.fitnessapp.ui.progress.JourneyViewModel
+import com.odyssey.fitnessapp.ui.theme.Motion
+import com.odyssey.fitnessapp.ui.theme.Odyssey
+import com.odyssey.fitnessapp.ui.theme.Palette
+import com.odyssey.fitnessapp.ui.workout.WorkoutSummaryScreen
+import com.odyssey.fitnessapp.ui.workout.WorkoutSummaryViewModel
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,17 +109,36 @@ fun MainNavigation(container: AppContainer) {
     val destination = backStack?.destination
     val onTab = tabs.any { tab -> destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true }
 
+    val haptics = rememberHaptics()
     Scaffold(
         bottomBar = {
-            if (onTab) {
-                NavigationBar {
-                    tabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true,
-                            onClick = { navController.openTab(tab.route) },
-                            icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
-                        )
+            AnimatedVisibility(
+                visible = onTab,
+                enter = slideInVertically(tween(Motion.MEDIUM, easing = Motion.Settle)) { it } + fadeIn(tween(Motion.MEDIUM)),
+                exit = slideOutVertically(tween(Motion.FAST, easing = Motion.Leave)) { it } + fadeOut(tween(Motion.FAST)),
+            ) {
+                Column {
+                    HorizontalDivider(color = Odyssey.hairline)
+                    NavigationBar(containerColor = Palette.Deep, tonalElevation = 0.dp) {
+                        tabs.forEach { tab ->
+                            val selected = destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    if (!selected) haptics.tick()
+                                    navController.openTab(tab.route)
+                                },
+                                icon = { Icon(tab.icon, contentDescription = null) },
+                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Palette.Bronze,
+                                    selectedTextColor = Palette.Marble,
+                                    indicatorColor = Palette.BronzeShadow,
+                                    unselectedIconColor = Palette.Fog,
+                                    unselectedTextColor = Palette.Fog,
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -108,6 +148,11 @@ fun MainNavigation(container: AppContainer) {
             navController = navController,
             startDestination = WorkoutTab,
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            // Screens arrive with a short fade and a small push from the side; tabs only fade.
+            enterTransition = { fadeIn(tween(Motion.MEDIUM)) + slideInHorizontally(tween(Motion.MEDIUM, easing = Motion.Settle)) { it / 12 } },
+            exitTransition = { fadeOut(tween(Motion.FAST)) },
+            popEnterTransition = { fadeIn(tween(Motion.MEDIUM)) },
+            popExitTransition = { fadeOut(tween(Motion.FAST)) + slideOutHorizontally(tween(Motion.MEDIUM, easing = Motion.Leave)) { it / 12 } },
         ) {
             composable<WorkoutTab> {
                 WorkoutHomeScreen(
@@ -176,6 +221,20 @@ fun MainNavigation(container: AppContainer) {
                     onOpenBodyWeight = { navController.navigate(BodyWeightRoute) },
                     onOpenMeasurements = { navController.navigate(MeasurementsRoute) },
                     onOpenPhotos = { navController.navigate(PhotosRoute) },
+                    onOpenJourney = { navController.navigate(JourneyRoute) },
+                )
+            }
+            composable<JourneyRoute> {
+                JourneyScreen(
+                    viewModel = viewModel { JourneyViewModel(container.workouts) },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<WorkoutSummaryRoute> { entry ->
+                val route = entry.toRoute<WorkoutSummaryRoute>()
+                WorkoutSummaryScreen(
+                    viewModel = viewModel { WorkoutSummaryViewModel(route.sessionId, container.workouts, container.profile) },
+                    onDone = { navController.popBackStack() },
                 )
             }
             composable<HistoryRoute> {
@@ -254,6 +313,11 @@ fun MainNavigation(container: AppContainer) {
                         )
                     },
                     mediaUrls = container.exercises::mediaUrls,
+                    onFinished = { sessionId ->
+                        navController.navigate(WorkoutSummaryRoute(sessionId)) {
+                            popUpTo<ActiveWorkoutRoute> { inclusive = true }
+                        }
+                    },
                     onClose = { navController.popBackStack() },
                 )
             }

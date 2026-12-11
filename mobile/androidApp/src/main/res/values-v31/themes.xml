@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ draws its own splash screen: the helmet on the app's background. -->
+    <style name="Theme.Odyssey" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/odyssey_abyss</item>
+        <item name="android:colorBackground">@color/odyssey_abyss</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBackground">@color/odyssey_abyss</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>
