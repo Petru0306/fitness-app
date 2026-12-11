@@ -18,6 +18,7 @@ import com.odyssey.fitnessapp.AppContainer
 import com.odyssey.fitnessapp.data.auth.AuthState
 import com.odyssey.fitnessapp.ui.auth.LoginScreen
 import com.odyssey.fitnessapp.ui.auth.LoginViewModel
+import com.odyssey.fitnessapp.ui.components.dismissKeyboardOnTap
 import com.odyssey.fitnessapp.ui.navigation.MainNavigation
 import com.odyssey.fitnessapp.ui.theme.FitnessTheme
 
@@ -34,25 +35,31 @@ fun App(container: AppContainer) {
             .build()
     }
     FitnessTheme {
-        val authState by container.auth.state.collectAsStateWithLifecycle()
-        LaunchedEffect(container) {
-            if (container.auth.state.value == AuthState.Unknown) container.auth.restore()
+        // Every screen: a tap outside the text fields closes the keyboard.
+        Box(Modifier.fillMaxSize().dismissKeyboardOnTap()) { Content(container) }
+    }
+}
+
+@Composable
+private fun Content(container: AppContainer) {
+    val authState by container.auth.state.collectAsStateWithLifecycle()
+    LaunchedEffect(container) {
+        if (container.auth.state.value == AuthState.Unknown) container.auth.restore()
+    }
+    when (val state = authState) {
+        AuthState.Unknown -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
         }
-        when (val state = authState) {
-            AuthState.Unknown -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+        AuthState.SignedOut, AuthState.SessionExpired -> LoginScreen(
+            viewModel = viewModel { LoginViewModel(container.auth, container.sync) },
+            sessionExpired = state == AuthState.SessionExpired,
+        )
+        is AuthState.SignedIn -> {
+            LaunchedEffect(Unit) {
+                container.restTimer.restore()
+                container.sync.requestSync()
             }
-            AuthState.SignedOut, AuthState.SessionExpired -> LoginScreen(
-                viewModel = viewModel { LoginViewModel(container.auth, container.sync) },
-                sessionExpired = state == AuthState.SessionExpired,
-            )
-            is AuthState.SignedIn -> {
-                LaunchedEffect(Unit) {
-                    container.restTimer.restore()
-                    container.sync.requestSync()
-                }
-                MainNavigation(container)
-            }
+            MainNavigation(container)
         }
     }
 }
