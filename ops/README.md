@@ -73,3 +73,11 @@ java -Djava.awt.headless=true ops/branding/RenderIcon.java [preview] # iosApp/..
 ```
 
 Nu edita de mână fișierele generate. Fontul Inter e sub licența OFL (`mobile/licenses/Inter-OFL.txt`).
+
+## APK Android (release)
+
+- Build (din `mobile/`): `./gradlew -Pkotlin.compiler.execution.strategy=in-process :androidApp:assembleRelease` → `mobile/androidApp/build/outputs/apk/release/androidApp-release.apk`. Varianta release vorbește cu `https://fitness.tail622837.ts.net`; cea de debug rămâne pentru emulator (`10.0.2.2:8081`).
+- Semnare: cheia e în `~/.config/fitness-release/` (`odyssey-release.jks` + `signing.properties` cu parolele, `700`/`600`, în afara git-ului; altă cale prin `ODYSSEY_SIGNING_PROPERTIES`). Fără fișier, APK-ul iese nesemnat. Amprenta certificatului (SHA-256): `9C:EF:69:72:0A:3A:7A:0E:C6:6B:A1:3B:FA:72:8D:A2:C6:4B:6E:1D:17:27:F6:4D:7F:6C:D6:80:EB:DC:E1:96`.
+- **Directorul trebuie copiat și în afara serverului.** Fără aceeași cheie, o versiune nouă nu se instalează peste cea veche (trebuie dezinstalată, cu pierderea datelor nesincronizate).
+- Actualizare: mărește `versionCode` (și `versionName`) în `mobile/androidApp/build.gradle.kts`, reconstruiește, instalează peste.
+- Instalare: copiază APK-ul pe telefon și deschide-l (permite „Instalează aplicații necunoscute”), sau `adb install -r androidApp-release.apk`. Contul nou cere emailul în `REGISTRATION_ALLOWLIST` (`.env`) + repornirea backend-ului.
