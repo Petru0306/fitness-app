@@ -14,6 +14,7 @@ import com.odyssey.fitnessapp.domain.Nutrients
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -26,6 +27,8 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -35,7 +38,9 @@ class MealScanRepositoryTest {
 
     /** What the server answers to POST /api/meals/scan: a body, or an error status. */
     private var answer: Any = HttpStatusCode.ServiceUnavailable
-    private var sent: ByteArray? = null
+    /** The multipart body of the last request, as text (the photo bytes in it are ASCII here). */
+    private var sent: String? = null
+    private var sentType: String? = null
 
     /** Marks pictures as "prepared" so the test sees the phone never sends the original. */
     private val images = object : ImageProcessor {
@@ -49,7 +54,8 @@ class MealScanRepositoryTest {
     }
 
     private fun api() = FitnessApi("http://test", tokenProvider = { "token" }, engine = MockEngine { request ->
-        sent = (request.body as io.ktor.http.content.OutgoingContent.ByteArrayContent).bytes()
+        sent = request.body.toByteArray().decodeToString()
+        sentType = request.body.contentType?.toString()
         when (val a = answer) {
             is MealScanResponseDto -> respond(ApiJson.encodeToString(a), HttpStatusCode.OK,
                 headersOf(HttpHeaders.ContentType, "application/json"))
@@ -61,6 +67,7 @@ class MealScanRepositoryTest {
 
     @Test
     fun estimatesBecomeExactValuesAndTheSentPhotoIsThePreparedOne() = runTest {
+        val repo = MealScanRepository(api(), images)
         answer = MealScanResponseDto(
             listOf(
                 ScannedFoodDto("orez alb fiert", 180.46, 130.0, 2.7, 28.2, 0.3),
@@ -69,9 +76,14 @@ class MealScanRepositoryTest {
             note = "Porția e aproximativă.",
             remainingToday = 4,
         )
-        val outcome = MealScanRepository(api(), images).scan(byteArrayOf(1, 2, 3))
+        val photo = repo.preparePhoto("JPG".encodeToByteArray())!!
+        assertContentEquals(byteArrayOf(9) + "JPG".encodeToByteArray(), photo)
+        val outcome = repo.estimate(photo, null)
 
-        assertContentEquals(byteArrayOf(9, 1, 2, 3), sent)
+        assertTrue(sentType!!.startsWith("multipart/form-data"))
+        assertTrue(sent!!.contains("name=photo") || sent!!.contains("name=\"photo\""), sent)
+        assertTrue(sent!!.contains("\u0009JPG"), "the prepared photo is sent")
+        assertFalse(sent!!.contains("name=\"description\"") || sent!!.contains("name=description"))
         val estimated = assertIs<ScanOutcome.Estimated>(outcome)
         assertEquals(listOf(ScannedFood("orez alb fiert", 180_46, Nutrients(130_00, 2_70, 28_20, 30))), estimated.foods)
         assertEquals("Porția e aproximativă.", estimated.note)
@@ -79,21 +91,41 @@ class MealScanRepositoryTest {
     }
 
     @Test
+    fun aDescriptionIsSentAsUtf8TextAloneOrWithThePhoto() = runTest {
+        val repo = MealScanRepository(api(), images)
+        answer = MealScanResponseDto(listOf(ScannedFoodDto("ciorbă de perișoare", 350.0, 55.0, 3.5, 4.0, 2.5)), remainingToday = 3)
+
+        val outcome = repo.estimate(null, "  o ciorbă de perișoare cu smântână  ")
+        assertEquals("ciorbă de perișoare", assertIs<ScanOutcome.Estimated>(outcome).foods.single().name)
+        assertTrue(sent!!.contains("text/plain; charset=UTF-8"), sent)
+        assertTrue(sent!!.contains("o ciorbă de perișoare cu smântână\r\n"), "trimmed, diacritics intact: $sent")
+        assertFalse(sent!!.contains("name=\"photo\"") || sent!!.contains("name=photo"))
+
+        repo.estimate("JPG".encodeToByteArray(), "fără sos")
+        assertTrue(sent!!.contains("JPG") && sent!!.contains("fără sos"))
+
+        sent = null
+        assertEquals(ScanOutcome.Rejected, repo.estimate(null, "   "), "nothing to analyse")
+        assertNull(sent, "and nothing sent")
+    }
+
+    @Test
     fun failuresMapToWhatTheUserCanDoAboutThem() = runTest {
         val repo = MealScanRepository(api(), images)
+        val photo = byteArrayOf(1)
         answer = HttpStatusCode.TooManyRequests
-        assertEquals(ScanOutcome.LimitReached, repo.scan(byteArrayOf(1)))
+        assertEquals(ScanOutcome.LimitReached, repo.estimate(photo, null))
         answer = HttpStatusCode.ServiceUnavailable
-        assertEquals(ScanOutcome.Unavailable, repo.scan(byteArrayOf(1)))
+        assertEquals(ScanOutcome.Unavailable, repo.estimate(photo, null))
         answer = HttpStatusCode.PayloadTooLarge
-        assertEquals(ScanOutcome.Rejected, repo.scan(byteArrayOf(1)))
+        assertEquals(ScanOutcome.Rejected, repo.estimate(photo, null))
         answer = HttpStatusCode.BadRequest
-        assertEquals(ScanOutcome.Rejected, repo.scan(byteArrayOf(1)))
+        assertEquals(ScanOutcome.Rejected, repo.estimate(null, "ceva"))
         answer = java.io.IOException("no route to host")
-        assertEquals(ScanOutcome.Offline, repo.scan(byteArrayOf(1)))
+        assertEquals(ScanOutcome.Offline, repo.estimate(photo, "ceva"))
         assertNull(repo.availability())
         answer = HttpStatusCode.Unauthorized
-        assertFailsWith<ApiException.Unauthorized> { repo.scan(byteArrayOf(1)) }
+        assertFailsWith<ApiException.Unauthorized> { repo.estimate(photo, null) }
     }
 
     @Test

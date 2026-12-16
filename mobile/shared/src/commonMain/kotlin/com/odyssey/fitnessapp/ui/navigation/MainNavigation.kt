@@ -58,9 +58,10 @@ import com.odyssey.fitnessapp.ui.nutrition.CustomFoodScreen
 import com.odyssey.fitnessapp.ui.nutrition.CustomFoodViewModel
 import com.odyssey.fitnessapp.ui.nutrition.FoodSearchScreen
 import com.odyssey.fitnessapp.ui.nutrition.FoodSearchViewModel
-import com.odyssey.fitnessapp.ui.nutrition.MealScanScreen
+import com.odyssey.fitnessapp.ui.nutrition.capture.CaptureStart
+import com.odyssey.fitnessapp.ui.nutrition.capture.MealCaptureScreen
+import com.odyssey.fitnessapp.ui.nutrition.capture.MealCaptureViewModel
 import com.odyssey.fitnessapp.ui.profile.HealthPrivacyScreen
-import com.odyssey.fitnessapp.ui.nutrition.MealScanViewModel
 import com.odyssey.fitnessapp.ui.nutrition.GoalPlannerScreen
 import com.odyssey.fitnessapp.ui.nutrition.GoalPlannerViewModel
 import com.odyssey.fitnessapp.ui.nutrition.GoalsScreen
@@ -173,6 +174,7 @@ fun MainNavigation(container: AppContainer) {
                 NutritionScreen(
                     viewModel = viewModel { NutritionViewModel(container.nutrition, container.bodyWeight, container.profile, container.sync, container.health) },
                     onAddFood = { day, meal -> navController.navigate(FoodSearchRoute(day.toString(), meal.wire)) },
+                    onScan = { day, meal -> navController.navigate(MealCaptureRoute(day.toString(), meal.wire, CaptureStart.CAMERA.wire)) },
                     onEditGoals = { navController.navigate(NutritionGoalsRoute) },
                     onOpenBodyWeight = { navController.navigate(BodyWeightRoute) },
                 )
@@ -184,29 +186,43 @@ fun MainNavigation(container: AppContainer) {
                         FoodSearchViewModel(LocalDate.parse(route.day), Meal.fromWire(route.meal), container.foods,
                             container.nutrition, container.auth, container.sync)
                     },
+                    onCapture = { start, meal -> navController.navigate(MealCaptureRoute(route.day, meal.wire, start.wire)) },
                     onNewFood = { navController.navigate(CustomFoodRoute()) },
-                    onScan = { navController.navigate(MealScanRoute(route.day, route.meal)) },
                     onEditFood = { navController.navigate(CustomFoodRoute(it)) },
                     onDone = { navController.popBackStack() },
                     onBack = { navController.popBackStack() },
                 )
             }
-            composable<MealScanRoute> { entry ->
-                val route = entry.toRoute<MealScanRoute>()
-                MealScanScreen(
+            composable<MealCaptureRoute>(
+                // The camera rises from below and sinks back, like a sheet.
+                enterTransition = { slideInVertically(tween(Motion.SLOW, easing = Motion.Settle)) { it / 6 } + fadeIn(tween(Motion.MEDIUM)) },
+                popExitTransition = { slideOutVertically(tween(Motion.MEDIUM, easing = Motion.Leave)) { it / 6 } + fadeOut(tween(Motion.FAST)) },
+            ) { entry ->
+                val route = entry.toRoute<MealCaptureRoute>()
+                MealCaptureScreen(
                     viewModel = viewModel {
-                        MealScanViewModel(LocalDate.parse(route.day), Meal.fromWire(route.meal), container.mealScans,
-                            container.nutrition, container.auth, container.sync)
+                        MealCaptureViewModel(LocalDate.parse(route.day), Meal.fromWire(route.meal), CaptureStart.fromWire(route.start),
+                            container.mealScans, container.foods, container.nutrition, container.auth, container.sync)
                     },
-                    // Back to the day, past the food search the scan was opened from.
+                    // Back to the day, past the "add food" screen the capture may have been opened from.
                     onDone = { navController.popBackStack<NutritionTab>(inclusive = false) },
-                    onBack = { navController.popBackStack() },
+                    onClose = { navController.popBackStack() },
+                    onSearchInstead = { meal ->
+                        if (navController.previousBackStackEntry?.destination?.hasRoute(FoodSearchRoute::class) == true) {
+                            navController.popBackStack()
+                        } else {
+                            navController.navigate(FoodSearchRoute(route.day, meal.wire)) {
+                                popUpTo<MealCaptureRoute> { inclusive = true }
+                            }
+                        }
+                    },
+                    onCreateFood = { name, brand -> navController.navigate(CustomFoodRoute(name = name, brand = brand)) },
                 )
             }
             composable<CustomFoodRoute> { entry ->
                 val route = entry.toRoute<CustomFoodRoute>()
                 CustomFoodScreen(
-                    viewModel = viewModel { CustomFoodViewModel(route.foodId, container.foods, container.sync) },
+                    viewModel = viewModel { CustomFoodViewModel(route.foodId, container.foods, container.sync, route.name, route.brand) },
                     onDone = { navController.popBackStack() },
                 )
             }

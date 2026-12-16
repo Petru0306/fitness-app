@@ -1,6 +1,37 @@
 package com.odyssey.fitnessapp.ui.nutrition
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import com.odyssey.fitnessapp.ui.components.rememberHaptics
+import com.odyssey.fitnessapp.ui.nutrition.capture.CaptureStart
+import com.odyssey.fitnessapp.ui.nutrition.capture.ViewfinderCorners
+import com.odyssey.fitnessapp.ui.nutrition.capture.scanSweep
+import com.odyssey.fitnessapp.ui.theme.Motion
+import com.odyssey.fitnessapp.ui.theme.Palette
+import com.odyssey.fitnessapp.ui.theme.Radius
+import com.odyssey.fitnessapp.ui.theme.Space
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -69,12 +100,20 @@ sealed interface SearchState {
 @OptIn(ExperimentalCoroutinesApi::class)
 class FoodSearchViewModel(
     val day: LocalDate,
-    val meal: Meal,
+    initialMeal: Meal,
     private val foods: FoodRepository,
     private val nutrition: NutritionRepository,
     private val auth: AuthRepository,
     private val sync: SyncCoordinator,
 ) : ViewModel() {
+    private val _meal = MutableStateFlow(initialMeal)
+    /** The meal new foods go to; the capture flow opens on it too. */
+    val meal: StateFlow<Meal> = _meal.asStateFlow()
+
+    fun setMeal(meal: Meal) {
+        _meal.value = meal
+    }
+
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
@@ -123,12 +162,17 @@ class FoodSearchViewModel(
 
 private data class Picked(val food: FoodItem, val gramsX100: Long)
 
+/**
+ * Adding food to a meal. The camera comes first — a photo of the meal, read by the AI — then a
+ * description in words, a barcode, and last the classic search (with recent and own foods). As
+ * soon as the search field is used, the capture options fold away to make room for results.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FoodSearchScreen(
     viewModel: FoodSearchViewModel,
+    onCapture: (CaptureStart, Meal) -> Unit,
     onNewFood: () -> Unit,
-    onScan: () -> Unit,
     onEditFood: (String) -> Unit,
     onDone: () -> Unit,
     onBack: () -> Unit,
@@ -137,28 +181,75 @@ fun FoodSearchScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val recent by viewModel.recent.collectAsStateWithLifecycle()
     val myFoods by viewModel.myFoods.collectAsStateWithLifecycle()
+    val meal by viewModel.meal.collectAsStateWithLifecycle()
     var picked by remember { mutableStateOf<Picked?>(null) }
+    var searchFocused by remember { mutableStateOf(false) }
+    val searching = searchFocused || query.isNotEmpty()
+    val focus = LocalFocusManager.current
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(Strings.mealName(viewModel.meal)) },
+                title = { Text(Strings.addTo(meal)) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
-                    IconButton(onClick = onScan) { Icon(AppIcons.PhotoCamera, contentDescription = Strings.scanMeal) }
                     IconButton(onClick = onNewFood) { Icon(AppIcons.Add, contentDescription = Strings.newFood) }
                 },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+            AnimatedVisibility(
+                visible = !searching,
+                enter = expandVertically(tween(Motion.SLOW, easing = Motion.Settle)) + fadeIn(tween(Motion.SLOW)),
+                exit = shrinkVertically(tween(Motion.MEDIUM, easing = Motion.Leave)) + fadeOut(tween(Motion.FAST)),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(Space.sm),
+                    modifier = Modifier.padding(horizontal = Space.md).padding(bottom = Space.xs),
+                ) {
+                    MealChipRow(meal, viewModel::setMeal)
+                    CaptureHeroCard(onClick = { onCapture(CaptureStart.CAMERA, meal) })
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        CaptureTile(
+                            icon = AppIcons.Notes,
+                            title = Strings.describeTitle,
+                            text = Strings.describeText,
+                            onClick = { onCapture(CaptureStart.DESCRIBE, meal) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        CaptureTile(
+                            icon = AppIcons.Barcode,
+                            title = Strings.barcodeTitle,
+                            text = Strings.barcodeText,
+                            onClick = { onCapture(CaptureStart.BARCODE, meal) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Text(
+                        Strings.orSearch.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = Space.xs),
+                    )
+                }
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = viewModel::setQuery,
                 placeholder = { Text(Strings.searchFood) },
                 leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searching) {
+                        IconButton(onClick = { viewModel.setQuery(""); focus.clearFocus() }) {
+                            Icon(AppIcons.Close, contentDescription = Strings.close)
+                        }
+                    }
+                },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(Radius.lg),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.xs)
+                    .onFocusChanged { searchFocused = it.isFocused },
             )
             when (val s = state) {
                 SearchState.Searching -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -167,13 +258,13 @@ fun FoodSearchScreen(
                         Text(
                             if (s.result.offline) Strings.searchOffline else Strings.searchPartial,
                             style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs),
                         )
                     }
                 }
                 SearchState.Idle -> Unit
             }
-            LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), modifier = Modifier.fillMaxSize()) {
+            LazyColumn(contentPadding = PaddingValues(bottom = Space.md), modifier = Modifier.fillMaxSize()) {
                 when (val s = state) {
                     is SearchState.Done -> {
                         if (s.result.foods.isEmpty()) item { EmptyState(Strings.noFoodResults) }
@@ -183,7 +274,7 @@ fun FoodSearchScreen(
                     }
                     SearchState.Searching -> Unit
                     SearchState.Idle -> {
-                        if (recent.isEmpty() && myFoods.isEmpty()) item { EmptyState(Strings.searchHint) }
+                        if (recent.isEmpty() && myFoods.isEmpty() && searching) item { EmptyState(Strings.searchHint) }
                         section(Strings.recentFoods, recent.isNotEmpty())
                         items(recent, key = { "recent-" + it.food.id }) { r ->
                             FoodRow(r.food, grams = r.lastGramsX100, onClick = { picked = Picked(r.food, r.lastGramsX100) })
@@ -210,14 +301,86 @@ fun FoodSearchScreen(
             servingGramsX100 = food.servingGramsX100,
             servingLabel = food.servingLabel,
             initialGramsX100 = grams,
-            initialMeal = viewModel.meal,
+            initialMeal = meal,
             confirmLabel = Strings.add,
-            onConfirm = { meal, g ->
+            onConfirm = { m, g ->
                 picked = null
-                viewModel.log(food, meal, g, onDone)
+                viewModel.log(food, m, g, onDone)
             },
             onDismiss = { picked = null },
         )
+    }
+}
+
+@Composable
+private fun MealChipRow(meal: Meal, onPick: (Meal) -> Unit) {
+    val haptics = rememberHaptics()
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        Meal.entries.forEach { m ->
+            FilterChip(
+                selected = m == meal,
+                onClick = { if (m != meal) haptics.tick(); onPick(m) },
+                label = { Text(Strings.mealName(m)) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = Palette.BronzeShadow,
+                    selectedLabelColor = Palette.BronzeLight,
+                ),
+            )
+        }
+    }
+}
+
+/** The main way in: a hero card with a live little viewfinder sweeping over a plate. */
+@Composable
+private fun CaptureHeroCard(onClick: () -> Unit) {
+    OdysseyCard(Modifier.fillMaxWidth(), onClick = onClick, hero = true, contentPadding = PaddingValues(Space.lg)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Palette.BronzeShadow)
+                        .padding(horizontal = Space.xs, vertical = 2.dp),
+                ) {
+                    Icon(AppIcons.Sparkle, contentDescription = null, tint = Palette.BronzeLight, modifier = Modifier.size(12.dp))
+                    Spacer(Modifier.size(Space.xxs))
+                    Text(Strings.aiBadge, style = MaterialTheme.typography.labelSmall, color = Palette.BronzeLight)
+                }
+                Spacer(Modifier.height(Space.sm))
+                Text(Strings.capturePhotoTitle, style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(Space.xxs))
+                Text(Strings.capturePhotoText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.size(Space.md))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(96.dp).clip(RoundedCornerShape(Radius.lg)).background(Palette.Deep)
+                    .scanSweep(periodMs = 2_600, gridStep = 12.dp),
+            ) {
+                Icon(AppIcons.PhotoCamera, contentDescription = null, tint = Palette.Bronze, modifier = Modifier.size(36.dp))
+                ViewfinderCorners(Modifier.fillMaxSize().padding(Space.xs), stroke = 2.dp, length = 16.dp, radius = 8.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaptureTile(
+    icon: ImageVector,
+    title: String,
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OdysseyCard(modifier, onClick = onClick) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(40.dp).clip(CircleShape).background(Palette.AegeanShadow),
+        ) {
+            Icon(icon, contentDescription = null, tint = Palette.Aegean, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.height(Space.sm))
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

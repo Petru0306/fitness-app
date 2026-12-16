@@ -5,11 +5,11 @@ import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import java.util.List;
 
 /**
- * What the vision model returns for a meal photo (its JSON schema is derived from these records).
+ * What the model returns for a meal (photo and/or description) (its JSON schema is derived from these records).
  * Estimates only: the user reviews and corrects every value before anything is logged.
  */
 public record ScannedMeal(
-        @JsonPropertyDescription("Every distinct food or drink visible, one entry each. Empty if the photo shows no food.")
+        @JsonPropertyDescription("Every distinct food or drink of the meal, one entry each. Empty if there is no food.")
         List<Item> foods,
         @JsonPropertyDescription("One short sentence in Romanian for the user, e.g. what was hard to estimate; empty if nothing to add.")
         String note) {

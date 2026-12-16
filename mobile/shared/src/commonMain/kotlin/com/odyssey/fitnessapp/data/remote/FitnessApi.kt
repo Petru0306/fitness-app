@@ -13,9 +13,12 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.put
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
@@ -178,15 +181,42 @@ class FitnessApi(
         authorized { token -> client.get("$baseUrl/api/meals/scan") { bearerAuth(token) } }.bodyOrThrow()
     }
 
-    /** Sends a meal photo for AI estimates. 429 = today's allowance is used up, 503 = scanning unavailable. */
-    suspend fun scanMeal(jpeg: ByteArray): MealScanResponseDto = call {
+    /**
+     * Sends a meal photo, a description of the meal, or both, for AI estimates (one counts against
+     * the daily allowance). 429 = today's allowance is used up, 503 = scanning unavailable.
+     */
+    suspend fun estimateMeal(jpeg: ByteArray?, description: String?): MealScanResponseDto {
+        require(jpeg != null || !description.isNullOrBlank()) { "A photo or a description is required" }
+        return call { estimateMealRequest(jpeg, description) }
+    }
+
+    private suspend fun estimateMealRequest(jpeg: ByteArray?, description: String?): MealScanResponseDto =
         authorized { token ->
             client.post("$baseUrl/api/meals/scan") {
                 bearerAuth(token)
-                contentType(ContentType.Image.JPEG)
-                setBody(jpeg)
+                setBody(MultiPartFormDataContent(formData {
+                    if (jpeg != null) {
+                        append("photo", jpeg, Headers.build {
+                            append(HttpHeaders.ContentType, ContentType.Image.JPEG.toString())
+                            append(HttpHeaders.ContentDisposition, "filename=\"meal.jpg\"")
+                        })
+                    }
+                    if (!description.isNullOrBlank()) {
+                        // Explicit charset: without it the server would read the part as ISO-8859-1.
+                        append("description", description, Headers.build {
+                            append(HttpHeaders.ContentType, "text/plain; charset=UTF-8")
+                        })
+                    }
+                }))
             }
         }.bodyOrThrow()
+
+    /** The product with this barcode (digits only). */
+    suspend fun lookupBarcode(barcode: String): BarcodeLookupDto {
+        require(barcode.isNotEmpty() && barcode.all { it in '0'..'9' }) { "A barcode is digits only" }
+        return call {
+            authorized { token -> client.get("$baseUrl/api/foods/barcode/$barcode") { bearerAuth(token) } }.bodyOrThrow()
+        }
     }
 
     /**

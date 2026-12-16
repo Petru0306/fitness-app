@@ -16,6 +16,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExtendedFloatingActionButton
+import com.odyssey.fitnessapp.ui.components.rememberHaptics
+import com.odyssey.fitnessapp.ui.theme.Palette
+import com.odyssey.fitnessapp.ui.theme.Space
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -125,6 +134,12 @@ class NutritionViewModel(
     }
 
     fun refresh() = sync.requestSync()
+
+    /** The meal a quick scan goes to: by the time of day now. */
+    fun suggestedMeal(): Meal {
+        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        return Meal.suggestedAt(now.hour, now.minute)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,6 +147,7 @@ class NutritionViewModel(
 fun NutritionScreen(
     viewModel: NutritionViewModel,
     onAddFood: (day: LocalDate, meal: Meal) -> Unit,
+    onScan: (day: LocalDate, meal: Meal) -> Unit,
     onEditGoals: () -> Unit,
     onOpenBodyWeight: () -> Unit,
 ) {
@@ -143,8 +159,22 @@ fun NutritionScreen(
     val burned by viewModel.burned.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<LoggedFood?>(null) }
     val today = viewModel.today()
+    val listState = rememberLazyListState()
+    val haptics = rememberHaptics()
 
     Scaffold(
+        floatingActionButton = {
+            // The quickest way to log a meal: straight to the camera, into the meal of this hour.
+            ExtendedFloatingActionButton(
+                onClick = { haptics.confirm(); onScan(day, viewModel.suggestedMeal()) },
+                expanded = !listState.canScrollBackward,
+                icon = { Icon(AppIcons.PhotoCamera, contentDescription = null) },
+                text = { Text(Strings.scanMeal) },
+                containerColor = Palette.Bronze,
+                contentColor = Palette.BronzeInk,
+                shape = RoundedCornerShape(50),
+            )
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -172,8 +202,10 @@ fun NutritionScreen(
                 return@Column
             }
             LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                state = listState,
+                // Room at the end for the scan button floating over the last card.
+                contentPadding = PaddingValues(start = Space.md, end = Space.md, top = Space.md, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(Space.sm),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item { SummaryCard(current, onEditGoals) }
@@ -188,6 +220,7 @@ fun NutritionScreen(
                             entries = current.meals[meal].orEmpty(),
                             totals = current.mealTotals[meal] ?: NutritionTotals.ZERO,
                             onAdd = { onAddFood(day, meal) },
+                            onScan = { onScan(day, meal) },
                             onEdit = { editing = it },
                         )
                     }
@@ -326,6 +359,7 @@ private fun MealCard(
     entries: List<LoggedFood>,
     totals: NutritionTotals,
     onAdd: () -> Unit,
+    onScan: () -> Unit,
     onEdit: (LoggedFood) -> Unit,
 ) {
     OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
@@ -375,9 +409,15 @@ private fun MealCard(
                 )
             }
             Spacer(Modifier.height(4.dp))
-            TextButton(onClick = onAdd, modifier = Modifier.padding(horizontal = 8.dp)) {
-                Icon(AppIcons.Add, contentDescription = null)
-                Text(Strings.addFood, Modifier.padding(start = 4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
+                TextButton(onClick = onAdd, modifier = Modifier.weight(1f, fill = false)) {
+                    Icon(AppIcons.Add, contentDescription = null)
+                    Text(Strings.addFood, Modifier.padding(start = 4.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onScan) {
+                    Icon(AppIcons.PhotoCamera, contentDescription = Strings.scanMeal, tint = Palette.Bronze)
+                }
             }
         }
     }

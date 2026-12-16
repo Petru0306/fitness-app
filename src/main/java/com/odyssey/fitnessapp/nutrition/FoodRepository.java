@@ -41,4 +41,12 @@ public interface FoodRepository extends JpaRepository<Food, UUID> {
     List<Food> searchCachedOff(@Param("pattern") String pattern, Limit limit);
 
     List<Food> findAllByIdIn(Collection<UUID> ids);
+
+    /** A cached Open Food Facts product with one of these barcodes. */
+    @Query("""
+            SELECT f FROM Food f
+            WHERE f.source = com.odyssey.fitnessapp.nutrition.FoodSource.OFF AND f.barcode IN :barcodes
+            ORDER BY f.barcode
+            """)
+    List<Food> findOffByBarcodeIn(@Param("barcodes") Collection<String> barcodes, Limit limit);
 }

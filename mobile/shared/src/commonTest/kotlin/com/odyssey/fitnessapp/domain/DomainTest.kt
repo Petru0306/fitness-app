@@ -245,6 +245,23 @@ class RoutineRulesTest {
     }
 }
 
+class SuggestedMealTest {
+    @Test
+    fun theMealOfTheHour() {
+        assertEquals(Meal.SNACK, Meal.suggestedAt(0, 30))
+        assertEquals(Meal.SNACK, Meal.suggestedAt(3, 59))
+        assertEquals(Meal.BREAKFAST, Meal.suggestedAt(4, 0))
+        assertEquals(Meal.BREAKFAST, Meal.suggestedAt(10, 59))
+        assertEquals(Meal.LUNCH, Meal.suggestedAt(11, 0))
+        assertEquals(Meal.LUNCH, Meal.suggestedAt(15, 59))
+        assertEquals(Meal.SNACK, Meal.suggestedAt(16, 0))
+        assertEquals(Meal.SNACK, Meal.suggestedAt(17, 59))
+        assertEquals(Meal.DINNER, Meal.suggestedAt(18, 0))
+        assertEquals(Meal.DINNER, Meal.suggestedAt(21, 59))
+        assertEquals(Meal.SNACK, Meal.suggestedAt(22, 0))
+    }
+}
+
 class NutritionRulesTest {
     private val n = Nutrients(kcalX100 = 129_00, proteinX100 = 6_30, carbsX100 = 3_40, fatX100 = 10_00)
 

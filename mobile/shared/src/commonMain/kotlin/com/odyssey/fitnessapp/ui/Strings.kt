@@ -311,21 +311,108 @@ object Strings {
     }
     fun macroLine(p: String, c: String, f: String) = "P $p g · C $c g · G $f g"
 
-    // AI meal scan
+    // AI meal scan: photo, description, barcode
     const val scanMeal = "Scanează masa"
-    const val scanIntro = "Fă o poză mesei și primești o estimare a alimentelor și gramajelor. Estimarea e aproximativă: verifică și corectează valorile înainte să le adaugi. Poza e trimisă pentru analiză și nu e păstrată."
-    const val scanAnalyzing = "Analizez poza…"
-    const val scanReview = "Verifică estimarea: bifează ce adaugi și atinge un aliment ca să-l corectezi."
-    const val scanNothing = "Nu am recunoscut alimente în poză. Încearcă altă poză sau caută manual."
-    const val scanLimitReached = "Ai folosit toate scanările de azi. Poți căuta alimentele manual."
-    const val scanUnavailable = "Scanarea nu e disponibilă acum. Încearcă mai târziu sau caută manual."
-    const val scanDisabled = "Scanarea cu AI nu e activată pe server."
-    const val scanOffline = "Scanarea are nevoie de internet."
+    const val scanMealShort = "Scanează"
+    const val scanNothing = "Nu am recunoscut alimente. Încearcă altă poză, adaugă câteva detalii sau caută manual."
+    const val scanLimitReached = "Ai folosit toate analizele AI de azi. Poți căuta alimentele manual sau scana codul de bare."
+    const val scanUnavailable = "Analiza AI nu e disponibilă acum. Încearcă mai târziu sau caută manual."
+    const val scanDisabled = "Analiza AI nu e activată pe server."
+    const val scanOffline = "Analiza AI are nevoie de internet. Codul de bare și căutarea merg și cu alimentele de pe telefon."
     const val scanRejected = "Poza nu a putut fi folosită. Încearcă alta."
-    const val scanAgain = "Altă poză"
+    const val photoUnreadable = "Nu am putut citi poza. Încearcă din nou."
     const val editEstimate = "Corectează"
-    fun scansLeft(n: Int, limit: Int) = "Scanări rămase azi: $n din $limit"
+    fun scansLeft(n: Int) = when (n) {
+        0 -> "Nicio analiză AI rămasă azi"
+        1 -> "O analiză AI rămasă azi"
+        else -> "$n analize AI rămase azi"
+    }
     fun addScanned(n: Int) = if (n == 1) "Adaugă 1 aliment" else "Adaugă $n alimente"
+
+    // Add food: the hub
+    fun addTo(meal: Meal) = "Adaugă la ${mealName(meal).lowercase()}"
+    const val capturePhotoTitle = "Fotografiază masa"
+    const val capturePhotoText = "AI-ul recunoaște alimentele și estimează porțiile. Tu doar verifici."
+    const val aiBadge = "AI"
+    const val describeTitle = "Descrie masa"
+    const val describeText = "Scrie ce ai mâncat"
+    const val barcodeTitle = "Cod de bare"
+    const val barcodeText = "Produse ambalate"
+    const val orSearch = "Sau caută"
+
+    // Capture: camera
+    const val modeMeal = "Masă"
+    const val modeBarcode = "Cod de bare"
+    const val modeDescribe = "Descrie"
+    const val takeMealPhoto = "Fă poza"
+    const val fromGallery = "Din galerie"
+    const val torchOn = "Aprinde lanterna"
+    const val torchOff = "Stinge lanterna"
+    const val frameMealHint = "Încadrează toată farfuria"
+    const val frameBarcodeHint = "Ține codul de bare în cadru"
+    const val cameraDeniedTitle = "Camera nu e permisă"
+    const val cameraDeniedText = "Ca să fotografiezi mese și să citești coduri de bare, permite accesul la cameră din setări. Între timp poți alege o poză din galerie sau descrie masa."
+    const val cameraUnavailableTitle = "Camera nu pornește"
+    const val cameraUnavailableText = "Poți alege o poză din galerie sau descrie masa în cuvinte."
+    const val openSettings = "Deschide setările"
+    const val typeBarcode = "Scrie codul"
+    const val lookUp = "Caută"
+    const val barcodeDialogTitle = "Codul de bare"
+    const val barcodeDialogHint = "Cifrele de sub bare (8, 12 sau 13)"
+    const val barcodeInvalid = "Un cod de bare are 8, 12, 13 sau 14 cifre."
+    const val lookingUpProduct = "Caut produsul…"
+    const val productNotFoundTitle = "Produs necunoscut"
+    const val productNotFoundText = "Codul nu e în Open Food Facts. Îl poți adăuga ca aliment propriu, cu valorile de pe etichetă."
+    const val productIncompleteTitle = "Valori nutritive lipsă"
+    fun productIncompleteText(name: String?) =
+        (name?.let { "„$it” e în Open Food Facts, dar" } ?: "Produsul e în Open Food Facts, dar") +
+            " fără toate valorile nutritive. Adaugă-l ca aliment propriu, cu valorile de pe etichetă."
+    const val productOffline = "Fără internet, găsesc doar produsele scanate sau alese înainte."
+    const val productUnavailable = "Open Food Facts nu răspunde acum. Încearcă din nou peste puțin timp."
+    const val createFood = "Creează alimentul"
+    const val scanAnother = "Scanează alt cod"
+    const val addProduct = "Adaugă"
+    const val searchInstead = "Caută manual"
+
+    // Capture: compose (photo + details, or description)
+    const val yourMeal = "Masa ta"
+    const val retakePhoto = "Refă poza"
+    const val addPhoto = "Adaugă o poză"
+    const val removePhoto = "Fără poză"
+    const val photoDetailsLabel = "Detalii pe care poza nu le arată (opțional)"
+    const val photoDetailsHint = "ex.: prăjit în ulei, fără pâine, am mâncat jumătate"
+    const val describeLabel = "Ce ai mâncat?"
+    const val describeHint = "ex.: 2 ouă ochiuri, o felie de pâine integrală și o roșie"
+    const val describeExamplesTitle = "Exemple"
+    val describeExamples = listOf(
+        "200 g piept de pui la grătar cu orez",
+        "un castron de ciorbă de perișoare cu smântână",
+        "un iaurt grecesc cu o banană și o lingură de miere",
+        "2 felii de pizza quattro formaggi",
+    )
+    const val analyze = "Analizează"
+    const val scanPrivacy = "Poza și descrierea sunt trimise doar pentru analiză și nu sunt păstrate."
+
+    // Capture: analyzing
+    const val analyzingTitle = "Analizez masa"
+    val analyzingSteps = listOf("Recunosc alimentele", "Estimez porțiile", "Calculez caloriile și macronutrienții")
+
+    // Capture: review
+    fun foundFoods(n: Int) = when (n) {
+        1 -> "Am găsit un aliment"
+        in 2..19 -> "Am găsit $n alimente"
+        else -> "Am găsit $n de alimente"
+    }
+    const val reviewHint = "Estimarea e aproximativă: atinge un aliment ca să corectezi porția."
+    const val reanalyze = "Reanalizează cu alte detalii"
+    fun logToJournal(n: Int, kcal: String) = (if (n == 1) "Adaugă 1 aliment" else "Adaugă $n alimente") + " · $kcal kcal"
+    const val nothingSelected = "Bifează cel puțin un aliment"
+    fun addedTo(meal: Meal) = "Adăugat la ${mealName(meal).lowercase()}"
+    const val portion = "Porția"
+    const val per100gValues = "Valori la 100 g"
+    const val showPer100 = "Ajustează valorile la 100 g"
+    const val estimateInvalid = "Verifică valorile: nume, cantitate între 0,01 și 5000 g, calorii 0–1000 și macronutrienți 0–100 la 100 g."
+    const val ofCalories = "din calorii"
 
     // Food search + custom foods
     const val searchFood = "Caută aliment"

@@ -19,6 +19,10 @@ CREATE TABLE food (
 selectById:
 SELECT * FROM food WHERE id = ?;
 
+-- A product by barcode (one of its variants: UPC-A and the same EAN-13 with a leading zero).
+selectByBarcode:
+SELECT * FROM food WHERE barcode IN ? ORDER BY custom DESC LIMIT 1;
+
 selectCustom:
 SELECT * FROM food WHERE custom = 1 ORDER BY name COLLATE NOCASE;
 

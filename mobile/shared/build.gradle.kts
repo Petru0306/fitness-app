@@ -61,6 +61,13 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.sqldelight.android.driver)
             implementation(libs.androidx.health.connect)
+            implementation(libs.androidx.camera.camera2)
+            implementation(libs.androidx.camera.lifecycle)
+            implementation(libs.androidx.camera.view)
+            // Model from Google Play services (downloaded with the app, see the manifest): reading stays
+            // on the phone and offline, without ~20 MB of native code in the APK. Phones without Play
+            // services can still type the barcode.
+            implementation(libs.mlkit.barcode.scanning)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)

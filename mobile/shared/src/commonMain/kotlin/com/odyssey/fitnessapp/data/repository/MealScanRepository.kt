@@ -7,7 +7,7 @@ import com.odyssey.fitnessapp.data.remote.FitnessApi
 import com.odyssey.fitnessapp.domain.Nutrients
 import com.odyssey.fitnessapp.domain.NutritionRules
 
-/** A food estimated from a meal photo, as the user reviews it before logging. Values x100. */
+/** A food estimated from a meal photo or description, as the user reviews it before logging. Values x100. */
 data class ScannedFood(val name: String, val gramsX100: Long, val nutrients: Nutrients)
 
 data class MealScanAvailability(val enabled: Boolean, val dailyLimit: Int, val remainingToday: Int)
@@ -19,13 +19,14 @@ sealed interface ScanOutcome {
     /** The server has no model configured, or the model failed (the scan isn't counted). */
     data object Unavailable : ScanOutcome
     data object Offline : ScanOutcome
-    /** The server refused the picture (not a usable image or too large). */
+    /** The server refused the request (not a usable image, too large, or an empty description). */
     data object Rejected : ScanOutcome
 }
 
 /**
- * AI meal scan: online only. The photo is shrunk and re-encoded on the phone (which also drops its
- * metadata) before it is sent; the server forwards it to the model and keeps nothing.
+ * AI meal estimates from a photo, a description, or both: online only. The photo is shrunk and
+ * re-encoded on the phone (which also drops its metadata, GPS included) before it is shown or sent;
+ * the server forwards it to the model and keeps nothing. It is never written to the phone's storage.
  */
 class MealScanRepository(
     private val api: FitnessApi,
@@ -40,16 +41,23 @@ class MealScanRepository(
         null
     }
 
-    /** @throws ApiException.Unauthorized when the session expired */
-    suspend fun scan(picture: ByteArray): ScanOutcome {
-        val jpeg = try {
-            images.prepare(picture)
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            return ScanOutcome.Rejected
-        }
+    /** The picture as it will be shown and sent: upright JPEG, at most 1600 px, no metadata. Null if unreadable. */
+    suspend fun preparePhoto(picture: ByteArray): ByteArray? = try {
+        images.prepare(picture)
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        null
+    }
+
+    /**
+     * Estimates from a photo already passed through [preparePhoto], a description, or both.
+     * @throws ApiException.Unauthorized when the session expired
+     */
+    suspend fun estimate(photo: ByteArray?, description: String?): ScanOutcome {
+        val text = description?.trim()?.take(MAX_DESCRIPTION_LENGTH)?.takeIf { it.isNotEmpty() }
+        if (photo == null && text == null) return ScanOutcome.Rejected
         val response = try {
-            api.scanMeal(jpeg)
+            api.estimateMeal(photo, text)
         } catch (e: ApiException.Unauthorized) {
             throw e
         } catch (e: ApiException.Network) {
@@ -73,6 +81,11 @@ class MealScanRepository(
             food.takeIf { isLoggable(it) }
         }
         return ScanOutcome.Estimated(foods, response.note?.takeIf { it.isNotBlank() }, response.remainingToday)
+    }
+
+    companion object {
+        /** The server's limit on a description. */
+        const val MAX_DESCRIPTION_LENGTH = 1000
     }
 
     fun isLoggable(food: ScannedFood): Boolean =

@@ -57,6 +57,7 @@ class MealScanIntegrationTest {
         volatile boolean configured = true;
         volatile Supplier<ScannedMeal> answer = () -> new ScannedMeal(List.of(), null);
         final AtomicInteger calls = new AtomicInteger();
+        volatile MealInput lastInput;
 
         @Override
         public boolean isConfigured() {
@@ -64,8 +65,9 @@ class MealScanIntegrationTest {
         }
 
         @Override
-        public ScannedMeal scan(byte[] jpeg) {
+        public ScannedMeal estimate(MealInput input) {
             calls.incrementAndGet();
+            lastInput = input;
             return answer.get();
         }
     }
@@ -156,6 +158,31 @@ class MealScanIntegrationTest {
         assertThat(status.enabled()).isTrue();
         assertThat(status.dailyLimit()).isEqualTo(3);
         assertThat(status.remainingToday()).isEqualTo(3);
+    }
+
+    @Test
+    void aDescriptionAloneOrWithAPhotoIsEstimatedAndCounted() {
+        vision.answer = () -> new ScannedMeal(List.of(new ScannedMeal.Item("ouă ochiuri", 120, 196, 13.6, 0.8, 15.3)), null);
+
+        MealScanResponse text = service.estimate(user.getId(), null, "  2 ouă ochiuri în unt ");
+        assertThat(text.foods()).extracting(MealScanResponse.Food::name).containsExactly("ouă ochiuri");
+        assertThat(vision.lastInput.hasPhoto()).isFalse();
+        assertThat(vision.lastInput.description()).isEqualTo("2 ouă ochiuri în unt");
+
+        MealScanResponse both = service.estimate(user.getId(), new ByteArrayInputStream(JPEG), "fără sos");
+        assertThat(vision.lastInput.hasPhoto()).isTrue();
+        assertThat(vision.lastInput.description()).isEqualTo("fără sos");
+        assertThat(both.remainingToday()).isEqualTo(1);
+    }
+
+    @Test
+    void anEmptyOrTooLongRequestIsRejectedWithoutUsingTheAllowance() {
+        assertThatThrownBy(() -> service.estimate(user.getId(), null, "   ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.estimate(user.getId(), null, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.estimate(user.getId(), null, "a".repeat(MealScanService.MAX_DESCRIPTION_LENGTH + 1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(vision.calls.get()).isZero();
+        assertThat(service.status(user.getId()).remainingToday()).isEqualTo(3);
     }
 
     @Test

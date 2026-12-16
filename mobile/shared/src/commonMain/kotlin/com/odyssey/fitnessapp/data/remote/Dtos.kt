@@ -261,6 +261,18 @@ data class FoodDto(
 @Serializable
 data class FoodSearchResponseDto(val complete: Boolean, val results: List<FoodDto>)
 
+/**
+ * A barcode lookup: [status] "found" ([food] set), "incomplete" (the product exists without the values
+ * needed to log it; [name]/[brand] when known) or "not_found".
+ */
+@Serializable
+data class BarcodeLookupDto(
+    val status: String,
+    val food: FoodDto? = null,
+    val name: String? = null,
+    val brand: String? = null,
+)
+
 /** AI meal scan availability; the allowance resets at [resetsAt] (UTC midnight). */
 @Serializable
 data class MealScanStatusDto(val enabled: Boolean, val dailyLimit: Int, val remainingToday: Int, val resetsAt: String)

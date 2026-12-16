@@ -62,8 +62,11 @@ class CustomFoodViewModel(
     private val foodId: String?,
     private val foods: FoodRepository,
     private val sync: SyncCoordinator,
+    /** A new food can start with a name and brand already known (a product scanned by barcode). */
+    prefillName: String? = null,
+    prefillBrand: String? = null,
 ) : ViewModel() {
-    private val _form = MutableStateFlow(CustomFoodForm())
+    private val _form = MutableStateFlow(CustomFoodForm(name = prefillName.orEmpty(), brand = prefillBrand.orEmpty()))
     val form: StateFlow<CustomFoodForm> = _form.asStateFlow()
 
     private val _error = MutableStateFlow<String?>(null)

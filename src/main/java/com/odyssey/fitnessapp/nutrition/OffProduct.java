@@ -61,6 +61,15 @@ record OffProduct(String barcode, String name, String brand, Nutrients nutrients
                 nutrients, servingGrams, servingLabel));
     }
 
+    /** The product's name, as {@link #parse} would take it; null when it has none. */
+    static String nameOf(JsonNode product) {
+        return truncate(firstText(product, "product_name_ro", "product_name", "product_name_en"), Food.NAME_MAX);
+    }
+
+    static String brandOf(JsonNode product) {
+        return brand(product.path("brands"));
+    }
+
     private static String firstText(JsonNode product, String... fields) {
         for (String field : fields) {
             String value = product.path(field).asString("").strip();

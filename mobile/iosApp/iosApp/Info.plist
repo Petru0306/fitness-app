@@ -41,7 +41,7 @@
 	<key>ApiBaseUrl</key>
 	<string>$(API_BASE_URL)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Camera e folosită pentru pozele de progres și pentru scanarea meselor.</string>
+	<string>Camera e folosită pentru pozele de progres, pentru scanarea meselor și pentru citirea codurilor de bare.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Aplicația citește caloriile active arse și pulsul din Apple Health, ca să le arate lângă antrenamente și nutriție. Datele nu sunt salvate și nu sunt trimise pe server.</string>
 	<!-- Only HTTPS to our own backend: no export-regulated encryption (skips the TestFlight question). -->

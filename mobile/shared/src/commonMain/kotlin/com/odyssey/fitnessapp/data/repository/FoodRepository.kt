@@ -28,7 +28,20 @@ data class FoodItem(
     val nutrients: Nutrients,
     val servingGramsX100: Long? = null,
     val servingLabel: String? = null,
+    val barcode: String? = null,
 )
+
+/** What a scanned barcode turned out to be. */
+sealed interface BarcodeOutcome {
+    data class Found(val food: FoodItem) : BarcodeOutcome
+    /** The product is known but lacks values needed to log it; [name]/[brand] help create it as an own food. */
+    data class Incomplete(val name: String?, val brand: String?) : BarcodeOutcome
+    data object NotFound : BarcodeOutcome
+    /** Not on the phone, and the server can't be reached. */
+    data object Offline : BarcodeOutcome
+    /** The server couldn't ask Open Food Facts right now. */
+    data object Unavailable : BarcodeOutcome
+}
 
 data class FoodSearchResult(
     val foods: List<FoodItem>,
@@ -91,11 +104,41 @@ class FoodRepository(
         db.foodQueries.search(pattern, LOCAL_RESULTS).executeAsList().map { it.toItem() }
     }
 
+    /**
+     * A product by its barcode: from the phone when it was scanned or picked before (works offline),
+     * else from the server (Open Food Facts). A product found online is kept on the phone.
+     * Throws [ApiException.Unauthorized] so the caller can ask for a new sign-in.
+     */
+    suspend fun lookupBarcode(rawBarcode: String): BarcodeOutcome {
+        val barcode = rawBarcode.trim()
+        if (!isBarcode(barcode)) return BarcodeOutcome.NotFound
+        withContext(database.io) {
+            db.foodQueries.selectByBarcode(barcodeVariants(barcode)).executeAsOneOrNull()?.toItem()
+        }?.let { return BarcodeOutcome.Found(it) }
+        val response = try {
+            api.lookupBarcode(barcode)
+        } catch (e: ApiException.Unauthorized) {
+            throw e
+        } catch (e: ApiException.Network) {
+            return BarcodeOutcome.Offline
+        } catch (e: ApiException) {
+            return BarcodeOutcome.Unavailable
+        }
+        return when (response.status) {
+            "found" -> response.food?.toItem()?.let { food ->
+                remember(food)
+                BarcodeOutcome.Found(food)
+            } ?: BarcodeOutcome.Unavailable
+            "incomplete" -> BarcodeOutcome.Incomplete(response.name, response.brand)
+            else -> BarcodeOutcome.NotFound
+        }
+    }
+
     /** Keeps a product picked from the search on the phone, so it can be found and logged again offline. */
     suspend fun remember(food: FoodItem) = withContext(database.io) {
         if (food.custom) return@withContext
         db.foodQueries.upsert(
-            Food(food.id, false, null, food.name, food.brand, food.nutrients.kcalX100, food.nutrients.proteinX100,
+            Food(food.id, false, food.barcode, food.name, food.brand, food.nutrients.kcalX100, food.nutrients.proteinX100,
                 food.nutrients.carbsX100, food.nutrients.fatX100, food.servingGramsX100, food.servingLabel, 0)
         )
     }
@@ -151,6 +194,16 @@ class FoodRepository(
     }
 }
 
+/** EAN-8, UPC-A, EAN-13 or GTIN-14: what the scanner reads and the server accepts. */
+fun isBarcode(value: String): Boolean = value.length in setOf(8, 12, 13, 14) && value.all { it in '0'..'9' }
+
+/** A UPC-A and the same product's EAN-13 (with a leading zero) are one product. */
+internal fun barcodeVariants(barcode: String): List<String> = buildList {
+    add(barcode)
+    if (barcode.length == 12) add("0$barcode")
+    if (barcode.length == 13 && barcode.startsWith("0")) add(barcode.substring(1))
+}
+
 internal fun escapeLike(value: String): String =
     value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -162,6 +215,7 @@ private fun Food.toItem() = FoodItem(
     nutrients = Nutrients(kcal_x100, protein_x100, carbs_x100, fat_x100),
     servingGramsX100 = serving_grams_x100,
     servingLabel = serving_label,
+    barcode = barcode,
 )
 
 private fun FoodDto.toItem() = FoodItem(
@@ -172,4 +226,5 @@ private fun FoodDto.toItem() = FoodItem(
     nutrients = Nutrients(toX100(kcalPer100g), toX100(proteinPer100g), toX100(carbsPer100g), toX100(fatPer100g)),
     servingGramsX100 = servingGrams?.let(::toX100),
     servingLabel = servingLabel,
+    barcode = barcode,
 )

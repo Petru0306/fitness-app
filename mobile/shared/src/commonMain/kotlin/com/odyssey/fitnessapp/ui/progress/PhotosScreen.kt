@@ -71,6 +71,8 @@ import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.delete
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberCameraPickerLauncher
+import com.odyssey.fitnessapp.ui.platform.rememberCameraAccess
+import com.odyssey.fitnessapp.ui.platform.rememberOpenAppSettings
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.readBytes
 import kotlinx.coroutines.CancellationException
@@ -213,6 +215,11 @@ fun PhotosScreen(
     }
     val camera = rememberCameraPickerLauncher { receive(it, temporary = true) }
     val gallery = rememberFilePickerLauncher(type = FileKitType.Image) { receive(it, temporary = false) }
+    // The app declares the camera permission (for its own camera); Android then refuses to open the
+    // system camera for it until that permission is granted.
+    val cameraAccess = rememberCameraAccess()
+    val openSettings = rememberOpenAppSettings()
+    var cameraDenied by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -251,7 +258,10 @@ fun PhotosScreen(
                         DropdownMenuItem(
                             text = { Text(Strings.takePhoto) },
                             leadingIcon = { Icon(AppIcons.PhotoCamera, contentDescription = null) },
-                            onClick = { addMenu = false; camera.launch() },
+                            onClick = {
+                                addMenu = false
+                                cameraAccess({ camera.launch() }, { cameraDenied = true })
+                            },
                         )
                         DropdownMenuItem(
                             text = { Text(Strings.pickPhoto) },
@@ -341,6 +351,16 @@ fun PhotosScreen(
         }
     }
 
+    if (cameraDenied) {
+        ConfirmDialog(
+            title = Strings.cameraDeniedTitle,
+            text = Strings.cameraDeniedText,
+            confirmLabel = Strings.openSettings,
+            onConfirm = { cameraDenied = false; openSettings() },
+            onDismiss = { cameraDenied = false },
+            destructive = false,
+        )
+    }
     picked?.let { picture ->
         PhotoDetailsDialog(
             initialDay = today,

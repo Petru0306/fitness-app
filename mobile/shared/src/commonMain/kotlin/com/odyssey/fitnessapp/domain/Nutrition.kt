@@ -14,6 +14,23 @@ enum class Meal(val wire: String) {
 
     companion object {
         fun fromWire(value: String): Meal = entries.firstOrNull { it.wire == value } ?: SNACK
+
+        /**
+         * The meal someone is most likely logging at this time of day (local hour and minute), so a
+         * quick scan lands in the right place without asking: breakfast until 10:59, lunch until 15:59,
+         * an afternoon snack until 17:59, dinner until 21:59, then (and before 4:00) a snack.
+         */
+        fun suggestedAt(hour: Int, minute: Int = 0): Meal {
+            val minutes = hour * 60 + minute
+            return when {
+                minutes < 4 * 60 -> SNACK
+                minutes < 11 * 60 -> BREAKFAST
+                minutes < 16 * 60 -> LUNCH
+                minutes < 18 * 60 -> SNACK
+                minutes < 22 * 60 -> DINNER
+                else -> SNACK
+            }
+        }
     }
 }
 

@@ -19,8 +19,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Meal photo → estimated foods. Online only, limited per account per day; the photo is forwarded
- * to the vision model and not stored. Nothing is logged here: the phone shows the estimates,
+ * Meal photo and/or description → estimated foods. Online only, limited per account per day (a
+ * description counts like a photo); both are forwarded to the model and not stored. Nothing is logged here: the phone shows the estimates,
  * the user corrects them, and the chosen ones become ordinary food log entries through sync.
  */
 @Service
@@ -28,6 +28,7 @@ public class MealScanService {
 
     static final int MAX_FOODS = 20;
     static final int MAX_NAME_LENGTH = 255;
+    static final int MAX_DESCRIPTION_LENGTH = 1000;
     // Food log limits (V14): grams in (0, 5000], kcal in [0, 1000], macros in [0, 100] per 100 g.
     private static final BigDecimal MAX_GRAMS = new BigDecimal("5000");
     private static final BigDecimal MAX_KCAL = new BigDecimal("1000");
@@ -54,22 +55,39 @@ public class MealScanService {
                 quota.today().plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC));
     }
 
+    /** A photo alone (the original endpoint, still used by older app builds). */
     public MealScanResponse scan(UUID userId, InputStream body) {
+        return estimate(userId, body, null);
+    }
+
+    /**
+     * Estimates from a photo ({@code photo} may be null), a description (may be null or blank),
+     * or both; at least one is required.
+     */
+    public MealScanResponse estimate(UUID userId, InputStream photo, String description) {
         if (!vision.isConfigured() || dailyLimit <= 0) {
             throw new ServiceUnavailableException("Meal scan is not available on this server");
         }
-        // Read and check the photo before spending an allowance on it.
-        byte[] jpeg = readAtMost(body, maxBytes);
-        if (!Jpeg.looksLikeJpeg(jpeg)) {
-            throw new IllegalArgumentException("Content must be a JPEG image");
+        // Read and check the input before spending an allowance on it.
+        byte[] jpeg = null;
+        if (photo != null) {
+            jpeg = readAtMost(photo, maxBytes);
+            if (!Jpeg.looksLikeJpeg(jpeg)) {
+                throw new IllegalArgumentException("Content must be a JPEG image");
+            }
         }
+        String text = description == null || description.isBlank() ? null : description.strip();
+        if (text != null && text.length() > MAX_DESCRIPTION_LENGTH) {
+            throw new IllegalArgumentException("A meal description can be at most " + MAX_DESCRIPTION_LENGTH + " characters");
+        }
+        MealInput input = new MealInput(jpeg, text);
         LocalDate day = quota.today();
         if (!quota.tryReserve(userId, dailyLimit)) {
             throw new TooManyRequestsException("Daily meal scan limit reached (" + dailyLimit + ")");
         }
         ScannedMeal meal;
         try {
-            meal = vision.scan(jpeg);
+            meal = vision.estimate(input);
         } catch (MealVisionUnavailableException e) {
             quota.release(userId, day);
             throw new ServiceUnavailableException("Meal scan is temporarily unavailable, try again later");

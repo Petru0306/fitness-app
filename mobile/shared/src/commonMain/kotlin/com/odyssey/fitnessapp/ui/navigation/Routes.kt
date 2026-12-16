@@ -20,8 +20,10 @@ import kotlinx.serialization.Serializable
 @Serializable data class ExerciseDetailRoute(val exerciseId: String)
 /** [day] is an ISO date, [meal] its wire name. */
 @Serializable data class FoodSearchRoute(val day: String, val meal: String)
-@Serializable data class MealScanRoute(val day: String, val meal: String)
-@Serializable data class CustomFoodRoute(val foodId: String? = null)
+/** [start] is a [com.odyssey.fitnessapp.ui.nutrition.capture.CaptureStart] wire name. */
+@Serializable data class MealCaptureRoute(val day: String, val meal: String, val start: String)
+/** [name]/[brand] prefill a new food (a scanned product unknown to Open Food Facts). */
+@Serializable data class CustomFoodRoute(val foodId: String? = null, val name: String? = null, val brand: String? = null)
 @Serializable data object NutritionGoalsRoute
 @Serializable data object GoalPlannerRoute
 @Serializable data object BodyWeightRoute
