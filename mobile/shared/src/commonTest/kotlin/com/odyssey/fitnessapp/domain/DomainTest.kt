@@ -334,12 +334,24 @@ class RoutineRotationTest {
     private fun at(seconds: Long) = kotlin.time.Instant.fromEpochSeconds(seconds)
 
     @Test
-    fun aRoutineNeverDoneComesFirstInListOrder() =
+    fun nothingDoneYetStartsWithTheFirst() =
+        assertEquals("a", RoutineRotation.next(listOf("a", "b", "c"), emptyMap()))
+
+    @Test
+    fun theOneAfterTheLastDone() =
+        assertEquals("c", RoutineRotation.next(listOf("a", "b", "c"), mapOf("a" to at(30), "b" to at(40))))
+
+    @Test
+    fun aRoutineNeverDoneIsNotJumpedTo() =
         assertEquals("b", RoutineRotation.next(listOf("a", "b", "c"), mapOf("a" to at(10))))
 
     @Test
-    fun otherwiseTheOneDoneLongestAgo() =
-        assertEquals("c", RoutineRotation.next(listOf("a", "b", "c"), mapOf("a" to at(30), "b" to at(20), "c" to at(10))))
+    fun afterTheLastRoutineBackToTheFirst() =
+        assertEquals("a", RoutineRotation.next(listOf("a", "b", "c"), mapOf("a" to at(10), "b" to at(20), "c" to at(30))))
+
+    @Test
+    fun deletedRoutinesAreIgnored() =
+        assertEquals("b", RoutineRotation.next(listOf("a", "b"), mapOf("a" to at(10), "gone" to at(99))))
 
     @Test
     fun noRoutinesNoSuggestion() = assertNull(RoutineRotation.next(emptyList(), emptyMap()))

@@ -70,7 +70,7 @@ data class RoutineCardData(val routine: RoutineSummary, val lastDone: Instant?)
 
 data class WorkoutHome(
     val routines: List<RoutineCardData>,
-    /** The routine the start card offers: never done, else done longest ago. */
+    /** The routine the start card offers: the one after the last done, else the first. */
     val next: RoutineCardData?,
     val journey: Journey,
 )
