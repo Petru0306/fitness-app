@@ -1,6 +1,7 @@
 package com.odyssey.fitnessapp.ui.library
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -18,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odyssey.fitnessapp.data.repository.LibraryExercise
 import com.odyssey.fitnessapp.data.repository.MuscleGroup
@@ -99,7 +101,8 @@ fun LibraryContent(
                     else -> {
                         SearchField(query, onQueryChange)
                         EquipmentFilter(equipmentKeys, equipment, onEquipmentChange)
-                        ExerciseList(sections, onExerciseClick)
+                        // Room at the end so the "Exercițiu nou" button doesn't cover the last exercise.
+                        ExerciseList(sections, onExerciseClick, contentPadding = PaddingValues(bottom = 96.dp))
                     }
                 }
             }

@@ -265,6 +265,10 @@ fun FoodSearchScreen(
                 SearchState.Idle -> Unit
             }
             LazyColumn(contentPadding = PaddingValues(bottom = Space.md), modifier = Modifier.fillMaxSize()) {
+                // A fixed first item anchors the list at the top. Without it, the list kept its first
+                // visible key while the recents arrived and reordered, so it opened mid-way
+                // ("Recente" and the first foods scrolled out of sight).
+                item(key = "top") { Spacer(Modifier.height(Space.xxs)) }
                 when (val s = state) {
                     is SearchState.Done -> {
                         if (s.result.foods.isEmpty()) item { EmptyState(Strings.noFoodResults) }

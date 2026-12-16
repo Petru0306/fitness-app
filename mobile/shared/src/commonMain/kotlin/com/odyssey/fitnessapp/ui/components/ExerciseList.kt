@@ -101,12 +101,13 @@ fun ExerciseList(
     modifier: Modifier = Modifier,
     /** When set (e.g. in the picker, where a tap selects), each row gets an info button. */
     onInfoClick: ((LibraryExercise) -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(),
 ) {
     if (sections.isEmpty()) {
         EmptyState(Strings.noResults, modifier)
         return
     }
-    LazyColumn(modifier.fillMaxSize()) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = contentPadding) {
         sections.forEach { section ->
             stickyHeader(key = "header-${section.muscleGroupId}") {
                 Text(

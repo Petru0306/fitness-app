@@ -65,6 +65,7 @@ import com.odyssey.fitnessapp.ui.theme.OdysseyHelmet
 import com.odyssey.fitnessapp.ui.theme.Palette
 import com.odyssey.fitnessapp.ui.theme.Radius
 import com.odyssey.fitnessapp.ui.theme.Space
+import com.odyssey.fitnessapp.ui.theme.classicHelmetSilhouette
 import com.odyssey.fitnessapp.ui.theme.odysseyHelmetSilhouette
 
 // ---------------------------------------------------------------- feedback
@@ -423,11 +424,11 @@ fun Wordmark(modifier: Modifier = Modifier, helmetSize: Dp = 96.dp) {
     }
 }
 
-/** A small helmet tinted [color], e.g. a record badge. */
+/** The small helmet in the Workout header, tinted [color]: the classic front-view shape (see [classicHelmetSilhouette]). */
 @Composable
 fun HelmetMark(modifier: Modifier = Modifier, color: Color = Palette.Bronze) {
     Image(
-        remember(color) { odysseyHelmetSilhouette(SolidColor(color)) },
+        remember(color) { classicHelmetSilhouette(SolidColor(color)) },
         contentDescription = null,
         colorFilter = ColorFilter.tint(color),
         modifier = modifier,

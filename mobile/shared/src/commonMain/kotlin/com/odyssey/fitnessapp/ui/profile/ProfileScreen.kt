@@ -146,7 +146,11 @@ fun ProfileScreen(viewModel: ProfileViewModel, health: HealthRepository, onOpenH
 
             HealthCard(health, onOpenHealthPrivacy)
 
-            TextButton(onClick = { if (pending > 0) confirmSignOut = true else viewModel.signOut() }) {
+            // No side padding, so the text lines up with the cards' left edge like everything above it.
+            TextButton(
+                onClick = { if (pending > 0) confirmSignOut = true else viewModel.signOut() },
+                contentPadding = PaddingValues(vertical = 8.dp),
+            ) {
                 Text(Strings.signOut, color = MaterialTheme.colorScheme.error)
             }
         }

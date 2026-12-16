@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -329,7 +330,12 @@ private fun Progress(eatenX100: Long, goal: Int) {
     LinearProgressIndicator(
         progress = { fraction },
         color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-        modifier = Modifier.fillMaxWidth().height(6.dp),
+        trackColor = Palette.Rope,
+        // No end dot and no gap: at 0 g the dot sat right under the "g" of the value above.
+        drawStopIndicator = {},
+        gapSize = 0.dp,
+        strokeCap = StrokeCap.Round,
+        modifier = Modifier.fillMaxWidth().padding(top = Space.xs).height(6.dp),
     )
 }
 
@@ -410,7 +416,8 @@ private fun MealCard(
             }
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
-                TextButton(onClick = onAdd, modifier = Modifier.weight(1f, fill = false)) {
+                // No weight here: sharing the row with the spacer split "Adaugă aliment" on two lines.
+                TextButton(onClick = onAdd) {
                     Icon(AppIcons.Add, contentDescription = null)
                     Text(Strings.addFood, Modifier.padding(start = 4.dp))
                 }

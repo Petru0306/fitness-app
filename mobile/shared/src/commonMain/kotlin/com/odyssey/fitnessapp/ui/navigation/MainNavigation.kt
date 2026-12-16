@@ -1,9 +1,12 @@
 package com.odyssey.fitnessapp.ui.navigation
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -30,6 +33,7 @@ import com.odyssey.fitnessapp.ui.progress.JourneyViewModel
 import com.odyssey.fitnessapp.ui.theme.Motion
 import com.odyssey.fitnessapp.ui.theme.Odyssey
 import com.odyssey.fitnessapp.ui.theme.Palette
+import com.odyssey.fitnessapp.ui.theme.Space
 import com.odyssey.fitnessapp.ui.workout.WorkoutSummaryScreen
 import com.odyssey.fitnessapp.ui.workout.WorkoutSummaryViewModel
 import androidx.compose.material3.Scaffold
@@ -128,7 +132,13 @@ fun MainNavigation(container: AppContainer) {
             ) {
                 Column {
                     HorizontalDivider(color = Odyssey.hairline)
-                    NavigationBar(containerColor = Palette.Deep, tonalElevation = 0.dp) {
+                    // Side insets keep the outer labels ("Antrenament", "Profil") off the screen edges;
+                    // inside the Surface, so the bar's background still spans the full width.
+                    NavigationBar(
+                        containerColor = Palette.Deep,
+                        tonalElevation = 0.dp,
+                        windowInsets = NavigationBarDefaults.windowInsets.add(WindowInsets(left = Space.sm, right = Space.sm)),
+                    ) {
                         tabs.forEach { tab ->
                             val selected = destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
                             NavigationBarItem(
