@@ -1,10 +1,10 @@
 package com.odyssey.fitnessapp.ui.profile
 
+import com.odyssey.fitnessapp.ui.theme.Space
 import androidx.compose.foundation.layout.PaddingValues
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -17,7 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -57,7 +56,12 @@ fun HealthCard(health: HealthRepository, onOpenPrivacy: () -> Unit) {
     if (availability == HealthAvailability.NOT_SUPPORTED) return
 
     OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The card ends on a text button whose 48dp touch target already leaves room under its label,
+        // so the bottom padding is smaller: the space under the link matches the space above the title.
+        Column(
+            Modifier.padding(start = Space.md, end = Space.md, top = Space.md, bottom = Space.xxs),
+            verticalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
             Text(Strings.health, style = MaterialTheme.typography.titleSmall)
             when {
                 availability == HealthAvailability.NEEDS_INSTALL -> {
@@ -76,10 +80,8 @@ fun HealthCard(health: HealthRepository, onOpenPrivacy: () -> Unit) {
                     Button(onClick = request) { Text(Strings.healthConnect(health.storeName)) }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onOpenPrivacy, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text(Strings.healthPrivacy)
-                }
+            TextButton(onClick = onOpenPrivacy, contentPadding = PaddingValues(0.dp)) {
+                Text(Strings.healthPrivacy)
             }
         }
     }

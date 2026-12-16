@@ -302,7 +302,8 @@ internal fun HeroCard(
 ) {
     OdysseyCard(Modifier.fillMaxWidth(), hero = true, contentPadding = PaddingValues()) {
         MeanderBand(color = Palette.Bronze.copy(alpha = 0.7f), height = 10.dp)
-        Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.lg)) {
+        // Side inset Space.md like every card, so the text lines up with the routine cards below.
+        Column(Modifier.padding(start = Space.md, end = Space.md, top = Space.md, bottom = Space.lg)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     overline.uppercase(),

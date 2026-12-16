@@ -337,7 +337,7 @@ private fun MealChipRow(meal: Meal, onPick: (Meal) -> Unit) {
 /** The main way in: a hero card with a live little viewfinder sweeping over a plate. */
 @Composable
 private fun CaptureHeroCard(onClick: () -> Unit) {
-    OdysseyCard(Modifier.fillMaxWidth(), onClick = onClick, hero = true, contentPadding = PaddingValues(Space.lg)) {
+    OdysseyCard(Modifier.fillMaxWidth(), onClick = onClick, hero = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(

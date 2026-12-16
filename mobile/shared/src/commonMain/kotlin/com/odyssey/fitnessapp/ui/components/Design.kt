@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -147,9 +149,12 @@ fun SectionHeader(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    // The header is as tall as its text, with a little extra room above: it belongs to the section
+    // under it, so it sits closer to that than to what comes before (proximity). The action
+    // button keeps its 48dp touch target but doesn't make the row taller.
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth().heightIn(min = 40.dp),
+        modifier = modifier.fillMaxWidth().padding(top = Space.xs),
     ) {
         Text(
             title.uppercase(),
@@ -157,7 +162,20 @@ fun SectionHeader(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        if (actionLabel != null && onAction != null) GhostButton(actionLabel, onAction)
+        if (actionLabel != null && onAction != null) {
+            GhostButton(
+                actionLabel,
+                onAction,
+                Modifier
+                    // Shifted by the button's own side padding, so the label ends on the right keyline, like the cards.
+                    .offset(x = Space.sm)
+                    // Reports no height: centred on the text's line, overflowing it evenly above and below.
+                    .layout { measurable, constraints ->
+                        val button = measurable.measure(constraints.copy(minHeight = 0))
+                        layout(button.width, 0) { button.place(0, -button.height / 2) }
+                    },
+            )
+        }
     }
 }
 
@@ -393,10 +411,12 @@ fun MeanderBand(modifier: Modifier = Modifier, color: Color = Palette.Rope, heig
         val unit = h / 4f
         val step = unit * 5f
         val stroke = Stroke(width = unit * 0.7f, cap = StrokeCap.Square, join = StrokeJoin.Miter)
-        var x = 0f
+        // Whole motifs only, centred: the leftover is split between both ends (it all went to the right).
+        val count = ((size.width + 0.5f) / step).toInt()
+        var x = (size.width - count * step) / 2f
         val path = Path()
         // One motif per step: a square spiral that turns back on itself.
-        while (x + step <= size.width + 0.5f) {
+        repeat(count) {
             path.moveTo(x, h)
             path.lineTo(x, 0f)
             path.lineTo(x + unit * 4, 0f)

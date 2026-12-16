@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -370,14 +371,17 @@ fun CalendarMonthCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(
-                onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
-                enabled = pager.currentPage > 0,
-            ) { Icon(AppIcons.ChevronLeft, contentDescription = null) }
-            IconButton(
-                onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
-                enabled = pager.currentPage < state.months.lastIndex,
-            ) { Icon(AppIcons.ChevronRight, contentDescription = null) }
+            // Shifted by the touch target's own inset, so the last arrow ends on the card's right keyline.
+            Row(Modifier.offset(x = Space.sm)) {
+                IconButton(
+                    onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
+                    enabled = pager.currentPage > 0,
+                ) { Icon(AppIcons.ChevronLeft, contentDescription = null) }
+                IconButton(
+                    onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+                    enabled = pager.currentPage < state.months.lastIndex,
+                ) { Icon(AppIcons.ChevronRight, contentDescription = null) }
+            }
         }
         Spacer(Modifier.height(Space.sm))
         WeekdayHeader(Modifier.padding(bottom = Space.xxs))
@@ -392,7 +396,7 @@ fun CalendarMonthCard(
         }
         HorizontalDivider(color = Odyssey.hairline)
         VerdictLegend(Modifier.padding(top = Space.sm))
-        TextButton(onClick = onOpenCalendar, modifier = Modifier.align(Alignment.End)) {
+        TextButton(onClick = onOpenCalendar, modifier = Modifier.align(Alignment.End).offset(x = Space.sm)) {
             Text(Strings.wholeCalendar)
             Icon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
         }

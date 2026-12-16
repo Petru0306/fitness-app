@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.components
 
+import com.odyssey.fitnessapp.ui.theme.Space
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -253,7 +254,8 @@ fun ExerciseTitle(name: String, onInfo: () -> Unit, modifier: Modifier = Modifie
 fun RecommendationCard(profile: ExerciseProfile, modifier: Modifier = Modifier) {
     val recommendation = TrainingGuidance.recommendation(profile) ?: return
     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // Same Space.md inset as every card, so its text lines up with the content of the other cards.
+        Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
             Text(Strings.recommendedTitle, style = MaterialTheme.typography.labelMedium)
             Text(Strings.recommended(recommendation), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(Strings.recommendedExplanation, style = MaterialTheme.typography.bodySmall)

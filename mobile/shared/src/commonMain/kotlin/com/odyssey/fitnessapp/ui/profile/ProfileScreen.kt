@@ -39,6 +39,7 @@ import com.odyssey.fitnessapp.data.sync.SyncEngine
 import com.odyssey.fitnessapp.data.sync.SyncStatus
 import com.odyssey.fitnessapp.domain.WeightUnit
 import com.odyssey.fitnessapp.ui.Strings
+import com.odyssey.fitnessapp.ui.theme.Space
 import com.odyssey.fitnessapp.ui.components.ConfirmDialog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -104,7 +105,7 @@ fun ProfileScreen(viewModel: ProfileViewModel, health: HealthRepository, onOpenH
 
     Scaffold(topBar = { TopAppBar(title = { Text(Strings.profile) }) }) { padding ->
         Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
             modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
         ) {
             Text(profile?.email ?: "", style = MaterialTheme.typography.titleMedium)

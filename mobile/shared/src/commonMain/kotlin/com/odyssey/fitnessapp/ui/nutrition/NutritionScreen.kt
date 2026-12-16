@@ -32,10 +32,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import com.odyssey.fitnessapp.ui.components.rememberHaptics
 import com.odyssey.fitnessapp.ui.theme.Palette
@@ -195,18 +197,15 @@ fun NutritionScreen(
         },
         topBar = {
             TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = viewModel::previousDay) {
-                            Icon(AppIcons.ChevronLeft, contentDescription = Strings.previousDay)
-                        }
-                        Text(
-                            day.dayLabel(today),
-                            modifier = Modifier.clickable(onClick = viewModel::goToToday).padding(horizontal = 4.dp),
-                        )
-                        IconButton(onClick = viewModel::nextDay) {
-                            Icon(AppIcons.ChevronRight, contentDescription = Strings.nextDay)
-                        }
+                // The day sits on the screen keyline like the other tabs' titles; the day arrows go
+                // to the actions, as in a calendar (in the title they pushed the text off the keyline).
+                title = { Text(day.dayLabel(today), modifier = Modifier.clickable(onClick = viewModel::goToToday)) },
+                actions = {
+                    IconButton(onClick = viewModel::previousDay) {
+                        Icon(AppIcons.ChevronLeft, contentDescription = Strings.previousDay)
+                    }
+                    IconButton(onClick = viewModel::nextDay) {
+                        Icon(AppIcons.ChevronRight, contentDescription = Strings.nextDay)
                     }
                 },
             )
@@ -273,7 +272,7 @@ fun NutritionScreen(
 @Composable
 private fun ActivityCard(eatenX100: Long, burnedX100: Long) {
     OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
             Row {
                 Text(Strings.burnedActive, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Text("${formatWhole(burnedX100)} ${Strings.kcal}", style = MaterialTheme.typography.bodyMedium)
@@ -295,14 +294,14 @@ private fun SummaryCard(log: DayLog, onEditGoals: () -> Unit) {
     val goal = log.goal
     OdysseyCard(Modifier.fillMaxWidth(), onClick = onEditGoals, contentPadding = PaddingValues()) {
         if (goal == null) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(formatWhole(log.total.kcalX100), style = MaterialTheme.typography.headlineMedium)
                     Text(
                         " ${Strings.kcal}",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                        modifier = Modifier.padding(start = Space.xxs, bottom = Space.xxs),
                     )
                 }
                 Text(Strings.noGoal, style = MaterialTheme.typography.bodyMedium)
@@ -336,7 +335,8 @@ internal fun SunArc(eatenX100: Long, goalKcal: Int, modifier: Modifier = Modifie
     val target = if (goalKcal <= 0) 0f else (eatenX100 / (goalKcal * 100f))
     val fraction by animateFloatAsState(target.coerceIn(0f, 1.2f), tween(Motion.SLOW * 3, easing = Motion.Settle), label = "sun")
     val over = eatenX100 > goalKcal * 100L
-    val track = Palette.Plank
+    // Rope, like every other progress track: Plank is the card's own colour, so the course was invisible.
+    val track = Palette.Rope
     val path = Palette.Bronze
     val sun = if (over) Palette.Blood else Palette.BronzeLight
     val left = goalKcal * 100L - eatenX100
@@ -401,7 +401,7 @@ private fun BodyWeightCard(latest: BodyWeightPoint?, unit: WeightUnit, today: Lo
     OdysseyCard(Modifier.fillMaxWidth(), onClick = onOpen, contentPadding = PaddingValues()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(Space.md),
         ) {
             Column(Modifier.weight(1f)) {
                 Text(Strings.bodyWeight, style = MaterialTheme.typography.titleMedium)
@@ -425,11 +425,14 @@ private fun MealCard(
     onScan: () -> Unit,
     onEdit: (LoggedFood) -> Unit,
 ) {
+    // Everything in the card starts on one keyline, Space.md from its edge: the title, the foods and
+    // the "+" of "Adaugă aliment" (the button drops its own side padding for that). Rows that are
+    // tappable keep the full card width, with the keyline as their inner padding.
     OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
-        Column(Modifier.padding(vertical = 8.dp)) {
+        Column(Modifier.padding(top = Space.md, bottom = Space.xxs)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md),
             ) {
                 Text(Strings.mealName(meal), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (entries.isNotEmpty()) {
@@ -441,13 +444,15 @@ private fun MealCard(
                     Strings.nothingLogged,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = Space.md).padding(top = Space.xxs),
                 )
+            } else {
+                Spacer(Modifier.height(Space.xxs))
             }
             entries.forEach { entry ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable { onEdit(entry) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().clickable { onEdit(entry) }.padding(horizontal = Space.md, vertical = Space.xs),
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(entry.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -463,20 +468,21 @@ private fun MealCard(
                 }
             }
             if (entries.isNotEmpty()) {
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(Modifier.padding(horizontal = Space.md))
                 Text(
                     Strings.macroLine(formatWhole(totals.proteinX100), formatWhole(totals.carbsX100), formatWhole(totals.fatX100)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = Space.md).padding(top = Space.xs),
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
-                // No weight here: sharing the row with the spacer split "Adaugă aliment" on two lines.
-                TextButton(onClick = onAdd) {
-                    Icon(AppIcons.Add, contentDescription = null)
-                    Text(Strings.addFood, Modifier.padding(start = 4.dp))
+            Spacer(Modifier.height(Space.xs))
+            // End padding Space.xxs: the camera's 48dp touch target has its own inset, so the glyph
+            // lands near the right keyline. No weight on the TextButton: it split the label on two lines.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = Space.md, end = Space.xxs)) {
+                TextButton(onClick = onAdd, contentPadding = PaddingValues(end = Space.sm)) {
+                    Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Text(Strings.addFood, Modifier.padding(start = Space.xs))
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onScan) {

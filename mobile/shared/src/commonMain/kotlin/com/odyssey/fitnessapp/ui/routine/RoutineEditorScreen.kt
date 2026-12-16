@@ -1,5 +1,9 @@
 package com.odyssey.fitnessapp.ui.routine
 
+import com.odyssey.fitnessapp.ui.theme.Space
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.heightIn
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import com.odyssey.fitnessapp.ui.theme.Palette
 import androidx.compose.foundation.layout.Arrangement
@@ -141,18 +145,20 @@ private fun EditorExerciseCard(
         // Superset members in Aegean: the group reads as one block.
         color = if (highlighted) MaterialTheme.colorScheme.secondaryContainer else Palette.Plank,
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 12.dp)) {
+        // The checkbox row is 48dp tall with the box centred, so it brings its own space below;
+        // the last exercise ends on the recommendation text and needs the full Space.md.
+        Column(Modifier.padding(start = Space.md, end = Space.xxs, top = Space.xxs, bottom = if (isLast) Space.md else Space.xxs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ExerciseTitle(exercise.name, onInfo, Modifier.weight(1f))
                 IconButton(onClick = onMoveUp, enabled = !isFirst) { Icon(AppIcons.ArrowUp, Strings.moveUp) }
                 IconButton(onClick = onMoveDown, enabled = !isLast) { Icon(AppIcons.ArrowDown, Strings.moveDown) }
                 IconButton(onClick = onRemove) { Icon(AppIcons.Delete, Strings.delete) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(end = 12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.padding(end = Space.sm)) {
                 NumberField(Strings.sets, exercise.sets, invalid, Modifier.weight(1f)) { v -> onChange { it.copy(sets = v) } }
                 NumberField(Strings.repsMin, exercise.repsMin, invalid, Modifier.weight(1f)) { v -> onChange { it.copy(repsMin = v) } }
                 NumberField(Strings.repsMax, exercise.reps, invalid, Modifier.weight(1f)) { v -> onChange { it.copy(reps = v) } }
-                NumberField(Strings.rest, exercise.rest, invalid, Modifier.weight(1.2f), placeholder = Strings.auto) { v ->
+                NumberField(Strings.rest, exercise.rest, invalid, Modifier.weight(1.2f), placeholder = Strings.auto, suffix = "s") { v ->
                     onChange { it.copy(rest = v) }
                 }
             }
@@ -161,15 +167,22 @@ private fun EditorExerciseCard(
                     Strings.recommendedShort(r),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(top = 4.dp, end = 12.dp),
+                    modifier = Modifier.padding(top = Space.xxs, end = Space.sm),
                 )
             }
             if (!isLast) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = exercise.linkedToNext,
-                        onCheckedChange = { checked -> onChange { it.copy(linkedToNext = checked) } },
-                    )
+                // The whole row toggles (48dp tall), so the box itself carries no touch padding and
+                // sits on the card's keyline, under the fields, instead of 15dp further in.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                    modifier = Modifier.padding(top = Space.xxs, end = Space.sm).heightIn(min = 48.dp).toggleable(
+                        value = exercise.linkedToNext,
+                        role = Role.Checkbox,
+                        onValueChange = { checked -> onChange { it.copy(linkedToNext = checked) } },
+                    ),
+                ) {
+                    Checkbox(checked = exercise.linkedToNext, onCheckedChange = null)
                     Text(Strings.supersetWithNext, style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -184,13 +197,15 @@ private fun NumberField(
     isError: Boolean,
     modifier: Modifier,
     placeholder: String? = null,
+    suffix: String? = null,
     onValueChange: (String) -> Unit,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = { text -> onValueChange(text.filter(Char::isDigit).take(4)) },
-        label = { Text(label) },
-        placeholder = placeholder?.let { { Text(it) } },
+        label = { Text(label, maxLines = 1) },
+        placeholder = placeholder?.let { { Text(it, maxLines = 1) } },
+        suffix = suffix?.let { { Text(it) } },
         singleLine = true,
         isError = isError,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

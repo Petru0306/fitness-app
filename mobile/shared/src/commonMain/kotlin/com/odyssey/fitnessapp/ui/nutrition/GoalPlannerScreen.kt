@@ -285,7 +285,7 @@ fun GoalPlannerScreen(viewModel: GoalPlannerViewModel, onBack: () -> Unit, onApp
                 label = "planner-step",
             ) { target ->
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(Space.md),
+                    verticalArrangement = Arrangement.spacedBy(Space.sm),
                     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.screen),
                 ) {
                     if (target == -1 && plan != null) {

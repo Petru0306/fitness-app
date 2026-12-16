@@ -96,7 +96,7 @@ fun ProgressScreen(
     Scaffold(topBar = { TopAppBar(title = { Text(Strings.progress) }) }) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = Space.screen),
-            verticalArrangement = Arrangement.spacedBy(Space.md),
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
             Spacer(Modifier.height(Space.xxs))
             if (calendar == null || journey == null || month == null) {

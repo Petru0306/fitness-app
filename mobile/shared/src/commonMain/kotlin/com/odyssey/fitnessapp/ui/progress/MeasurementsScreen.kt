@@ -1,5 +1,9 @@
 package com.odyssey.fitnessapp.ui.progress
 
+import com.odyssey.fitnessapp.ui.theme.Space
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.heightIn
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -498,11 +502,14 @@ private fun TypeDialog(
                 )
                 if (initial == null) {
                     MeasurementUnit.entries.forEach { option ->
+                        // The row is the touch target, so the radio carries no padding and lines up with the field above.
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth().clickable { unit = option },
+                            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .selectable(selected = unit == option, role = Role.RadioButton, onClick = { unit = option }),
                         ) {
-                            RadioButton(selected = unit == option, onClick = { unit = option })
+                            RadioButton(selected = unit == option, onClick = null)
                             Text(if (option == MeasurementUnit.LENGTH) Strings.measurementUnitLength else Strings.measurementUnitPercent)
                         }
                     }
