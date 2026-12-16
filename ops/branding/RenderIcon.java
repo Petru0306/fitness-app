@@ -58,7 +58,7 @@ public class RenderIcon {
         BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = graphics(img);
         g.setPaint(new RadialGradientPaint(new Point2D.Double(size / 2.0, size * 0.41), size * 0.70f,
-                new float[] {0f, 1f}, new Color[] {new Color(0x1A2532), new Color(0x0A0E14)},
+                new float[] {0f, 1f}, new Color[] {new Color(0x4C6A85), new Color(0x0F1822)},
                 MultipleGradientPaint.CycleMethod.NO_CYCLE));
         g.fillRect(0, 0, size, size);
         draw(g, layers, size, scale);

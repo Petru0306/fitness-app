@@ -65,7 +65,7 @@ and shows placeholders.
 
 ## Logo și iconițe (`ops/branding/`)
 
-Coiful corintic e un desen original, definit ca trasee într-un spațiu 100×100 în `generate_logo.py` — singura sursă. După o schimbare:
+Logo-ul (coif cu creastă văzut din spate, cu o împletitură legată în vertebre aurii, pe ceață albastră) e un desen original, definit ca trasee într-un spațiu 100×100 în `generate_logo.py` — singura sursă. După o schimbare:
 
 ```
 python3 ops/branding/generate_logo.py                                # Android (adaptiv + monocrom), OdysseyLogo.kt, logo.svg, layers.txt
