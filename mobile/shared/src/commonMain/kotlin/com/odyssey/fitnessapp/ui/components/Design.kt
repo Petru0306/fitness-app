@@ -305,13 +305,15 @@ fun EmptyState(
     }
 }
 
-/** Something failed: what happened, in words, and what to do about it. */
+/** Something failed: the Cyclops' eye, what happened in words, and what to do about it. */
 @Composable
 fun ErrorState(message: String, onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.fillMaxWidth().padding(Space.xl),
     ) {
+        CyclopsEye(Modifier.size(width = 72.dp, height = 64.dp))
+        Spacer(Modifier.height(Space.md))
         Text(Strings.somethingWentWrong, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(Space.xs))
         Text(

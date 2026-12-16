@@ -5,7 +5,19 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.odyssey.fitnessapp.domain.Canto
+import com.odyssey.fitnessapp.ui.components.CantoScene
+import com.odyssey.fitnessapp.ui.components.LaurelWreath
+import com.odyssey.fitnessapp.ui.theme.Radius
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -130,24 +142,7 @@ fun WorkoutSummaryScreen(viewModel: WorkoutSummaryViewModel, onDone: () -> Unit)
                 verticalArrangement = Arrangement.spacedBy(Space.md),
             ) {
                 Spacer(Modifier.height(Space.lg))
-                Reveal(shown >= 1) {
-                    Column {
-                        Text(
-                            Strings.workoutDone.uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.height(Space.xs))
-                        Text(s.workout.routineName ?: Strings.freeWorkout, style = MaterialTheme.typography.displaySmall)
-                        Text(
-                            s.workout.startedAt.shortDate(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(Space.md))
-                        MeanderBand(color = Palette.BronzeDeep.copy(alpha = 0.6f), height = 8.dp)
-                    }
-                }
+                Reveal(shown >= 1) { CantoCard(s) }
                 Reveal(shown >= 2) {
                     OdysseyCard(Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth()) {
@@ -188,7 +183,54 @@ fun WorkoutSummaryScreen(viewModel: WorkoutSummaryViewModel, onDone: () -> Unit)
                 }
                 Spacer(Modifier.height(Space.md))
             }
-            PrimaryButton(Strings.done, onDone, modifier = Modifier.fillMaxWidth().padding(Space.md))
+            PrimaryButton(Strings.backToPort, onDone, modifier = Modifier.fillMaxWidth().padding(Space.md))
+        }
+    }
+}
+
+/**
+ * The canto: a vase panel — black figures on clay — over its number in Roman numerals and a
+ * closing line, then what was trained and when.
+ */
+@Composable
+private fun CantoCard(s: WorkoutSummary) {
+    val number = s.journey.workouts.coerceAtLeast(1)
+    Surface(
+        color = Palette.Terracotta,
+        shape = RoundedCornerShape(Radius.xl),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            MeanderBand(color = Palette.Abyss, height = 12.dp)
+            CantoScene(Modifier.fillMaxWidth().aspectRatio(350f / 150f))
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(start = Space.md, end = Space.md, bottom = Space.md).fillMaxWidth()
+                    .background(Palette.Abyss, RoundedCornerShape(Radius.lg))
+                    .padding(horizontal = Space.lg, vertical = Space.md),
+            ) {
+                Text(Strings.canto.uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.Bronze)
+                Text(
+                    Canto.roman(number),
+                    style = MaterialTheme.typography.displaySmall.copy(fontSize = 48.sp, lineHeight = 56.sp, letterSpacing = 0.04.em),
+                    color = Palette.BronzeLight,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    Strings.cantoVerses[Canto.verseIndex(number, Strings.cantoVerses.size)],
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontStyle = FontStyle.Italic,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(Space.sm))
+                Text(
+                    (s.workout.routineName ?: Strings.freeWorkout) + " · " + s.workout.startedAt.shortDate(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
@@ -220,8 +262,8 @@ private fun BigStat(value: String, label: String, modifier: Modifier) {
 @Composable
 private fun Records(records: List<SessionRecord>, unit: WeightUnit) {
     Column {
-        SectionHeader(Strings.newRecords)
         if (records.isEmpty()) {
+            SectionHeader(Strings.newRecords)
             Text(
                 Strings.noRecordsYet,
                 style = MaterialTheme.typography.bodyMedium,
@@ -229,12 +271,18 @@ private fun Records(records: List<SessionRecord>, unit: WeightUnit) {
             )
             return@Column
         }
-        OdysseyCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.xs)) {
+            LaurelWreath(Modifier.size(width = 24.dp, height = 22.dp), color = Palette.BronzeLight)
+            Spacer(Modifier.width(Space.xs))
+            Column {
+                Text(Strings.newKleos(records.size).uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.BronzeLight)
+                Text(Strings.kleosMeaning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        OdysseyCard(Modifier.fillMaxWidth(), hero = true) {
             records.forEachIndexed { index, record ->
                 if (index > 0) HorizontalDivider(Modifier.padding(vertical = Space.sm), color = Odyssey.hairline)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(AppIcons.Trophy, contentDescription = null, tint = Palette.Bronze, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(Space.sm))
                     Column(Modifier.weight(1f)) {
                         Text(record.exerciseName, style = MaterialTheme.typography.titleSmall)
                         Text(

@@ -1,6 +1,7 @@
 package com.odyssey.fitnessapp.ui
 
 import com.odyssey.fitnessapp.data.repository.RecordType
+import com.odyssey.fitnessapp.domain.DayPart
 import com.odyssey.fitnessapp.domain.Meal
 import com.odyssey.fitnessapp.domain.Recommendation
 import com.odyssey.fitnessapp.domain.Suggestion
@@ -32,11 +33,41 @@ object Strings {
         "Fiecare antrenament terminat te duce mai departe pe drumul lui Ulise: de la Troia, prin Ciclop și Sirene, până acasă."
 
     // Home
-    fun greeting(hour: Int) = when (hour) {
-        in 5..11 -> "Bună dimineața"
-        in 12..17 -> "Bună ziua"
-        else -> "Bună seara"
+    fun greeting(part: DayPart) = when (part) {
+        DayPart.DAWN -> "Bună dimineața"
+        DayPart.DAY -> "Bună ziua"
+        DayPart.DUSK, DayPart.NIGHT -> "Bună seara"
     }
+
+    /** A Homeric epithet for the hour, above the greeting. */
+    fun dayEpithet(part: DayPart) = when (part) {
+        DayPart.DAWN -> "Zori cu degete trandafirii"
+        DayPart.DAY -> "Soarele e sus pe cer"
+        DayPart.DUSK -> "Umbrele se lungesc pe drumuri"
+        DayPart.NIGHT -> "Noapte pe marea ca vinul"
+    }
+
+    // Cantos: every finished workout is one.
+    const val canto = "Cântul"
+    fun cantoAwaits(roman: String) = "Cântul $roman te așteaptă"
+    const val raiseAnchor = "Ridică ancora"
+    const val constellation = "Constelația ta"
+    fun weeksUnit(n: Int) = if (n == 1) "săptămână" else "săptămâni"
+    const val constellationHint = "Fiecare săptămână cu antrenament aprinde o stea."
+
+    /** Closing lines of a canto (our own words, in the spirit of the poem — not a translation). */
+    val cantoVerses = listOf(
+        "Vâslele au bătut marea cenușie, iar corabia a mers mai departe.",
+        "Vântul a umflat pânza, iar drumul spre casă s-a scurtat.",
+        "Cine rabdă ca Ulise ajunge acasă.",
+        "Bronzul s-a încălzit în mâini. Mâine va fi mai ușor.",
+        "Încă o insulă a rămas în urmă, la orizont.",
+        "Zeii au văzut. Tovarășii vor povesti.",
+        "Marea a fost grea azi. Tu ai fost mai greu de oprit.",
+        "Legat de catarg, ai trecut de cântecul care te chema să renunți.",
+        "Corabia e trasă la mal. Odihna e câștigată.",
+        "Fiecare serie, o vâslă. Fiecare vâslă, o milă spre Itaca.",
+    )
     const val nextStage = "Următorul antrenament"
     const val quickStart = "Antrenament liber"
     fun routineShape(exercises: Int, sets: Int) = "${plural(exercises, "exercițiu", "exerciții")} · ${plural(sets, "serie", "serii")}"
@@ -104,6 +135,13 @@ object Strings {
     const val workingSetsLabel = "Serii"
     const val newRecords = "Recorduri noi"
     const val record = "Record"
+
+    /** Glory: the name a record gets in the workout and the summary. */
+    const val kleos = "Kleos"
+    fun newKleos(n: Int) = if (n == 1) "Un nou kleos" else "$n noi kleos"
+    const val kleosMeaning = "kleos = gloria eroului: un record nou"
+    const val backToPort = "Înapoi în port"
+    const val clepsydra = "Clepsidra"
     fun recordLine(weight: String, reps: Int, estimate: String) = "$weight × $reps · 1RM ≈ $estimate"
     fun recordGain(previous: String) = "înainte: $previous"
     const val noHistoryTitle = "Jurnalul de bord e gol"
@@ -314,6 +352,15 @@ object Strings {
     // AI meal scan: photo, description, barcode
     const val scanMeal = "Scanează masa"
     const val scanMealShort = "Scanează"
+    fun scanMealNamed(meal: Meal) = "Scanează " + when (meal) {
+        Meal.BREAKFAST -> "micul dejun"
+        Meal.LUNCH -> "prânzul"
+        Meal.DINNER -> "cina"
+        Meal.SNACK -> "gustarea"
+    }
+    fun caloriesLeft(left: String) = "mai ai $left"
+    fun caloriesOver(over: String) = "peste țintă cu $over"
+    fun ofGoalKcal(goal: Int) = "din $goal kcal"
     const val scanNothing = "Nu am recunoscut alimente. Încearcă altă poză, adaugă câteva detalii sau caută manual."
     const val scanLimitReached = "Ai folosit toate analizele AI de azi. Poți căuta alimentele manual sau scana codul de bare."
     const val scanUnavailable = "Analiza AI nu e disponibilă acum. Încearcă mai târziu sau caută manual."

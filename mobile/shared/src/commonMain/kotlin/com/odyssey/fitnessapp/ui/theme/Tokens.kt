@@ -34,6 +34,11 @@ object Palette {
     val BronzeInk = Color(0xFF1C1405)
     val BronzeShadow = Color(0xFF2A2312)
 
+    // Terracotta: the clay of a black-figure vase. Only for illustrations and ornament bands,
+    // never for actions or meaning (bronze is still the one warm accent that asks for a tap).
+    val Terracotta = Color(0xFFB5502F)
+    val TerracottaDeep = Color(0xFF7A3520)
+
     // Aegean: cold, secondary.
     val Aegean = Color(0xFF7FA3C4)
     val AegeanShadow = Color(0xFF17222E)

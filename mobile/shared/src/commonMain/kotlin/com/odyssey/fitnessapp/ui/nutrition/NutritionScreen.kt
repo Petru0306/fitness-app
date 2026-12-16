@@ -4,7 +4,25 @@ import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.combine
 import com.odyssey.fitnessapp.data.health.HealthRepository
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import com.odyssey.fitnessapp.ui.components.Amphora
+import com.odyssey.fitnessapp.ui.components.WaveBand
+import com.odyssey.fitnessapp.ui.theme.Motion
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,7 +47,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -170,7 +187,7 @@ fun NutritionScreen(
                 onClick = { haptics.confirm(); onScan(day, viewModel.suggestedMeal()) },
                 expanded = !listState.canScrollBackward,
                 icon = { Icon(AppIcons.PhotoCamera, contentDescription = null) },
-                text = { Text(Strings.scanMeal) },
+                text = { Text(Strings.scanMealNamed(viewModel.suggestedMeal())) },
                 containerColor = Palette.Bronze,
                 contentColor = Palette.BronzeInk,
                 shape = RoundedCornerShape(50),
@@ -277,66 +294,106 @@ private fun ActivityCard(eatenX100: Long, burnedX100: Long) {
 private fun SummaryCard(log: DayLog, onEditGoals: () -> Unit) {
     val goal = log.goal
     OdysseyCard(Modifier.fillMaxWidth(), onClick = onEditGoals, contentPadding = PaddingValues()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(formatWhole(log.total.kcalX100), style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    if (goal == null) " ${Strings.kcal}" else " / ${goal.kcal} ${Strings.kcal}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-                )
-            }
-            if (goal == null) {
+        if (goal == null) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(formatWhole(log.total.kcalX100), style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        " ${Strings.kcal}",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                    )
+                }
                 Text(Strings.noGoal, style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = onEditGoals, contentPadding = PaddingValues(0.dp)) { Text(Strings.setGoal) }
                 Text(
                     Strings.macroLine(formatWhole(log.total.proteinX100), formatWhole(log.total.carbsX100), formatWhole(log.total.fatX100)),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-            } else {
-                val left = goal.kcal * 100L - log.total.kcalX100
-                Text(
-                    if (left >= 0) "${Strings.remaining}: ${formatWhole(left)} ${Strings.kcal}"
-                    else "${Strings.over}: ${formatWhole(-left)} ${Strings.kcal}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (left >= 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-                )
-                Progress(log.total.kcalX100, goal.kcal)
-                MacroRow(Strings.protein, log.total.proteinX100, goal.proteinG)
-                MacroRow(Strings.carbs, log.total.carbsX100, goal.carbsG)
-                MacroRow(Strings.fat, log.total.fatX100, goal.fatG)
+            }
+            return@OdysseyCard
+        }
+        Column(Modifier.padding(start = Space.md, end = Space.md, top = Space.md, bottom = Space.sm)) {
+            SunArc(log.total.kcalX100, goal.kcal, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(Space.md))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                MacroAmphora(Strings.protein, log.total.proteinX100, goal.proteinG, Palette.Bronze, Modifier.weight(1f))
+                MacroAmphora(Strings.carbs, log.total.carbsX100, goal.carbsG, Palette.Aegean, Modifier.weight(1f))
+                MacroAmphora(Strings.fat, log.total.fatX100, goal.fatG, Palette.Laurel, Modifier.weight(1f))
             }
         }
+        WaveBand(color = Palette.Rope, height = 12.dp, modifier = Modifier.padding(bottom = Space.xs))
     }
 }
 
+/**
+ * The day's calories as the sun's course: it rises on the left and stands at the top of the arc
+ * when you reach the target; past it the sun keeps going and turns red. The numbers sit under it.
+ */
 @Composable
-private fun MacroRow(label: String, eatenX100: Long, goalGrams: Int) {
-    Column {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            Text("${formatWhole(eatenX100)} / $goalGrams g", style = MaterialTheme.typography.bodyMedium)
+internal fun SunArc(eatenX100: Long, goalKcal: Int, modifier: Modifier = Modifier) {
+    val target = if (goalKcal <= 0) 0f else (eatenX100 / (goalKcal * 100f))
+    val fraction by animateFloatAsState(target.coerceIn(0f, 1.2f), tween(Motion.SLOW * 3, easing = Motion.Settle), label = "sun")
+    val over = eatenX100 > goalKcal * 100L
+    val track = Palette.Plank
+    val path = Palette.Bronze
+    val sun = if (over) Palette.Blood else Palette.BronzeLight
+    val left = goalKcal * 100L - eatenX100
+    Box(modifier.aspectRatio(2.1f), contentAlignment = Alignment.BottomCenter) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 8.dp.toPx()
+            val r = min(size.width / 2f, size.height) - 14.dp.toPx()
+            val c = Offset(size.width / 2f, size.height - 6.dp.toPx())
+            val box = Size(r * 2, r * 2)
+            val topLeft = Offset(c.x - r, c.y - r)
+            // Full course: 180° over the top. The target is the whole arc; up to 20% more is drawn past it.
+            drawArc(track, 180f, 180f, false, topLeft, box, style = Stroke(stroke, cap = StrokeCap.Round))
+            val sweep = 180f * min(fraction, 1f)
+            drawArc(path, 180f, sweep, false, topLeft, box, style = Stroke(stroke, cap = StrokeCap.Round))
+            val angle = (180f + 180f * fraction) * (PI.toFloat() / 180f)
+            val at = Offset(c.x + r * cos(angle), c.y + r * sin(angle))
+            drawCircle(sun.copy(alpha = 0.25f), 16.dp.toPx(), at)
+            drawCircle(sun, 9.dp.toPx(), at)
         }
-        Progress(eatenX100, goalGrams)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(bottom = Space.xs)) {
+            Text(
+                formatWhole(eatenX100),
+                style = MaterialTheme.typography.displaySmall.merge(TextStyle(fontFeatureSettings = "tnum")),
+            )
+            Text(
+                Strings.ofGoalKcal(goalKcal) + " · " +
+                    if (left >= 0) Strings.caloriesLeft(formatWhole(left)) else Strings.caloriesOver(formatWhole(-left)),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
-/** A plain fill towards the target; past it the bar is full and the text above says by how much. */
+/** One macro as an amphora filling towards its target; overfilled, the rim turns red. */
 @Composable
-private fun Progress(eatenX100: Long, goal: Int) {
-    val fraction = if (goal <= 0) (if (eatenX100 > 0) 1f else 0f) else (eatenX100 / (goal * 100f)).coerceIn(0f, 1f)
-    val over = goal > 0 && eatenX100 > goal * 100L
-    LinearProgressIndicator(
-        progress = { fraction },
-        color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-        trackColor = Palette.Rope,
-        // No end dot and no gap: at 0 g the dot sat right under the "g" of the value above.
-        drawStopIndicator = {},
-        gapSize = 0.dp,
-        strokeCap = StrokeCap.Round,
-        modifier = Modifier.fillMaxWidth().padding(top = Space.xs).height(6.dp),
-    )
+internal fun MacroAmphora(label: String, eatenX100: Long, goalGrams: Int, color: Color, modifier: Modifier = Modifier) {
+    val fraction = if (goalGrams <= 0) 0f else eatenX100 / (goalGrams * 100f)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Amphora(
+            fraction = fraction,
+            liquid = color,
+            description = "$label ${formatWhole(eatenX100)} / $goalGrams g",
+            modifier = Modifier.size(width = 56.dp, height = 66.dp),
+        )
+        Spacer(Modifier.height(Space.xs))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(formatWhole(eatenX100), style = MaterialTheme.typography.titleSmall.merge(TextStyle(fontFeatureSettings = "tnum")))
+            Text(
+                "/$goalGrams g",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
 }
 
 @Composable

@@ -107,10 +107,10 @@ import com.odyssey.fitnessapp.ui.workout.WorkoutHomeViewModel
 private data class Tab(val route: Any, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
-    Tab(WorkoutTab, Strings.tabWorkout, AppIcons.Fitness),
-    Tab(NutritionTab, Strings.tabNutrition, AppIcons.Restaurant),
-    Tab(ProgressTab, Strings.tabProgress, AppIcons.TrendingUp),
-    Tab(ExercisesTab, Strings.tabExercises, AppIcons.List),
+    Tab(WorkoutTab, Strings.tabWorkout, AppIcons.Helmet),
+    Tab(NutritionTab, Strings.tabNutrition, AppIcons.Amphora),
+    Tab(ProgressTab, Strings.tabProgress, AppIcons.Sail),
+    Tab(ExercisesTab, Strings.tabExercises, AppIcons.Column),
     Tab(ProfileTab, Strings.tabProfile, AppIcons.Person),
 )
 
@@ -178,6 +178,7 @@ fun MainNavigation(container: AppContainer) {
                     viewModel = viewModel { WorkoutHomeViewModel(container.routines, container.workouts, container.sync) },
                     onOpenWorkout = { navController.navigate(ActiveWorkoutRoute) { launchSingleTop = true } },
                     onEditRoutine = { navController.navigate(RoutineEditorRoute(it)) },
+                    onOpenJourney = { navController.navigate(JourneyRoute) },
                 )
             }
             composable<NutritionTab> {

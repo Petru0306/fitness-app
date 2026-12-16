@@ -49,7 +49,7 @@ private class Page(val title: String, val text: String, val icon: ImageVector?)
 
 private val pages = listOf(
     Page(Strings.onboardingTrainTitle, Strings.onboardingTrainText, null),
-    Page(Strings.onboardingFuelTitle, Strings.onboardingFuelText, AppIcons.Restaurant),
+    Page(Strings.onboardingFuelTitle, Strings.onboardingFuelText, AppIcons.Amphora),
     Page(Strings.onboardingVoyageTitle, Strings.onboardingVoyageText, AppIcons.Sail),
 )
 

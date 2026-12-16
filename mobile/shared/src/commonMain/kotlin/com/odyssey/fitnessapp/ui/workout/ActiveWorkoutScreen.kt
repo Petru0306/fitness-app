@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odyssey.fitnessapp.data.repository.LoggedSet
@@ -77,6 +78,8 @@ import com.odyssey.fitnessapp.domain.WeightUnit
 import com.odyssey.fitnessapp.domain.formatHundredths
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.AppIcons
+import com.odyssey.fitnessapp.ui.components.Clepsydra
+import com.odyssey.fitnessapp.ui.components.LaurelWreath
 import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.ConfirmDialog
 import com.odyssey.fitnessapp.ui.components.EmptyState
@@ -555,9 +558,14 @@ private fun SetRow(set: LoggedSet, unit: WeightUnit, record: Boolean, onClick: (
             modifier = Modifier.weight(1f),
         )
         if (record) {
-            Icon(AppIcons.Trophy, contentDescription = null, tint = Palette.Bronze, modifier = Modifier.size(16.dp))
+            // Kleos: the glory of a record, crowned with laurel.
+            LaurelWreath(Modifier.size(width = 20.dp, height = 18.dp), color = Palette.BronzeLight, description = Strings.kleosMeaning)
             Spacer(Modifier.width(Space.xxs))
-            Text(Strings.record, style = MaterialTheme.typography.labelMedium, color = Palette.Bronze)
+            Text(
+                Strings.kleos.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = Palette.BronzeLight,
+            )
         } else if (!set.warmup && set.weightMilli > 0) {
             // Provisional, computed here; the synced personal records are the server's numbers.
             Text(
@@ -570,8 +578,8 @@ private fun SetRow(set: LoggedSet, unit: WeightUnit, record: Boolean, onClick: (
 }
 
 /**
- * The rest countdown, docked at the bottom: a bronze ring that empties, the time in its centre,
- * and the adjustments. Vibrates when the rest is over (the system alarm rings too, if the app is
+ * The rest countdown, docked at the bottom: a clepsydra — water running from the upper bowl to the
+ * lower as the rest passes — beside the time, and the adjustments. Vibrates when the rest is over (the system alarm rings too, if the app is
  * in the background).
  */
 @Composable
@@ -605,33 +613,26 @@ private fun RestTimerBar(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(start = Space.md, end = Space.xs, top = Space.sm, bottom = Space.sm),
             ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
-                    val track = Palette.Rope
-                    val bronze = Palette.Bronze
-                    Canvas(Modifier.fillMaxSize()) {
-                        val stroke = 5.dp.toPx()
-                        val inset = stroke / 2
-                        val arcSize = Size(size.width - stroke, size.height - stroke)
-                        drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-                        drawArc(bronze, -90f, 360f * fraction, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                    }
-                    Text(
-                        Strings.formatSeconds(remainingSeconds),
-                        style = MaterialTheme.typography.labelLarge.merge(TabularNumbers),
-                    )
-                }
+                Clepsydra(
+                    fraction = fraction,
+                    running = !over,
+                    description = "${Strings.clepsydra}: ${Strings.formatSeconds(remainingSeconds)}",
+                    modifier = Modifier.size(width = 40.dp, height = 56.dp),
+                )
                 Spacer(Modifier.width(Space.sm))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (over) Strings.restOver else Strings.restTimer,
-                        style = MaterialTheme.typography.titleSmall,
+                        Strings.formatSeconds(remainingSeconds),
+                        style = MaterialTheme.typography.titleLarge.merge(TabularNumbers),
                         color = if (over) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     )
+                    // Over: say so; running: what the rest is for.
                     Text(
-                        state.exerciseName,
+                        if (over) Strings.restOver else state.exerciseName,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (over) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 TextButton(onClick = { haptics.tick(); onAdjust(-15) }) { Text("−15", style = MaterialTheme.typography.labelLarge.merge(TabularNumbers)) }

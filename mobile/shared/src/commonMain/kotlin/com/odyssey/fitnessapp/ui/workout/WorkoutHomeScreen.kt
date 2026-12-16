@@ -1,5 +1,18 @@
 package com.odyssey.fitnessapp.ui.workout
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import com.odyssey.fitnessapp.domain.Canto
+import com.odyssey.fitnessapp.domain.DayPart
+import com.odyssey.fitnessapp.domain.JourneyStage
+import com.odyssey.fitnessapp.domain.TrainingCalendar
+import com.odyssey.fitnessapp.ui.components.Constellation
+import com.odyssey.fitnessapp.ui.components.MeanderBand
+import com.odyssey.fitnessapp.ui.components.Trireme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,6 +86,8 @@ data class WorkoutHome(
     /** The routine the start card offers: the one after the last done, else the first. */
     val next: RoutineCardData?,
     val journey: Journey,
+    /** Consecutive weeks with a workout: the lit stars of the constellation. */
+    val weekStreak: Int,
 )
 
 class WorkoutHomeViewModel(
@@ -83,13 +98,19 @@ class WorkoutHomeViewModel(
     val home: StateFlow<WorkoutHome?> = combine(
         routineRepository.observeRoutines(),
         workouts.observeHistory(),
-    ) { routines, history ->
+        workouts.observeWorkoutDays(),
+    ) { routines, history, days ->
         // History is newest first: the first entry per routine is its last time.
         val lastDone = mutableMapOf<String, Instant>()
         history.forEach { entry -> entry.routineId?.let { lastDone.getOrPut(it) { entry.startedAt } } }
         val cards = routines.map { RoutineCardData(it, lastDone[it.id]) }
         val nextId = RoutineRotation.next(routines.map { it.id }, lastDone)
-        WorkoutHome(cards, cards.firstOrNull { it.routine.id == nextId }, Journey(history.size))
+        WorkoutHome(
+            routines = cards,
+            next = cards.firstOrNull { it.routine.id == nextId },
+            journey = Journey(history.size),
+            weekStreak = TrainingCalendar(days, workouts.today()).currentWeekStreak,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val active: StateFlow<Workout?> = workouts.observeActive()
@@ -120,18 +141,22 @@ fun WorkoutHomeScreen(
     viewModel: WorkoutHomeViewModel,
     onOpenWorkout: () -> Unit,
     onEditRoutine: (String?) -> Unit,
+    onOpenJourney: () -> Unit,
 ) {
     val home by viewModel.home.collectAsStateWithLifecycle()
     val active by viewModel.active.collectAsStateWithLifecycle()
     var deleting by remember { mutableStateOf<RoutineSummary?>(null) }
     val now = remember { Clock.System.now() }
 
+    val part = remember(now) { DayPart.of(now.toLocalDateTime(TimeZone.currentSystemDefault()).hour) }
+    Box(Modifier.fillMaxSize()) {
+    SkyGlow(part)
     LazyColumn(
         contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = Space.lg),
         verticalArrangement = Arrangement.spacedBy(Space.sm),
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
     ) {
-        item(key = "header") { Header(now, home?.journey) }
+        item(key = "header") { Header(part) }
 
         val h = home
         if (h == null) {
@@ -149,13 +174,14 @@ fun WorkoutHomeScreen(
                     onAction = onOpenWorkout,
                 )
                 h.next != null -> HeroCard(
-                    overline = Strings.nextStage,
+                    overline = Strings.cantoAwaits(Canto.roman(h.journey.workouts + 1)),
                     title = h.next.routine.name,
                     subtitle = Strings.routineShape(h.next.routine.exerciseNames.size, h.next.routine.totalSets) +
                         " · " + Strings.lastDone(h.next.lastDone?.let { daysAgo(it, now) }),
                     detail = h.next.routine.exerciseNames.joinToString(" · "),
-                    action = Strings.start,
+                    action = Strings.raiseAnchor,
                     onAction = { viewModel.start(h.next.routine.id, onOpenWorkout) },
+                    ship = true,
                 )
                 else -> EmptyState(
                     title = Strings.noRoutinesTitle,
@@ -163,6 +189,12 @@ fun WorkoutHomeScreen(
                     actionLabel = Strings.createFirstRoutine,
                     onAction = { onEditRoutine(null) },
                 )
+            }
+        }
+        item(key = "voyage") {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                ConstellationCard(h.weekStreak, Modifier.weight(1f).fillMaxHeight())
+                VoyageCard(h.journey, onOpenJourney, Modifier.weight(1f).fillMaxHeight())
             }
         }
         if (inProgress == null) {
@@ -198,6 +230,8 @@ fun WorkoutHomeScreen(
         }
     }
 
+    }
+
     deleting?.let { routine ->
         ConfirmDialog(
             title = Strings.deleteRoutineTitle,
@@ -217,55 +251,135 @@ private fun daysAgo(then: Instant, now: Instant): Long {
     return then.toLocalDateTime(zone).date.daysUntil(now.toLocalDateTime(zone).date).toLong()
 }
 
-/** Greeting, and the voyage in one line: where you are on the way to Ithaca. */
+/**
+ * Light low in the sky, by the hour: rose at dawn, bronze at noon, ember at dusk, a cold blue at
+ * night. Behind the header only; the content scrolls over it.
+ */
 @Composable
-private fun Header(now: Instant, journey: Journey?) {
-    val hour = now.toLocalDateTime(TimeZone.currentSystemDefault()).hour
+private fun SkyGlow(part: DayPart) {
+    val tint = when (part) {
+        DayPart.DAWN -> Palette.Terracotta.copy(alpha = 0.30f)
+        DayPart.DAY -> Palette.Bronze.copy(alpha = 0.16f)
+        DayPart.DUSK -> Palette.TerracottaDeep.copy(alpha = 0.38f)
+        DayPart.NIGHT -> Palette.Aegean.copy(alpha = 0.12f)
+    }
+    Canvas(Modifier.fillMaxWidth().height(280.dp)) {
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(tint, Color.Transparent),
+                center = Offset(size.width * 0.85f, 0f),
+                radius = size.width * 0.95f,
+            ),
+        )
+    }
+}
+
+/** The hour's epithet over the greeting, and the helmet. */
+@Composable
+private fun Header(part: DayPart) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(top = Space.lg, bottom = Space.xs),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(Strings.greeting(hour), style = MaterialTheme.typography.titleLarge)
-            if (journey != null) {
-                Text(
-                    journey.current?.let { "${Strings.journey}: ${Strings.stageName(it.key)}" } ?: Strings.journeyNotStarted,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(Strings.dayEpithet(part).uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.BronzeLight)
+            Spacer(Modifier.height(Space.xxs))
+            Text(Strings.greeting(part), style = MaterialTheme.typography.titleLarge)
         }
         HelmetMark(Modifier.size(32.dp))
     }
 }
 
 @Composable
-private fun HeroCard(
+internal fun HeroCard(
     overline: String,
     title: String,
     subtitle: String,
     action: String,
     onAction: () -> Unit,
     detail: String? = null,
+    ship: Boolean = false,
 ) {
-    OdysseyCard(Modifier.fillMaxWidth(), hero = true, contentPadding = PaddingValues(Space.lg)) {
-        Text(overline.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+    OdysseyCard(Modifier.fillMaxWidth(), hero = true, contentPadding = PaddingValues()) {
+        MeanderBand(color = Palette.Bronze.copy(alpha = 0.7f), height = 10.dp)
+        Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.lg)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    overline.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (ship) Trireme(Modifier.size(width = 56.dp, height = 36.dp), oars = false)
+            }
+            Spacer(Modifier.height(Space.xs))
+            Text(title, style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(Space.xxs))
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (detail != null) {
+                Spacer(Modifier.height(Space.sm))
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(Space.lg))
+            PrimaryButton(action, onAction, icon = AppIcons.Play)
+        }
+    }
+}
+
+/** The week streak, as stars. */
+@Composable
+internal fun ConstellationCard(weeks: Int, modifier: Modifier = Modifier) {
+    OdysseyCard(modifier) {
+        Text(Strings.constellation.uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.Aegean, maxLines = 1)
         Spacer(Modifier.height(Space.xs))
-        Text(title, style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(Space.xxs))
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (detail != null) {
-            Spacer(Modifier.height(Space.sm))
+        Constellation(
+            lit = weeks,
+            description = Strings.constellationHint,
+            modifier = Modifier.fillMaxWidth().height(44.dp),
+        )
+        Spacer(Modifier.height(Space.xs))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(weeks.toString(), style = MaterialTheme.typography.titleLarge)
             Text(
-                detail,
-                style = MaterialTheme.typography.bodySmall,
+                " " + Strings.weeksUnit(weeks),
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 3.dp),
             )
         }
-        Spacer(Modifier.height(Space.lg))
-        PrimaryButton(action, onAction, icon = AppIcons.Play)
+    }
+}
+
+/** Where the ship is, and how far to the next island; opens the whole voyage. */
+@Composable
+internal fun VoyageCard(journey: Journey, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    OdysseyCard(modifier, onClick = onOpen) {
+        Text(Strings.journeyTitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.Aegean, maxLines = 1)
+        Spacer(Modifier.height(Space.xs))
+        Trireme(Modifier.fillMaxWidth().height(44.dp))
+        Spacer(Modifier.height(Space.xs))
+        Text(
+            journey.current?.let { Strings.stageName(it.key) } ?: Strings.stageName(JourneyStage.TROY.key),
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+        )
+        Text(
+            when {
+                journey.home -> Strings.journeyHome
+                journey.next == null || journey.current == null -> Strings.journeyNotStarted
+                else -> Strings.journeyRemaining(journey.remaining, Strings.stageName(journey.next.key))
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

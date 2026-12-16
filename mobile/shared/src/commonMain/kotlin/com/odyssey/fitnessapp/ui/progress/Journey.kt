@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -69,7 +70,7 @@ import kotlin.math.sin
  * already sailed in bronze, the ship where you are now. Then where you are and what comes next.
  */
 @Composable
-fun JourneyProgress(journey: Journey, modifier: Modifier = Modifier) {
+fun JourneyProgress(journey: Journey, modifier: Modifier = Modifier, showRoute: Boolean = true) {
     val stages = JourneyStage.entries
     // Position along the route in stage units: 0 = Troy, stages.lastIndex = Ithaca.
     val target = run {
@@ -86,7 +87,7 @@ fun JourneyProgress(journey: Journey, modifier: Modifier = Modifier) {
         val track = Palette.Stone
         val islandFuture = Palette.Plank
         val ink = Palette.Abyss
-        Canvas(Modifier.fillMaxWidth().height(56.dp).semantics { contentDescription = description }) {
+        if (showRoute) Canvas(Modifier.fillMaxWidth().height(56.dp).semantics { contentDescription = description }) {
             val pad = 8.dp.toPx()
             val stepX = (size.width - 2 * pad) / stages.lastIndex
             val mid = size.height / 2
@@ -134,7 +135,7 @@ fun JourneyProgress(journey: Journey, modifier: Modifier = Modifier) {
             }
             drawPath(sail, ink)
         }
-        Spacer(Modifier.height(Space.xs))
+        if (showRoute) Spacer(Modifier.height(Space.xs))
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -183,15 +184,17 @@ fun JourneyScreen(viewModel: JourneyViewModel, onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item {
-                OdysseyCard(Modifier.fillMaxWidth(), hero = true) {
-                    Text(
-                        Strings.journeyWorkouts(j.workouts).uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.height(Space.sm))
-                    JourneyProgress(j)
+                Text(
+                    Strings.journeyWorkouts(j.workouts).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = Space.xs),
+                )
+                OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
+                    AegeanMap(j, Modifier.fillMaxWidth().aspectRatio(366f / 430f))
                 }
+                Spacer(Modifier.height(Space.md))
+                OdysseyCard(Modifier.fillMaxWidth(), hero = true) { JourneyProgress(j, showRoute = false) }
                 Spacer(Modifier.height(Space.lg))
                 MeanderBand(height = 8.dp)
                 Spacer(Modifier.height(Space.lg))

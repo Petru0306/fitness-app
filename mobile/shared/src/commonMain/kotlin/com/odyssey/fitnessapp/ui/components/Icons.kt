@@ -1,6 +1,7 @@
 package com.odyssey.fitnessapp.ui.components
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -52,8 +53,28 @@ object AppIcons {
     val Keyboard = icon("Keyboard", "M20,5H4c-1.1,0 -1.99,0.9 -1.99,2L2,17c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V7c0,-1.1 -0.9,-2 -2,-2zM11,8h2v2h-2V8zM11,11h2v2h-2v-2zM8,8h2v2H8V8zM8,11h2v2H8v-2zM7,13H5v-2h2v2zM7,10H5V8h2v2zM16,17H8v-2h8v2zM16,13h-2v-2h2v2zM16,10h-2V8h2v2zM19,13h-2v-2h2v2zM19,10h-2V8h2v2z")
     val Remove = icon("Remove", "M19,13H5v-2h14v2z")
 
-    private fun icon(name: String, pathData: String): ImageVector =
+    // The tab bar, in the theme (original drawings): helmet, amphora, column; holes are even-odd.
+    val Helmet = icon(
+        "Helmet",
+        "M12,2C7.6,2 4,5.6 4,10v6.5c0,2 1.3,3.5 3.2,3.5L7.5,14c0,-1.1 0.9,-2 2,-2H10v9h4v-9h0.5c1.1,0 2,0.9 2,2l0.3,6c1.9,0 3.2,-1.5 3.2,-3.5V10c0,-4.4 -3.6,-8 -8,-8z" +
+            "M6.6,8.2c2.1,-0.6 3.6,0.6 3.9,2.8H7.7C7.3,10 6.9,9.1 6.6,8.2z" +
+            "M17.4,8.2c-2.1,-0.6 -3.6,0.6 -3.9,2.8h2.8c0.4,-1 0.8,-1.9 1.1,-2.8z",
+        evenOdd = true,
+    )
+    val Amphora = icon(
+        "Amphora",
+        "M9,2h6v2.4c0,0.9 4.5,2.4 4.5,8.6c0,5.6 -4.3,9 -7.5,9s-7.5,-3.4 -7.5,-9c0,-6.2 4.5,-7.7 4.5,-8.6z" +
+            "M5.4,10.6h13.2v1.6H5.4z",
+        evenOdd = true,
+    )
+    val Column = icon("Column", "M3,3h18v2.5H3zM5,6.5h14V8H5zM6.5,9h2v10h-2zM11,9h2v10h-2zM15.5,9h2v10h-2zM4,20h16v2H4z")
+
+    private fun icon(name: String, pathData: String, evenOdd: Boolean = false): ImageVector =
         ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
-            .addPath(pathData = addPathNodes(pathData), fill = SolidColor(Color.Black))
+            .addPath(
+                pathData = addPathNodes(pathData),
+                fill = SolidColor(Color.Black),
+                pathFillType = if (evenOdd) PathFillType.EvenOdd else PathFillType.NonZero,
+            )
             .build()
 }
