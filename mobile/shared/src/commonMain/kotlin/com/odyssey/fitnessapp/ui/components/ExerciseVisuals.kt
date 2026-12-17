@@ -246,7 +246,9 @@ fun ExerciseGuideContent(name: String, guide: ExerciseGuide, modifier: Modifier 
 
 /**
  * An exercise's name as the way into its info: the whole title is the touch target, and the icon
- * tells that it opens something. Used on the cards of the routine editor and the active workout.
+ * tells that it opens something. The icon sits at the end of the title area — the same x on every
+ * card, right before the card's own actions — instead of trailing names of different lengths.
+ * Used on the cards of the routine editor and the active workout.
  */
 @Composable
 fun ExerciseTitle(name: String, onInfo: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null) {
@@ -257,17 +259,17 @@ fun ExerciseTitle(name: String, onInfo: () -> Unit, modifier: Modifier = Modifie
             .clickable(role = Role.Button, onClickLabel = Strings.exerciseInfo, onClick = onInfo)
             .padding(vertical = Space.xs),
     ) {
-        Column(Modifier.weight(1f, fill = false)) {
+        Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             subtitle?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Icon(
             AppIcons.Info,
             contentDescription = Strings.exerciseInfo,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 6.dp).size(20.dp),
+            modifier = Modifier.padding(start = Space.xs).size(20.dp),
         )
     }
 }

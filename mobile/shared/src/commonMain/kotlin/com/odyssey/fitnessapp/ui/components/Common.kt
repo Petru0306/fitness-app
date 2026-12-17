@@ -1,5 +1,8 @@
 package com.odyssey.fitnessapp.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,6 +26,14 @@ fun BackButton(onClick: () -> Unit) {
     IconButton(onClick = onClick) { Icon(AppIcons.ArrowBack, contentDescription = Strings.back) }
 }
 
+/**
+ * Every yes/no confirmation in the app, laid out one way: a single row at the end of the dialog,
+ * the way back on the left, the action on the right (in the error colour when it destroys
+ * something). Both buttons live in one row of our own — AlertDialog's own slots stack them,
+ * action on top, as soon as the labels get long — and wrap only if they truly don't fit, the
+ * action then going under, still on the right.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConfirmDialog(
     title: String,
@@ -31,17 +42,20 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     destructive: Boolean = true,
+    dismissLabel: String = Strings.cancel,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(confirmLabel, color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs, Alignment.End), modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onDismiss) { Text(dismissLabel) }
+                TextButton(onClick = onConfirm) {
+                    Text(confirmLabel, color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.cancel) } },
     )
 }
 

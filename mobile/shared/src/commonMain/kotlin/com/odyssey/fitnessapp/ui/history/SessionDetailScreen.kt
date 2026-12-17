@@ -10,6 +10,10 @@ import com.odyssey.fitnessapp.domain.formatWhole
 import com.odyssey.fitnessapp.data.health.HeartRateSummary
 import com.odyssey.fitnessapp.data.health.HealthRepository
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import com.odyssey.fitnessapp.ui.theme.Odyssey
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -154,12 +158,15 @@ fun SessionDetailScreen(viewModel: SessionDetailViewModel, onBack: () -> Unit) {
                     Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
                         Text(exercise.name, style = MaterialTheme.typography.titleMedium)
                         exercise.sets.forEach { set ->
-                            Row {
-                                Text(
-                                    if (set.warmup) Strings.warmupShort else set.setNumber.toString(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    modifier = Modifier.width(32.dp),
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.width(32.dp)) {
+                                    // Warm-ups carry the same flame as in the workout, not a number.
+                                    if (set.warmup) {
+                                        Icon(AppIcons.Flame, contentDescription = Strings.warmupSet, tint = Odyssey.warning, modifier = Modifier.size(16.dp))
+                                    } else {
+                                        Text(set.setNumber.toString(), style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
                                 Text("${unit.format(set.weightMilli)} × ${set.reps}")
                             }
                         }

@@ -201,7 +201,11 @@ object Strings {
     const val repsMax = "Max"
     const val auto = "Auto"
     const val warmup = "Încălzire"
-    const val warmupShort = "Î"
+    const val warmupSet = "Set de încălzire"
+    // Spoken names of the set inputs, whose visible captions are the short "kg" / "Rep.".
+    fun weightField(unit: String) = "Greutate în $unit"
+    const val repsField = "Repetări"
+    const val warmupHint = "Set de încălzire: nu intră la serii și recorduri."
 
     // Sync
     const val sync = "Sincronizează"
@@ -262,6 +266,9 @@ object Strings {
     // Active workout
     const val finish = "Termină"
     const val discardWorkout = "Renunță la antrenament"
+    // Short pair, so the dialog keeps one row; "Continuă" (go on training) can't be mistaken for the destructive one.
+    const val discardConfirm = "Renunță"
+    const val discardDismiss = "Continuă"
     const val discardTitle = "Renunți la antrenament?"
     const val discardText = "Seturile înregistrate în acest antrenament se pierd."
     const val finishEmptyTitle = "Antrenamentul nu are seturi"
@@ -275,10 +282,18 @@ object Strings {
     const val repsInvalid = "Repetări între 1 și 1000."
     const val restTimer = "Pauză"
     const val skip = "Sari peste"
+    const val restShorter = "Pauză mai scurtă cu 15 secunde"
+    const val restLonger = "Pauză mai lungă cu 15 secunde"
+    const val restRemaining = "Pauza rămasă"
     const val alarmPermissionHint = "Ca alerta de final de pauză să vină la timp cu ecranul stins, permite „Alarme și mementouri”."
     const val allow = "Permite"
     const val emptyWorkout = "Adaugă primul exercițiu ca să începi."
-    fun target(sets: Int, repsMin: Int, repsMax: Int) = "Țintă: $sets × ${range(repsMin, repsMax)}"
+    /**
+     * The card's progress line against the routine's plan: "Serii 1/3 · țintă 6–8 rep. · pauză auto".
+     * [seconds]: a held exercise (plank), whose "reps" are seconds.
+     */
+    fun setsAgainstPlan(done: Int, planned: Int, repsMin: Int, repsMax: Int, seconds: Boolean, restSeconds: Int?) =
+        "Serii $done/$planned · țintă ${range(repsMin, repsMax)}${if (seconds) " s" else " rep."} · ${restLabel(restSeconds)}"
 
     /** Null = automatic rest (sized after each set). */
     fun restLabel(seconds: Int?) = if (seconds == null) "pauză auto" else "pauză ${formatSeconds(seconds)}"
@@ -297,8 +312,12 @@ object Strings {
     const val recommendedExplanation =
         "Pentru forță și masă musculară. Pauza automată crește la seturile grele (puține repetări) și la exercițiile compuse mari."
 
-    /** Working sets done so far against the recommended range: "Serii: 2 din 3–4". */
-    fun setsProgress(done: Int, r: Recommendation) = "Serii: $done din ${range(r.setsMin, r.setsMax)}"
+    /**
+     * Without a routine plan (free workout, exercise added on the spot), the progress line measures
+     * against the general guideline for this kind of exercise, labelled as such: "Serii 2 · recomandat 3–4 × 8–12 rep.".
+     */
+    fun setsAgainstRecommendation(done: Int, r: Recommendation) =
+        "Serii $done · recomandat ${range(r.setsMin, r.setsMax)} × ${range(r.repsMin, r.repsMax)}${if (r.holdSeconds) " s" else " rep."}"
 
     /** The suggestion's headline, with the context that explains it. */
     fun suggestion(s: Suggestion) = when (s.type) {

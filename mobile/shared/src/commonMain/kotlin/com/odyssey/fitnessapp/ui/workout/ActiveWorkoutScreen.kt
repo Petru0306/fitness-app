@@ -21,7 +21,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -39,7 +42,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,11 +61,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -84,6 +96,7 @@ import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.ConfirmDialog
 import com.odyssey.fitnessapp.ui.components.EmptyState
 import com.odyssey.fitnessapp.ui.components.ExerciseTitle
+import com.odyssey.fitnessapp.ui.components.FieldCaption
 import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import com.odyssey.fitnessapp.ui.components.PrefetchImages
@@ -161,6 +174,12 @@ fun ActiveWorkoutScreen(
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<LoggedSet?>(null) }
     var infoFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // The card the user last touched or logged on. Its ✓ is the screen's one primary action while
+    // it still needs sets; otherwise the first exercise that does (none once the plan is done —
+    // then "Termină" is the action that matters).
+    var workingOn by rememberSaveable { mutableStateOf<String?>(null) }
+    val current = workout.exercises.firstOrNull { it.exerciseId == workingOn && it.needsSets() }?.exerciseId
+        ?: workout.exercises.firstOrNull { it.needsSets() }?.exerciseId
 
     val exerciseIds = workout.exercises.map { it.exerciseId }
     val prefetch by produceState(emptyList<String>(), exerciseIds) { value = mediaUrls(exerciseIds) }
@@ -229,8 +248,13 @@ fun ActiveWorkoutScreen(
                     unit = unit,
                     context = contexts[exercise.exerciseId],
                     input = inputs[exercise.exerciseId] ?: viewModel.defaultInput(exercise),
+                    current = exercise.exerciseId == current,
+                    onEngage = { workingOn = exercise.exerciseId },
                     onInputChange = { viewModel.onInputChange(exercise.exerciseId, it) },
-                    onLog = { viewModel.logSet(workout, exercise) },
+                    onLog = { warmup ->
+                        workingOn = nextAfterLogging(workout, exercise, warmup)
+                        viewModel.logSet(workout, exercise)
+                    },
                     onSetClick = { editing = it },
                     onRemove = { viewModel.removeExercise(workout.id, exercise.exerciseId) },
                     onInfo = { infoFor = exercise.exerciseId },
@@ -254,7 +278,8 @@ fun ActiveWorkoutScreen(
         ConfirmDialog(
             title = Strings.discardTitle,
             text = Strings.discardText,
-            confirmLabel = Strings.discardWorkout,
+            confirmLabel = Strings.discardConfirm,
+            dismissLabel = Strings.discardDismiss,
             onConfirm = { confirmDiscard = false; viewModel.discard(workout.id) },
             onDismiss = { confirmDiscard = false },
         )
@@ -278,6 +303,29 @@ fun ActiveWorkoutScreen(
             onDismiss = { editing = null },
         )
     }
+}
+
+private fun WorkoutExercise.workingSets() = sets.count { !it.warmup }
+
+/** The routine's sets; without a plan, the low end of the guideline for this kind of exercise. */
+private fun WorkoutExercise.plannedSets() = target?.targetSets ?: TrainingGuidance.recommendation(profile)?.setsMin ?: 1
+
+private fun WorkoutExercise.needsSets() = workingSets() < plannedSets()
+
+/**
+ * Which card leads after a set is logged on [exercise]: the same one — or, in a superset, the next
+ * member that still needs sets (the set just logged already counted), since that's where the user
+ * goes next.
+ */
+private fun nextAfterLogging(workout: Workout, exercise: WorkoutExercise, warmup: Boolean): String {
+    val group = exercise.target?.supersetGroup ?: return exercise.exerciseId
+    val members = workout.exercises.filter { it.target?.supersetGroup == group }
+    val at = members.indexOfFirst { it.exerciseId == exercise.exerciseId }
+    return (1..members.size).map { members[(at + it) % members.size] }
+        .firstOrNull { m ->
+            val justLogged = if (m.exerciseId == exercise.exerciseId && !warmup) 1 else 0
+            m.workingSets() + justLogged < m.plannedSets()
+        }?.exerciseId ?: exercise.exerciseId
 }
 
 /** "Superset A" for exercises grouped in the routine; letters follow the order on screen. */
@@ -350,8 +398,12 @@ private fun ExerciseCard(
     unit: WeightUnit,
     context: ExerciseContext?,
     input: SetInput,
+    /** This card's ✓ is the screen's primary action (filled bronze); the others are outlined. */
+    current: Boolean,
+    /** The user started working on this card (focused one of its fields). */
+    onEngage: () -> Unit,
     onInputChange: (SetInput) -> Unit,
-    onLog: () -> Unit,
+    onLog: (warmup: Boolean) -> Unit,
     onSetClick: (LoggedSet) -> Unit,
     onRemove: () -> Unit,
     onInfo: () -> Unit,
@@ -379,15 +431,10 @@ private fun ExerciseCard(
     OdysseyCard(modifier.fillMaxWidth(), contentPadding = PaddingValues(start = Space.md, end = Space.xs, top = Space.xxs, bottom = Space.md)) {
         Column(Modifier.animateContentSize(tween(Motion.MEDIUM, easing = Motion.Settle))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val info = listOfNotNull(
-                    exercise.target?.let { Strings.target(it.targetSets, it.repsMin, it.targetReps) },
-                    exercise.target?.let { Strings.restLabel(it.restSeconds) },
-                    supersetLabel,
-                )
                 ExerciseTitle(
                     name = exercise.name,
                     onInfo = onInfo,
-                    subtitle = info.takeIf { it.isNotEmpty() }?.joinToString(" · "),
+                    subtitle = supersetLabel,
                     modifier = Modifier.weight(1f),
                 )
                 Box {
@@ -399,8 +446,10 @@ private fun ExerciseCard(
             }
 
             Column(Modifier.padding(end = Space.xs)) {
+                // One hierarchy under the name: where this exercise stands (the line that matters),
+                // then last time, quieter, then the suggestion chip.
+                SetsProgress(exercise)
                 PreviousPerformance(context, unit)
-                SetsAgainstRecommendation(exercise)
 
                 if (exercise.sets.isNotEmpty()) {
                     HorizontalDivider(Modifier.padding(top = Space.sm, bottom = Space.xxs), color = Odyssey.hairline)
@@ -409,54 +458,86 @@ private fun ExerciseCard(
                     }
                 }
 
+                // Captions always above, never inside: an empty field and a filled one look the same,
+                // so every row lines up. Columns mirror the input row below.
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                    modifier = Modifier.padding(top = Space.sm, bottom = Space.xxs),
+                ) {
+                    FieldCaption(unit.label, Modifier.weight(1f))
+                    FieldCaption(Strings.reps, Modifier.weight(1f))
+                    Box(Modifier.width(WarmupToggleWidth), contentAlignment = Alignment.Center) {
+                        // A touch wider than its 48dp column; it spills evenly into the gaps beside it.
+                        FieldCaption(
+                            Strings.warmup,
+                            Modifier.wrapContentWidth(unbounded = true).clearAndSetSemantics {},
+                        )
+                    }
+                    Spacer(Modifier.width(48.dp))
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Space.xs),
-                    modifier = Modifier.padding(top = Space.sm),
+                    modifier = Modifier.onFocusChanged { if (it.hasFocus) onEngage() },
                 ) {
                     OutlinedTextField(
                         value = input.weight,
                         onValueChange = { onInputChange(input.copy(weight = it.take(8))) },
-                        label = { Text(unit.label) },
                         singleLine = true,
                         isError = input.error == Strings.weightInvalid,
                         textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).semantics { contentDescription = Strings.weightField(unit.label) },
                     )
                     OutlinedTextField(
                         value = input.reps,
                         onValueChange = { text -> onInputChange(input.copy(reps = text.filter(Char::isDigit).take(4))) },
-                        label = { Text(Strings.reps) },
                         singleLine = true,
                         isError = input.error == Strings.repsInvalid,
                         textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).semantics { contentDescription = Strings.repsField },
                     )
-                    FilterChip(
-                        selected = input.warmup,
-                        onClick = {
+                    WarmupToggle(
+                        checked = input.warmup,
+                        onToggle = {
                             haptics.tick()
+                            onEngage()
                             onInputChange(input.copy(warmup = !input.warmup))
                         },
-                        label = { Text(Strings.warmupShort) },
                     )
-                    FilledIconButton(
-                        onClick = {
-                            // The set is in: the keyboard would only hide the next exercise and the timer.
-                            focus.clearFocus()
-                            haptics.confirm()
-                            onLog()
-                        },
-                        modifier = Modifier.size(48.dp),
-                    ) { Icon(AppIcons.Check, contentDescription = Strings.logSet) }
+                    val logSet = {
+                        // The set is in: the keyboard would only hide the next exercise and the timer.
+                        focus.clearFocus()
+                        haptics.confirm()
+                        onLog(input.warmup)
+                    }
+                    // Same size and target either way; only the card being worked on gets the filled
+                    // bronze, so the screen has one primary action, not one per card.
+                    if (current) {
+                        FilledIconButton(onClick = logSet, modifier = Modifier.size(48.dp)) {
+                            Icon(AppIcons.Check, contentDescription = Strings.logSet)
+                        }
+                    } else {
+                        OutlinedIconButton(
+                            onClick = logSet,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.size(48.dp),
+                        ) { Icon(AppIcons.Check, contentDescription = Strings.logSet, tint = MaterialTheme.colorScheme.primary) }
+                    }
                 }
-                input.error?.let {
-                    Text(
-                        it,
+                when {
+                    input.error != null -> Text(
+                        input.error,
                         color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = Space.xxs),
+                    )
+                    // Said in words once switched on, so the flame never has to be guessed.
+                    input.warmup -> Text(
+                        Strings.warmupHint,
+                        color = Odyssey.warning,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = Space.xxs),
                     )
@@ -505,29 +586,64 @@ private fun PreviousPerformance(context: ExerciseContext?, unit: WeightUnit) {
 }
 
 /**
- * Working sets done against the recommended range for this kind of exercise: neutral until the
- * range is reached, then bronze; ochre past its top.
+ * The card's one progress line. Two different numbers used to sit apart and seemed to disagree:
+ * the routine's plan ("3 × 6–8", the user's own choice) and the general guideline for this kind of
+ * exercise ("3–5 × 5–8", from [TrainingGuidance]). With a plan, the line follows the plan — the
+ * guideline stays in the ⓘ sheet. Without one (free workout, exercise added on the spot), it follows
+ * the guideline and says "recomandat". Marble while sets remain, bronze once the plan (or the
+ * guideline's low end) is reached, ochre past the guideline's top.
  */
 @Composable
-private fun SetsAgainstRecommendation(exercise: WorkoutExercise) {
-    val recommendation = TrainingGuidance.recommendation(exercise.profile) ?: return
-    val done = exercise.sets.count { !it.warmup }
+private fun SetsProgress(exercise: WorkoutExercise) {
+    val recommendation = TrainingGuidance.recommendation(exercise.profile)
+    val target = exercise.target
+    val done = exercise.workingSets()
+    val seconds = recommendation?.holdSeconds == true
+    val text = when {
+        target != null -> Strings.setsAgainstPlan(done, target.targetSets, target.repsMin, target.targetReps, seconds, target.restSeconds)
+        recommendation != null -> Strings.setsAgainstRecommendation(done, recommendation)
+        else -> return
+    }
+    val tooMany = recommendation != null && done > maxOf(recommendation.setsMax, target?.targetSets ?: 0)
     val color = when {
-        done > recommendation.setsMax -> Odyssey.warning
-        recommendation.setsInRange(done) -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        tooMany -> Odyssey.warning
+        !exercise.needsSets() -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
     }
     Text(
-        "${Strings.setsProgress(done, recommendation)} · ${Strings.range(recommendation.repsMin, recommendation.repsMax)}" +
-            if (recommendation.holdSeconds) " s" else " rep.",
-        style = MaterialTheme.typography.labelMedium,
+        text,
+        style = MaterialTheme.typography.labelLarge.merge(TabularNumbers),
         color = color,
-        modifier = Modifier.padding(top = Space.xs),
     )
 }
 
+private val WarmupToggleWidth = 48.dp
+
 /**
- * A logged set: its number in a disc (ochre "Î" for a warm-up, a filled bronze disc for a record),
+ * Marks the next set as a warm-up: a flame in a box shaped like the fields beside it (48dp wide,
+ * as tall as they are). Off: outlined, grey flame. On: ochre fill and flame — the colour warm-ups
+ * have in the list of sets — with the hint under the row.
+ */
+@Composable
+private fun WarmupToggle(checked: Boolean, onToggle: () -> Unit) {
+    val shape = OutlinedTextFieldDefaults.shape
+    val ink = if (checked) Odyssey.warning else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(width = WarmupToggleWidth, height = OutlinedTextFieldDefaults.MinHeight)
+            .clip(shape)
+            .background(if (checked) Odyssey.warningContainer else Color.Transparent)
+            .border(1.dp, if (checked) Odyssey.warning else MaterialTheme.colorScheme.outline, shape)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = { onToggle() })
+            .semantics { contentDescription = Strings.warmupSet },
+    ) {
+        Icon(AppIcons.Flame, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+    }
+}
+
+/**
+ * A logged set: its number in a disc (an ochre flame for a warm-up, a filled bronze disc for a record),
  * weight × reps, and the provisional 1RM — or the record mark.
  */
 @Composable
@@ -545,11 +661,11 @@ private fun SetRow(set: LoggedSet, unit: WeightUnit, record: Boolean, onClick: (
             contentAlignment = Alignment.Center,
             modifier = Modifier.size(28.dp).background(disc, CircleShape).border(BorderStroke(1.dp, edge), CircleShape),
         ) {
-            Text(
-                if (set.warmup) Strings.warmupShort else set.setNumber.toString(),
-                style = MaterialTheme.typography.labelMedium,
-                color = ink,
-            )
+            if (set.warmup) {
+                Icon(AppIcons.Flame, contentDescription = Strings.warmupSet, tint = ink, modifier = Modifier.size(16.dp))
+            } else {
+                Text(set.setNumber.toString(), style = MaterialTheme.typography.labelMedium, color = ink)
+            }
         }
         Spacer(Modifier.width(Space.sm))
         Text(
@@ -608,7 +724,14 @@ private fun RestTimerBar(
 
     Surface(color = Palette.Hull) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            HorizontalDivider(color = Odyssey.hairline)
+            // The bar's top edge is the rest left: a bronze line shrinking along the hairline.
+            LinearProgressIndicator(
+                progress = { fraction },
+                trackColor = Odyssey.hairline,
+                drawStopIndicator = {},
+                gapSize = 0.dp,
+                modifier = Modifier.fillMaxWidth().height(2.dp).semantics { contentDescription = Strings.restRemaining },
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(start = Space.md, end = Space.xs, top = Space.sm, bottom = Space.sm),
@@ -635,9 +758,17 @@ private fun RestTimerBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                TextButton(onClick = { haptics.tick(); onAdjust(-15) }) { Text("−15", style = MaterialTheme.typography.labelLarge.merge(TabularNumbers)) }
-                TextButton(onClick = { haptics.tick(); onAdjust(15) }) { Text("+15", style = MaterialTheme.typography.labelLarge.merge(TabularNumbers)) }
-                TextButton(onClick = onSkip) { Text(if (over) Strings.done else Strings.skip) }
+                // At least 48 × 48 each, and named for screen readers ("−15" alone says little).
+                val target = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                TextButton(
+                    onClick = { haptics.tick(); onAdjust(-15) },
+                    modifier = target.semantics { contentDescription = Strings.restShorter },
+                ) { Text("−15", style = MaterialTheme.typography.labelLarge.merge(TabularNumbers)) }
+                TextButton(
+                    onClick = { haptics.tick(); onAdjust(15) },
+                    modifier = target.semantics { contentDescription = Strings.restLonger },
+                ) { Text("+15", style = MaterialTheme.typography.labelLarge.merge(TabularNumbers)) }
+                TextButton(onClick = onSkip, modifier = target) { Text(if (over) Strings.done else Strings.skip) }
             }
             if (showPermissionHint) {
                 Row(
@@ -692,6 +823,7 @@ private fun EditSetDialog(
                     selected = input.warmup,
                     onClick = { input = input.copy(warmup = !input.warmup) },
                     label = { Text(Strings.warmup) },
+                    leadingIcon = { Icon(AppIcons.Flame, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 )
                 input.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
