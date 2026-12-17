@@ -1,11 +1,6 @@
 package com.odyssey.fitnessapp.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -100,12 +95,7 @@ fun Amphora(
     overColor: Color = Palette.Blood,
 ) {
     val level by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(Motion.SLOW * 3, easing = Motion.Settle), label = "amphora")
-    val swell by rememberInfiniteTransition(label = "amphora-swell").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(4_000, easing = LinearEasing), RepeatMode.Restart),
-        label = "amphora-phase",
-    )
+    val swell = rememberLoop("amphora", 4_000)
     val clay = Palette.Terracotta
     val inside = Palette.Hull
     val over = fraction > 1f
@@ -230,12 +220,8 @@ private val sceneOars by lazy { svg("M130 112 L120 132 M146 114 L138 136 M162 11
 fun CantoScene(modifier: Modifier = Modifier, description: String? = null) {
     val clay = Palette.Terracotta
     val black = Palette.Abyss
-    val bob by rememberInfiniteTransition(label = "scene").animateFloat(
-        initialValue = -1.5f,
-        targetValue = 1.5f,
-        animationSpec = infiniteRepeatable(tween(2_600, easing = Motion.Settle), RepeatMode.Reverse),
-        label = "bob",
-    )
+    // The ship rides the swell: a slow sine, at rest on the waterline under reduced motion.
+    val bob = sin(rememberLoop("scene", 5_200) * 2f * PI.toFloat()) * 1.5f
     Canvas(modifier.described(description)) {
         drawRect(clay)
         inViewBox(350f, 150f) {
@@ -321,12 +307,7 @@ fun Clepsydra(fraction: Float, running: Boolean, modifier: Modifier = Modifier, 
     val water = Palette.Aegean
     val glass = Palette.Deep
     val rim = Palette.Bronze
-    val phase by rememberInfiniteTransition(label = "clepsydra").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2_400, easing = LinearEasing), RepeatMode.Restart),
-        label = "clepsydra-phase",
-    )
+    val phase = rememberLoop("clepsydra", 2_400)
     val left = fraction.coerceIn(0f, 1f)
     Canvas(modifier.described(description)) {
         inViewBox(92f, 120f) {

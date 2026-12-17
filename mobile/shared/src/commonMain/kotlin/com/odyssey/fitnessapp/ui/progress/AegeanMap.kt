@@ -25,11 +25,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import com.odyssey.fitnessapp.domain.Journey
 import com.odyssey.fitnessapp.domain.JourneyStage
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.theme.Motion
+import com.odyssey.fitnessapp.ui.theme.OdysseyType
 import com.odyssey.fitnessapp.ui.theme.Palette
 import kotlin.math.min
 
@@ -173,7 +173,7 @@ fun AegeanMap(journey: Journey, modifier: Modifier = Modifier) {
             val text = Strings.stageName(stages[i].key).uppercase()
             val layout = measurer.measure(
                 text,
-                TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.12.em, color = color),
+                TextStyle(fontSize = OdysseyType.chartLabelSize, fontWeight = FontWeight.SemiBold, letterSpacing = 0.12.em, color = color),
             )
             val at = toScreen(stagePoints[i])
             // Right of the port (clear of its ring), unless that would leave the chart.

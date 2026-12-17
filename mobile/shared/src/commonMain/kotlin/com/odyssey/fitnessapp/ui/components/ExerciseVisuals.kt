@@ -121,7 +121,7 @@ fun ExerciseAnimation(frameUrls: List<String>, contentDescription: String?, modi
             )
         }
         if (failed) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(Space.lg)) {
                 Icon(AppIcons.Fitness, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(40.dp))
                 Text(Strings.mediaUnavailable, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
@@ -131,7 +131,7 @@ fun ExerciseAnimation(frameUrls: List<String>, contentDescription: String?, modi
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(Space.xs),
             ) {
                 Icon(
                     if (playing) AppIcons.Pause else AppIcons.Play,
@@ -178,7 +178,7 @@ fun PrefetchImages(urls: List<String>) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExerciseGuideContent(name: String, guide: ExerciseGuide, modifier: Modifier = Modifier) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = modifier.fillMaxWidth()) {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.sm), modifier = modifier.fillMaxWidth()) {
         ExerciseAnimation(guide.frameUrls, contentDescription = name)
 
         val tags = listOfNotNull(
@@ -202,7 +202,7 @@ fun ExerciseGuideContent(name: String, guide: ExerciseGuide, modifier: Modifier 
         }
 
         if (guide.instructions.isNotEmpty()) {
-            Text(Strings.howTo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+            Text(Strings.howTo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Space.xxs))
             guide.instructions.forEachIndexed { index, step ->
                 Row {
                     Text(
@@ -232,7 +232,7 @@ fun ExerciseTitle(name: String, onInfo: () -> Unit, modifier: Modifier = Modifie
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button, onClickLabel = Strings.exerciseInfo, onClick = onInfo)
-            .padding(vertical = 8.dp),
+            .padding(vertical = Space.xs),
     ) {
         Column(Modifier.weight(1f, fill = false)) {
             Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.history
 
+import com.odyssey.fitnessapp.ui.theme.Space
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,7 +61,7 @@ fun HistoryScreen(viewModel: HistoryViewModel, onOpen: (String) -> Unit, onBack:
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(Space.sm),
                     modifier = Modifier.fillMaxSize().padding(padding),
                 ) {
                     items(list, key = { it.id }) { entry -> HistoryCard(entry, unit, onClick = { onOpen(entry.id) }) }
@@ -73,10 +74,10 @@ fun HistoryScreen(viewModel: HistoryViewModel, onOpen: (String) -> Unit, onBack:
 @Composable
 private fun HistoryCard(entry: HistoryEntry, unit: WeightUnit, onClick: () -> Unit) {
     OdysseyCard(Modifier.fillMaxWidth(), onClick = onClick, contentPadding = PaddingValues()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
             Text(entry.routineName ?: Strings.freeWorkout, style = MaterialTheme.typography.titleMedium)
             Text(entry.startedAt.longDateTime(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
                 Text((entry.endedAt - entry.startedAt).humanize(), style = MaterialTheme.typography.bodyMedium)
                 Text(Strings.workingSets(entry.workingSets), style = MaterialTheme.typography.bodyMedium)
                 Text("${Strings.volume}: ${unit.format(entry.volumeMilli)}", style = MaterialTheme.typography.bodyMedium)

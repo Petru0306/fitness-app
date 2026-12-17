@@ -172,7 +172,7 @@ fun MeasurementsScreen(
                     Strings.myMeasurements,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(start = Space.md, end = Space.md, top = Space.md, bottom = Space.xxs),
                 )
             }
             items(all.filter { it.type.custom }, key = { it.type.id }) { s ->
@@ -181,10 +181,10 @@ fun MeasurementsScreen(
             item(key = "custom-add") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable { creating = true }.padding(16.dp),
+                    modifier = Modifier.fillMaxWidth().clickable { creating = true }.padding(Space.md),
                 ) {
                     Icon(AppIcons.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(Strings.newMeasurementType, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp))
+                    Text(Strings.newMeasurementType, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = Space.md))
                 }
             }
         }
@@ -209,7 +209,7 @@ private fun SeriesRow(series: MeasurementSeries, display: MeasurementDisplay, to
     val previous = series.points.getOrNull(series.points.lastIndex - 1)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.md, vertical = Space.sm),
     ) {
         Column(Modifier.weight(1f)) {
             Text(series.type.label(), style = MaterialTheme.typography.bodyLarge)
@@ -280,7 +280,7 @@ fun MeasurementEntryScreen(viewModel: MeasurementsViewModel, onDone: () -> Unit)
     ) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.xs),
             modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
         ) {
             item {
@@ -361,17 +361,17 @@ fun MeasurementTypeScreen(viewModel: MeasurementsViewModel, typeId: String, onBa
                             unitLabel = display.label,
                             title = series.type.label(),
                             emptyText = Strings.noMeasurements,
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.padding(Space.md),
                         )
                     }
                 }
                 item {
-                    Text(Strings.entries, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+                    Text(Strings.entries, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Space.md, bottom = Space.xxs))
                 }
                 items(series.points.asReversed(), key = { it.day.toString() }) { point ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().clickable { editing = point }.padding(vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { editing = point }.padding(vertical = Space.sm),
                     ) {
                         Text(point.day.dayLabel(today), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         Text(display.format(point.valueE4), style = MaterialTheme.typography.bodyLarge)
@@ -518,7 +518,7 @@ private fun TypeDialog(
                         Strings.measurementUnitFixed,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(top = Space.xs),
                     )
                 }
             }

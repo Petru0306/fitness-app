@@ -221,7 +221,7 @@ private fun StageRow(stage: JourneyStage, journey: Journey) {
             }
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(top = 4.dp).size(if (here) 24.dp else 16.dp)
+                modifier = Modifier.padding(top = Space.xxs).size(if (here) 24.dp else 16.dp)
                     .background(if (reached) Palette.Bronze else Palette.Abyss, CircleShape)
                     .border(1.5.dp, if (reached) Palette.Bronze else Palette.Stone, CircleShape),
             ) {

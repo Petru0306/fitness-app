@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.components
 
+import com.odyssey.fitnessapp.ui.theme.Space
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -64,9 +65,9 @@ fun List<MuscleGroupSection>.equipmentKeys(): List<String> {
 fun EquipmentFilter(keys: List<String>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
     if (keys.isEmpty()) return
     LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
         contentPadding = PaddingValues(horizontal = 16.dp),
-        modifier = modifier.fillMaxWidth().padding(bottom = 4.dp),
+        modifier = modifier.fillMaxWidth().padding(bottom = Space.xxs),
     ) {
         item(key = "all") {
             FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text(Strings.allEquipment) })
@@ -89,7 +90,7 @@ fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifi
         placeholder = { Text(Strings.search) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.xs),
     )
 }
 
@@ -116,16 +117,16 @@ fun ExerciseList(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth()
                         .background(MaterialTheme.colorScheme.background)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = Space.md, vertical = Space.xs),
                 )
             }
             items(section.exercises, key = { it.id }) { exercise ->
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                         .clickable { onExerciseClick(exercise) }
-                        .padding(start = 16.dp, end = if (onInfoClick == null) 16.dp else 4.dp, top = 8.dp, bottom = 8.dp),
+                        .padding(start = Space.md, end = if (onInfoClick == null) Space.md else Space.xxs, top = Space.xs, bottom = Space.xs),
                 ) {
                     ExerciseThumbnail(exercise.thumbnailUrl)
                     Column(Modifier.weight(1f)) {
@@ -173,7 +174,7 @@ fun NewExerciseDialog(
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(Space.sm))
                 Box {
                     OutlinedTextField(
                         value = group?.let { Strings.muscleGroup(it.name) } ?: "",

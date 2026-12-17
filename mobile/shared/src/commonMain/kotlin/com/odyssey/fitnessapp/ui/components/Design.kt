@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.odyssey.fitnessapp.ui.Strings
+import com.odyssey.fitnessapp.ui.theme.LocalReducedMotion
 import com.odyssey.fitnessapp.ui.theme.Motion
 import com.odyssey.fitnessapp.ui.theme.Odyssey
 import com.odyssey.fitnessapp.ui.theme.OdysseyHelmet
@@ -347,9 +348,26 @@ fun ErrorState(message: String, onRetry: (() -> Unit)?, modifier: Modifier = Mod
     }
 }
 
-/** A light passing over placeholders: content is on its way. */
+/**
+ * A value running 0 → 1 over [durationMillis], again and again — for decorative loops (a swell, a
+ * bob, a sweep). Under reduced motion it stays at 0, which every caller draws as its resting state.
+ */
+@Composable
+fun rememberLoop(label: String, durationMillis: Int): Float {
+    if (LocalReducedMotion.current) return 0f
+    val value by rememberInfiniteTransition(label = label).animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMillis, easing = LinearEasing), RepeatMode.Restart),
+        label = "$label-loop",
+    )
+    return value
+}
+
+/** A light passing over placeholders: content is on its way (a still placeholder under reduced motion). */
 @Composable
 fun Modifier.shimmer(): Modifier {
+    if (LocalReducedMotion.current) return this.background(Palette.Plank)
     val transition = rememberInfiniteTransition(label = "shimmer")
     val x by transition.animateFloat(
         initialValue = -1f,

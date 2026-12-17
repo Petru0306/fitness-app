@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.library
 
+import com.odyssey.fitnessapp.ui.theme.Space
 import androidx.compose.foundation.layout.PaddingValues
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import androidx.compose.foundation.layout.Arrangement
@@ -84,7 +85,7 @@ fun ExerciseDetailScreen(viewModel: ExerciseDetailViewModel, onBack: () -> Unit)
         }
         LazyColumn(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             d.muscleGroupName?.let { item { Text(Strings.muscleGroup(it), color = MaterialTheme.colorScheme.secondary) } }
@@ -98,7 +99,7 @@ fun ExerciseDetailScreen(viewModel: ExerciseDetailViewModel, onBack: () -> Unit)
                     OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
                         Row(
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            modifier = Modifier.fillMaxWidth().padding(Space.md),
                         ) {
                             Column {
                                 Text(Strings.recordLabel(record.type), style = MaterialTheme.typography.bodyLarge)

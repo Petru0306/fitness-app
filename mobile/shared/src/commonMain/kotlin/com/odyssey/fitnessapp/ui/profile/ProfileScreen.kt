@@ -106,12 +106,12 @@ fun ProfileScreen(viewModel: ProfileViewModel, health: HealthRepository, onOpenH
     Scaffold(topBar = { TopAppBar(title = { Text(Strings.profile) }) }) { padding ->
         Column(
             verticalArrangement = Arrangement.spacedBy(Space.sm),
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(Space.md),
         ) {
             Text(profile?.email ?: "", style = MaterialTheme.typography.titleMedium)
 
             OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     Text(Strings.weightUnit, style = MaterialTheme.typography.titleSmall)
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         WeightUnit.entries.forEachIndexed { index, unit ->
@@ -128,7 +128,7 @@ fun ProfileScreen(viewModel: ProfileViewModel, health: HealthRepository, onOpenH
             }
 
             OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     Text(
                         when (syncStatus) {
                             SyncStatus.Running -> Strings.syncing

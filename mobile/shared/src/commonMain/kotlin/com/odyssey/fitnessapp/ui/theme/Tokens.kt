@@ -2,6 +2,7 @@ package com.odyssey.fitnessapp.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -23,7 +24,7 @@ object Palette {
     val Plank = Color(0xFF1A222C)
     val Rope = Color(0xFF263140)
     val Stone = Color(0xFF3A4757)
-    val Fog = Color(0xFF6E7987)
+    val Fog = Color(0xFF808B99) // ≥ 4.5:1 on every surface up to Plank (was 6E7987, 3.6:1 on cards)
     val Mist = Color(0xFFA3AEBB)
     val Marble = Color(0xFFE9EDF2)
 
@@ -77,6 +78,9 @@ object Radius {
     val lg = 16.dp
     val xl = 24.dp
 }
+
+/** True when the system asks for less motion: loops stop, illustrations rest (set by FitnessTheme). */
+val LocalReducedMotion = staticCompositionLocalOf { false }
 
 /** Motion: short, decelerating, never decorative for its own sake. */
 object Motion {

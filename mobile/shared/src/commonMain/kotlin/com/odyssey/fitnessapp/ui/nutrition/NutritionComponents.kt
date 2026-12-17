@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.nutrition
 
+import com.odyssey.fitnessapp.ui.theme.Space
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,7 +76,7 @@ fun QuantityDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 if (servingGramsX100 != null) {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {

@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.theme.Motion
 import com.odyssey.fitnessapp.ui.theme.Odyssey
+import com.odyssey.fitnessapp.ui.theme.LocalReducedMotion
 import com.odyssey.fitnessapp.ui.theme.Palette
 import com.odyssey.fitnessapp.ui.theme.Space
 import kotlinx.coroutines.delay
@@ -85,9 +86,11 @@ fun ViewfinderCorners(
     breathing: Boolean = true,
 ) {
     val transition = rememberInfiniteTransition(label = "corners")
+    // Breathing is decoration: still under reduced motion (the sweep and laser stay — they say "working").
+    val breathes = breathing && !LocalReducedMotion.current
     val inset by transition.animateFloat(
         initialValue = 0f,
-        targetValue = if (breathing) 1f else 0f,
+        targetValue = if (breathes) 1f else 0f,
         animationSpec = infiniteRepeatable(tween(1_400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "corners-inset",
     )

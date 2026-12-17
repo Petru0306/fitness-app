@@ -182,7 +182,7 @@ fun ActiveWorkoutScreen(
                         else viewModel.finish(workout.id)
                     }) { Text(Strings.finish) }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(AppIcons.MoreVert, contentDescription = null) }
+                        IconButton(onClick = { menu = true }) { Icon(AppIcons.MoreVert, contentDescription = Strings.moreOptions) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
                                 text = { Text(Strings.discardWorkout, color = MaterialTheme.colorScheme.error) },
@@ -391,7 +391,7 @@ private fun ExerciseCard(
                     modifier = Modifier.weight(1f),
                 )
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(AppIcons.MoreVert, contentDescription = null) }
+                    IconButton(onClick = { menu = true }) { Icon(AppIcons.MoreVert, contentDescription = Strings.moreOptions) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text(Strings.removeExercise) }, onClick = { menu = false; onRemove() })
                     }
@@ -673,7 +673,7 @@ private fun EditSetDialog(
         onDismissRequest = onDismiss,
         title = { Text(Strings.editSet) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 OutlinedTextField(
                     value = input.weight,
                     onValueChange = { input = input.copy(weight = it.take(8), error = null) },

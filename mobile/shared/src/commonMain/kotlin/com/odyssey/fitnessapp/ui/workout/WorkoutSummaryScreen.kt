@@ -12,11 +12,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import com.odyssey.fitnessapp.domain.Canto
 import com.odyssey.fitnessapp.ui.components.CantoScene
 import com.odyssey.fitnessapp.ui.components.LaurelWreath
+import com.odyssey.fitnessapp.ui.theme.OdysseyType
 import com.odyssey.fitnessapp.ui.theme.Radius
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -212,7 +211,7 @@ private fun CantoCard(s: WorkoutSummary) {
                 Text(Strings.canto.uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.Bronze)
                 Text(
                     Canto.roman(number),
-                    style = MaterialTheme.typography.displaySmall.copy(fontSize = 48.sp, lineHeight = 56.sp, letterSpacing = 0.04.em),
+                    style = MaterialTheme.typography.displaySmall.copy(fontSize = OdysseyType.numeralSize, lineHeight = OdysseyType.numeralLine, letterSpacing = OdysseyType.numeralTracking),
                     color = Palette.BronzeLight,
                     fontWeight = FontWeight.Bold,
                 )

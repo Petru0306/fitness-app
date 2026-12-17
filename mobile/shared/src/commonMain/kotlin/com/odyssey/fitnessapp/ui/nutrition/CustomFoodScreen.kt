@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.nutrition
 
+import com.odyssey.fitnessapp.ui.theme.Space
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -164,8 +165,8 @@ fun CustomFoodScreen(viewModel: CustomFoodViewModel, onDone: () -> Unit) {
         },
     ) { padding ->
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
+            modifier = Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(Space.md),
         ) {
             OutlinedTextField(
                 value = form.name,
@@ -183,13 +184,13 @@ fun CustomFoodScreen(viewModel: CustomFoodViewModel, onDone: () -> Unit) {
             )
             Text(Strings.per100g, style = MaterialTheme.typography.titleSmall)
             NumberField(Strings.goalKcal, form.kcal) { v -> viewModel.edit { it.copy(kcal = v) } }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 NumberField(Strings.protein, form.protein, Modifier.weight(1f)) { v -> viewModel.edit { it.copy(protein = v) } }
                 NumberField(Strings.carbs, form.carbs, Modifier.weight(1f)) { v -> viewModel.edit { it.copy(carbs = v) } }
                 NumberField(Strings.fat, form.fat, Modifier.weight(1f)) { v -> viewModel.edit { it.copy(fat = v) } }
             }
             Text(Strings.serving, style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 NumberField(Strings.servingGrams, form.servingGrams, Modifier.weight(1f)) { v -> viewModel.edit { it.copy(servingGrams = v) } }
                 OutlinedTextField(
                     value = form.servingLabel,

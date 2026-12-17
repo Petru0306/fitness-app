@@ -5,6 +5,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.odyssey.fitnessapp.ui.platform.systemReducedMotion
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -61,10 +63,12 @@ private val OdysseyShapes = Shapes(
 
 @Composable
 fun FitnessTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = Scheme,
-        typography = odysseyTypography(),
-        shapes = OdysseyShapes,
-        content = content,
-    )
+    CompositionLocalProvider(LocalReducedMotion provides systemReducedMotion()) {
+        MaterialTheme(
+            colorScheme = Scheme,
+            typography = odysseyTypography(),
+            shapes = OdysseyShapes,
+            content = content,
+        )
+    }
 }

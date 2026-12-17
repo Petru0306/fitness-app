@@ -48,6 +48,7 @@ object Strings {
     }
 
     // Cantos: every finished workout is one.
+    const val moreOptions = "Mai multe opțiuni"
     const val canto = "Cântul"
     fun cantoAwaits(roman: String) = "Cântul $roman te așteaptă"
     const val raiseAnchor = "Ridică ancora"

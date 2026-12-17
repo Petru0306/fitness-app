@@ -413,7 +413,7 @@ private fun RoutineCard(
             }
             Box {
                 IconButton(onClick = { menu = true }) {
-                    Icon(AppIcons.MoreVert, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(AppIcons.MoreVert, contentDescription = Strings.moreOptions, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(Strings.edit) }, onClick = { menu = false; onEdit() })

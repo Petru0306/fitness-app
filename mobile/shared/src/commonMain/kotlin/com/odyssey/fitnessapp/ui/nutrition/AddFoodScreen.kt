@@ -397,7 +397,7 @@ private fun LazyListScope.section(title: String, visible: Boolean) {
             title,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = Space.md, end = Space.md, top = Space.md, bottom = Space.xxs),
         )
     }
 }
@@ -406,9 +406,9 @@ private fun LazyListScope.section(title: String, visible: Boolean) {
 private fun FoodRow(food: FoodItem, grams: Long? = null, onClick: () -> Unit, onEdit: (() -> Unit)? = null) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = Space.md, end = Space.xxs, top = Space.xs, bottom = Space.xs),
     ) {
-        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+        Column(Modifier.weight(1f).padding(end = Space.xs)) {
             Text(food.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val details = listOfNotNull(
                 food.brand,

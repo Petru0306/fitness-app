@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.nutrition
 
+import com.odyssey.fitnessapp.ui.theme.Space
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -119,7 +120,7 @@ fun BodyWeightScreen(viewModel: BodyWeightViewModel, onBack: () -> Unit) {
         val all = points.orEmpty()
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.xs),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             if (points != null && all.isEmpty()) {
@@ -127,7 +128,7 @@ fun BodyWeightScreen(viewModel: BodyWeightViewModel, onBack: () -> Unit) {
             }
             if (all.isNotEmpty()) {
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                         WeightRange.entries.forEach { r ->
                             FilterChip(selected = range == r, onClick = { range = r }, label = { Text(r.label()) })
                         }
@@ -137,18 +138,18 @@ fun BodyWeightScreen(viewModel: BodyWeightViewModel, onBack: () -> Unit) {
                     val start = range.days?.let { today.minus(DatePeriod(days = it - 1)) }
                     val visible = if (start == null) all else all.filter { it.day >= start }
                     OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
-                        WeightChart(visible, start ?: all.first().day, today, unit, Modifier.padding(16.dp))
+                        WeightChart(visible, start ?: all.first().day, today, unit, Modifier.padding(Space.md))
                     }
                 }
                 item {
-                    Text(Strings.entries, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                    Text(Strings.entries, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Space.xs))
                 }
                 items(all.asReversed(), key = { it.day.toString() }) { point ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                             .clickable { editing = WeightEdit(point.day, point.weightMilli, existing = true) }
-                            .padding(vertical = 12.dp),
+                            .padding(vertical = Space.sm),
                     ) {
                         Text(point.day.dayLabel(today), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         Text(unit.format(point.weightMilli), style = MaterialTheme.typography.bodyLarge)
@@ -217,7 +218,7 @@ private fun WeightDialog(
         onDismissRequest = onDismiss,
         title = { Text(Strings.logWeight) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(Strings.day, modifier = Modifier.weight(1f))
                     if (!edit.existing) {

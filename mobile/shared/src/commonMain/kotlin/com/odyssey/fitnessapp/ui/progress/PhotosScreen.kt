@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.progress
 
+import com.odyssey.fitnessapp.ui.theme.Space
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -176,7 +177,7 @@ private fun PhotoImage(
                         if (s == PhotoLoad.NotUploaded) Strings.photoUnavailable else Strings.photoOffline,
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier.padding(Space.lg),
                     )
                 } else {
                     Icon(AppIcons.Image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -279,7 +280,7 @@ fun PhotosScreen(
                     Text(
                         if (viewModel.saving) Strings.photoProcessing else Strings.photoFailed,
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs),
                     )
                 }
             }
@@ -289,8 +290,8 @@ fun PhotosScreen(
                 return@Column
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.md, vertical = Space.xs),
             ) {
                 FilterChip(selected = poseFilter == null, onClick = { poseFilter = null }, label = { Text(Strings.allPoses) })
                 Pose.entries.forEach { pose ->
@@ -310,7 +311,7 @@ fun PhotosScreen(
                         Text(
                             day.dayLabel(today),
                             style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 4.dp),
+                            modifier = Modifier.padding(start = 14.dp, top = Space.sm, bottom = Space.xxs),
                         )
                     }
                     items(onDay, key = { it.id }) { photo ->
@@ -336,12 +337,12 @@ fun PhotosScreen(
                                 color = Color.Black.copy(alpha = 0.55f),
                                 contentColor = Color.White,
                                 shape = RoundedCornerShape(4.dp),
-                                modifier = Modifier.align(Alignment.BottomStart).padding(4.dp),
+                                modifier = Modifier.align(Alignment.BottomStart).padding(Space.xxs),
                             ) {
                                 Text(
                                     Strings.poseName(photo.pose.wire) + if (photo.uploadPending) " · " + Strings.photoNotUploaded else "",
                                     style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = Space.xxs, vertical = 2.dp),
                                 )
                             }
                         }
@@ -394,8 +395,8 @@ private fun PhotoDetailsDialog(
                     Text(Strings.day, modifier = Modifier.weight(1f))
                     DayStepper(day, today, onChange = { day = it })
                 }
-                Text(Strings.pose, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                Text(Strings.pose, modifier = Modifier.padding(top = Space.xs, bottom = Space.xxs))
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     Pose.entries.forEach { option ->
                         FilterChip(selected = pose == option, onClick = { pose = option }, label = { Text(Strings.poseName(option.wire)) })
                     }
@@ -492,7 +493,7 @@ fun PhotoCompareScreen(viewModel: PhotosViewModel, firstId: String, secondId: St
                         photo.takenOn.dayLabel(today),
                         style = MaterialTheme.typography.titleSmall,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = Space.xs),
                     )
                     PhotoImage(photo.id, viewModel::original, ContentScale.Fit, Modifier.fillMaxWidth().weight(1f), showReasons = true)
                     Text(
@@ -500,7 +501,7 @@ fun PhotoCompareScreen(viewModel: PhotosViewModel, firstId: String, secondId: St
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = Space.xs),
                     )
                 }
             }

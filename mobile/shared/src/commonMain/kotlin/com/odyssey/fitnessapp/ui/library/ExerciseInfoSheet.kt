@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.library
 
+import com.odyssey.fitnessapp.ui.theme.Space
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,7 +38,7 @@ fun ExerciseInfoSheet(viewModel: ExerciseDetailViewModel, onDismiss: () -> Unit,
         }
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
             item(key = "title") {
                 Text(d.name, style = MaterialTheme.typography.titleLarge)

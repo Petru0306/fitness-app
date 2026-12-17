@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.components
 
+import com.odyssey.fitnessapp.ui.theme.Space
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -92,7 +93,7 @@ fun TrendChart(
         val description = "$title: ${points.size} · ${format(values.min())} – ${format(values.max())}"
 
         Canvas(
-            Modifier.fillMaxWidth().height(200.dp).padding(top = 12.dp)
+            Modifier.fillMaxWidth().height(200.dp).padding(top = Space.sm)
                 .semantics { contentDescription = description }
                 .pointerInput(points) {
                     detectTapGestures { offset -> selected = nearest(points, offset.x, size.width.toFloat(), 44.dp.toPx(), firstDay, spanDays) }

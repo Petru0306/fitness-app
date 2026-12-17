@@ -73,7 +73,7 @@ fun RoutineEditorScreen(
         val problem = state.problem
         LazyColumn(
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
             modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
         ) {
             item {
@@ -119,7 +119,7 @@ fun RoutineEditorScreen(
             item {
                 OutlinedButton(onClick = onPickExercise, modifier = Modifier.fillMaxWidth()) {
                     Icon(AppIcons.Add, contentDescription = null)
-                    Text(Strings.addExercise, Modifier.padding(start = 4.dp))
+                    Text(Strings.addExercise, Modifier.padding(start = Space.xxs))
                 }
             }
         }

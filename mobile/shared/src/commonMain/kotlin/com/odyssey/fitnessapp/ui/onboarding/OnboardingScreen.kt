@@ -67,7 +67,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs), horizontalArrangement = Arrangement.End) {
                 if (!last) GhostButton(Strings.skip, onDone)
-                else Spacer(Modifier.height(48.dp))
+                else Spacer(Modifier.height(Space.xxl))
             }
             HorizontalPager(pager, modifier = Modifier.weight(1f)) { index ->
                 val page = pages[index]

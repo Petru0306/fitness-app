@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.profile
 
+import com.odyssey.fitnessapp.ui.theme.Space
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,8 +29,8 @@ fun HealthPrivacyScreen(onBack: () -> Unit) {
     FitnessTheme {
         Scaffold(topBar = { TopAppBar(title = { Text(Strings.healthPrivacyTitle) }, navigationIcon = { BackButton(onBack) }) }) { padding ->
             Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(Space.sm),
+                modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(Space.md),
             ) {
                 Strings.healthPrivacyParagraphs.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
             }

@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.ui.history
 
+import com.odyssey.fitnessapp.ui.theme.Space
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -131,7 +132,7 @@ fun SessionDetailScreen(viewModel: SessionDetailViewModel, onBack: () -> Unit) {
         if (workout == null) return@Scaffold
         LazyColumn(
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item {
@@ -150,7 +151,7 @@ fun SessionDetailScreen(viewModel: SessionDetailViewModel, onBack: () -> Unit) {
             }
             items(workout.exercises.filter { it.sets.isNotEmpty() }, key = { it.exerciseId }) { exercise ->
                 OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
                         Text(exercise.name, style = MaterialTheme.typography.titleMedium)
                         exercise.sets.forEach { set ->
                             Row {

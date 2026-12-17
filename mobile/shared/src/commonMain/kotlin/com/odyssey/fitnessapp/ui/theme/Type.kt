@@ -14,6 +14,17 @@ import com.odyssey.fitnessapp.resources.inter_regular
 import com.odyssey.fitnessapp.resources.inter_semibold
 import org.jetbrains.compose.resources.Font
 
+/**
+ * Outside the six sizes, on purpose and in one place: the canto's Roman numeral (the single
+ * ceremonial number of the app) and the map's port names (the smallest text, still ≥ 11 sp).
+ */
+object OdysseyType {
+    val numeralSize = 48.sp
+    val numeralLine = 56.sp
+    val numeralTracking = 0.04.em
+    val chartLabelSize = 11.sp
+}
+
 /** Inter (SIL OFL 1.1, mobile/licenses/Inter-OFL.txt), bundled so Android and iOS look the same. */
 @Composable
 fun interFamily(): FontFamily = FontFamily(
