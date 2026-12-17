@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -68,6 +69,7 @@ import com.odyssey.fitnessapp.ui.theme.OdysseyHelmet
 import com.odyssey.fitnessapp.ui.theme.Palette
 import com.odyssey.fitnessapp.ui.theme.Radius
 import com.odyssey.fitnessapp.ui.theme.Space
+import com.odyssey.fitnessapp.ui.theme.TabularNumbers
 import com.odyssey.fitnessapp.ui.theme.classicHelmetSilhouette
 import com.odyssey.fitnessapp.ui.theme.odysseyHelmetSilhouette
 
@@ -251,7 +253,7 @@ fun StatTile(value: String, label: String, modifier: Modifier = Modifier, accent
         val color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
         // A big number with its unit small beside it, so "11 săpt." stays on one line in a third of a card.
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, style = MaterialTheme.typography.titleLarge, color = color, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.titleLarge.merge(TabularNumbers), color = color, maxLines = 1)
             if (unit != null) {
                 Text(
                     " $unit",
@@ -264,6 +266,15 @@ fun StatTile(value: String, label: String, modifier: Modifier = Modifier, accent
         }
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/**
+ * The hairline between two [StatTile]s in a row of equal columns (the row needs
+ * `height(IntrinsicSize.Min)`); the next stat starts Space.sm after it.
+ */
+@Composable
+fun StatDivider() {
+    Box(Modifier.padding(end = Space.sm).fillMaxHeight().padding(vertical = Space.xxs).width(1.dp).background(Odyssey.hairline))
 }
 
 // ---------------------------------------------------------------- buttons

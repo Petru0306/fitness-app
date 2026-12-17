@@ -339,6 +339,11 @@ object Strings {
     const val volume = "Volum"
     const val duration = "Durată"
     fun workingSets(n: Long) = if (n == 1L) "1 set" else "$n seturi"
+    // Session detail: the columns of the sets table, and the health strip.
+    const val setColumn = "Seria"
+    const val estimatedOneRm = "1RM ≈"
+    const val heartRateAvg = "Puls mediu"
+    const val heartRateMax = "Puls maxim"
 
     // Nutrition
     const val today = "Azi"

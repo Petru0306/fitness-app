@@ -36,7 +36,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,7 +72,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,13 +108,11 @@ import com.odyssey.fitnessapp.ui.theme.Motion
 import com.odyssey.fitnessapp.ui.theme.Odyssey
 import com.odyssey.fitnessapp.ui.theme.Palette
 import com.odyssey.fitnessapp.ui.theme.Space
+import com.odyssey.fitnessapp.ui.theme.TabularNumbers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
-
-/** Digits that don't shift as they change (timers, weights). */
-private val TabularNumbers = TextStyle(fontFeatureSettings = "tnum")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -610,9 +607,11 @@ private fun SetsProgress(exercise: WorkoutExercise) {
         !exercise.needsSets() -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurface
     }
+    // Body size at medium weight: readable at arm's length, a clear step below the exercise name.
     Text(
         text,
-        style = MaterialTheme.typography.labelLarge.merge(TabularNumbers),
+        style = MaterialTheme.typography.bodyMedium.merge(TabularNumbers),
+        fontWeight = FontWeight.Medium,
         color = color,
     )
 }
@@ -626,17 +625,27 @@ private val WarmupToggleWidth = 48.dp
  */
 @Composable
 private fun WarmupToggle(checked: Boolean, onToggle: () -> Unit) {
+    WarmupFlame(
+        checked,
+        Modifier
+            .clip(OutlinedTextFieldDefaults.shape)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = { onToggle() })
+            .semantics { contentDescription = Strings.warmupSet },
+    )
+}
+
+/** The look of the warm-up toggle, without the touch handling (the edit dialog makes its whole row the toggle). */
+@Composable
+private fun WarmupFlame(checked: Boolean, modifier: Modifier = Modifier) {
     val shape = OutlinedTextFieldDefaults.shape
     val ink = if (checked) Odyssey.warning else MaterialTheme.colorScheme.onSurfaceVariant
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .size(width = WarmupToggleWidth, height = OutlinedTextFieldDefaults.MinHeight)
             .clip(shape)
             .background(if (checked) Odyssey.warningContainer else Color.Transparent)
-            .border(1.dp, if (checked) Odyssey.warning else MaterialTheme.colorScheme.outline, shape)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = { onToggle() })
-            .semantics { contentDescription = Strings.warmupSet },
+            .border(1.dp, if (checked) Odyssey.warning else MaterialTheme.colorScheme.outline, shape),
     ) {
         Icon(AppIcons.Flame, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
     }
@@ -819,27 +828,43 @@ private fun EditSetDialog(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
-                FilterChip(
-                    selected = input.warmup,
-                    onClick = { input = input.copy(warmup = !input.warmup) },
-                    label = { Text(Strings.warmup) },
-                    leadingIcon = { Icon(AppIcons.Flame, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                )
+                // The same flame box as beside the set fields; here the whole row (box + word) is the switch.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = Space.xxs)
+                        .toggleable(
+                            value = input.warmup,
+                            role = Role.Switch,
+                            onValueChange = { input = input.copy(warmup = it) },
+                        ),
+                ) {
+                    WarmupFlame(input.warmup)
+                    Text(
+                        Strings.warmup,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (input.warmup) Odyssey.warning else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
                 input.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
+        // The shared dialog language: dismiss + confirm together on the right, and the destructive
+        // action alone on the far left, in the error colour, so it isn't hit on the way to "Save".
         confirmButton = {
-            TextButton(onClick = {
-                scope.launch {
-                    val error = onSave(input)
-                    if (error == null) onDismiss() else input = input.copy(error = error)
-                }
-            }) { Text(Strings.save) }
-        },
-        dismissButton = {
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onDelete) { Text(Strings.delete, color = MaterialTheme.colorScheme.error) }
+                Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text(Strings.cancel) }
+                Spacer(Modifier.width(Space.xs))
+                TextButton(onClick = {
+                    scope.launch {
+                        val error = onSave(input)
+                        if (error == null) onDismiss() else input = input.copy(error = error)
+                    }
+                }) { Text(Strings.save) }
             }
         },
     )

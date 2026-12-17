@@ -32,6 +32,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -69,6 +70,9 @@ class MealCaptureViewModelTest {
     private var barcodeAnswer: Any = HttpStatusCode.ServiceUnavailable
     private var barcodeRequests = 0
 
+    /** When set, the allowance status (requested when the view model opens) is held until completed. */
+    private var statusGate: CompletableDeferred<Unit>? = null
+
     private val day = LocalDate(2026, 12, 16)
 
     @BeforeTest
@@ -92,8 +96,10 @@ class MealCaptureViewModelTest {
         val api = FitnessApi("http://test", tokenProvider = { "token" }, engine = MockEngine { request ->
             val path = request.url.encodedPath
             val answer: Any = when {
-                path == "/api/meals/scan" && request.method == HttpMethod.Get ->
+                path == "/api/meals/scan" && request.method == HttpMethod.Get -> {
+                    statusGate?.await()
                     MealScanStatusDto(enabled = true, dailyLimit = 20, remainingToday = 5, resetsAt = "2026-12-17T00:00:00Z")
+                }
                 path == "/api/meals/scan" -> scanAnswer
                 path.startsWith("/api/foods/barcode/") -> { barcodeRequests++; barcodeAnswer }
                 else -> HttpStatusCode.NotFound
@@ -179,6 +185,27 @@ class MealCaptureViewModelTest {
         assertFalse(vm.back())
     }
 
+    /**
+     * The allowance status and an analysis race (the status is requested when the screen opens).
+     * Forced here into the order that made the test above flaky: the 429 first, while the status is
+     * still unknown, then a status that was computed before it and still says 5 left.
+     */
+    @Test
+    fun aLimitReachedOutlivesAStatusThatAnswersLater() = runTest(main) {
+        statusGate = CompletableDeferred()
+        val (vm, _) = viewModel(CaptureStart.DESCRIBE)
+        vm.setDescription("o banană")
+        scanAnswer = HttpStatusCode.TooManyRequests
+        vm.analyze()
+        assertEquals(CaptureStep.Compose, vm.settled())
+        assertNull(vm.availability.value, "the status hasn't answered yet")
+        assertFalse(vm.canAnalyze, "the 429 alone says the allowance is used up")
+
+        statusGate!!.complete(Unit)
+        assertEquals(0, vm.availability.first { it != null }?.remainingToday)
+        assertFalse(vm.canAnalyze)
+    }
+
     @Test
     fun backGoesOneStepBack() = runTest(main) {
         val (vm, _) = viewModel(CaptureStart.CAMERA)
@@ -225,13 +252,13 @@ class MealCaptureViewModelTest {
         assertFalse(vm.back())
     }
 
-    /** The network answers on the mock engine's own thread: wait for the analysis to finish. */
     /** A picture is prepared off the caller's frame: wait until it is in. */
     private suspend fun MealCaptureViewModel.picture(raw: ByteArray) {
         onPicture(raw)
         preparing.first { !it }
     }
 
+    /** The network answers on the mock engine's own thread: wait for the analysis to finish. */
     private suspend fun MealCaptureViewModel.settled() = step.first { it !is CaptureStep.Analyzing }
 
     private class MemoryTokenStore : TokenStore {

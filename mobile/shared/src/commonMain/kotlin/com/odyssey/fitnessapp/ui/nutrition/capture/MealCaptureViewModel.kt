@@ -108,12 +108,26 @@ class MealCaptureViewModel(
     private val _barcode = MutableStateFlow<BarcodeState>(BarcodeState.Idle)
     val barcode: StateFlow<BarcodeState> = _barcode.asStateFlow()
 
+    /**
+     * What the last analysis answer said is left today (0 after a "limit reached"). The status
+     * request from [init] and an analysis run concurrently, and either may answer first: this keeps
+     * the newer knowledge from being lost — the status may arrive after a 429 and still say "5 left",
+     * or a 429 may arrive while the status is still unknown, with no availability to write 0 into.
+     */
+    private val _remainingFromScan = MutableStateFlow<Int?>(null)
+
     private var analysis: Job? = null
 
     init {
         viewModelScope.launch {
             try {
-                _availability.value = scans.availability()
+                val fetched = scans.availability()
+                // The allowance only shrinks within a day: an analysis answered meanwhile is at least as new.
+                _availability.update { _ ->
+                    val seen = _remainingFromScan.value
+                    if (fetched == null || seen == null) fetched
+                    else fetched.copy(remainingToday = minOf(fetched.remainingToday, seen))
+                }
             } catch (e: ApiException.Unauthorized) {
                 auth.onUnauthorized()
             }
@@ -121,7 +135,9 @@ class MealCaptureViewModel(
     }
 
     /** False when today's allowance is known to be used up or the server has no model. */
-    val canAnalyze: Boolean get() = _availability.value.let { it == null || (it.enabled && it.remainingToday > 0) }
+    val canAnalyze: Boolean
+        get() = _remainingFromScan.value.let { it == null || it > 0 } &&
+            _availability.value.let { it == null || (it.enabled && it.remainingToday > 0) }
 
     fun setMeal(meal: Meal) {
         _meal.value = meal
@@ -184,12 +200,15 @@ class MealCaptureViewModel(
                 return@launch
             }
             when (outcome) {
+                // Recorded before the step changes, so whoever sees the new step sees the allowance too.
                 is ScanOutcome.Estimated -> {
+                    _remainingFromScan.value = outcome.remainingToday
                     _availability.update { it?.copy(remainingToday = outcome.remainingToday) }
                     if (outcome.foods.isEmpty()) fail(outcome.note ?: Strings.scanNothing)
                     else _step.value = CaptureStep.Review(outcome.foods.map { ScanItem(it) }, outcome.note)
                 }
                 ScanOutcome.LimitReached -> {
+                    _remainingFromScan.value = 0
                     _availability.update { it?.copy(remainingToday = 0) }
                     fail(Strings.scanLimitReached)
                 }

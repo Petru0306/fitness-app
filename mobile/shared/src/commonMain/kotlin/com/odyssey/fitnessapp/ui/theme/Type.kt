@@ -32,7 +32,10 @@ object OdysseyType {
     val captionLine = 14.sp
 }
 
-/** Inter (SIL OFL 1.1, mobile/licenses/Inter-OFL.txt), bundled so Android and iOS look the same. */
+/** Digits of equal width, so numbers that change (timers, weights, totals) don't shift: `style.merge(TabularNumbers)`. */
+val TabularNumbers = TextStyle(fontFeatureSettings = "tnum")
+
+/** Inter (SIL OFL 1.1,mobile/licenses/Inter-OFL.txt), bundled so Android and iOS look the same. */
 @Composable
 fun interFamily(): FontFamily = FontFamily(
     Font(Res.font.inter_regular, FontWeight.Normal),

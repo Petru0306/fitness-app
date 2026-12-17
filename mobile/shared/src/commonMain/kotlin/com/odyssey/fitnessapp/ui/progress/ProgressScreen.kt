@@ -5,11 +5,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import com.odyssey.fitnessapp.ui.components.dayLabel
 import com.odyssey.fitnessapp.data.health.RestingHeartRate
 import com.odyssey.fitnessapp.data.health.HealthRepository
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import com.odyssey.fitnessapp.ui.theme.OdysseyType
 import com.odyssey.fitnessapp.ui.theme.Palette
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +47,7 @@ import com.odyssey.fitnessapp.domain.Journey
 import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import com.odyssey.fitnessapp.ui.components.StatDivider
 import com.odyssey.fitnessapp.ui.components.StatTile
 import com.odyssey.fitnessapp.ui.theme.Odyssey
 import com.odyssey.fitnessapp.ui.theme.Space
@@ -195,10 +193,4 @@ private fun StreakRow(calendar: TrainingCalendar) {
         )
         HorizontalDivider(color = Odyssey.hairline, modifier = Modifier.padding(top = Space.md))
     }
-}
-
-/** The hairline between two stats; the next stat starts Space.sm after it. */
-@Composable
-private fun StatDivider() {
-    Box(Modifier.padding(end = Space.sm).fillMaxHeight().padding(vertical = Space.xxs).width(1.dp).background(Odyssey.hairline))
 }
