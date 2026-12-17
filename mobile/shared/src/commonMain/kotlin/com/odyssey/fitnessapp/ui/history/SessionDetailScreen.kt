@@ -350,7 +350,7 @@ private fun SessionSetRow(set: LoggedSet, unit: WeightUnit, record: Boolean) {
                     Text(Strings.kleos.uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.BronzeLight)
                 }
                 !set.warmup && set.weightMilli > 0 -> Text(
-                    unit.format(Progression.epleyMilli(set.weightMilli, set.reps), withUnit = false),
+                    unit.formatDerived(Progression.epleyMilli(set.weightMilli, set.reps), withUnit = false),
                     style = MaterialTheme.typography.bodySmall.merge(TabularNumbers),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

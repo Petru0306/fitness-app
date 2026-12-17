@@ -1,6 +1,8 @@
 package com.odyssey.fitnessapp.ui.library
 
 import com.odyssey.fitnessapp.ui.theme.Space
+import com.odyssey.fitnessapp.ui.theme.TabularNumbers
+import com.odyssey.fitnessapp.data.repository.RecordType
 import androidx.compose.foundation.layout.PaddingValues
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.TextStyle
 import com.odyssey.fitnessapp.ui.components.SectionHeader
 import com.odyssey.fitnessapp.ui.components.FieldCaption
 import com.odyssey.fitnessapp.ui.theme.Odyssey
@@ -120,9 +121,11 @@ fun ExerciseDetailScreen(viewModel: ExerciseDetailViewModel, onBack: () -> Unit)
                                     )
                                 }
                                 Text(
-                                    // Volume is weight x reps, so it converts like a weight.
-                                    unit.format(record.valueMilli),
-                                    style = MaterialTheme.typography.titleMedium.merge(TextStyle(fontFeatureSettings = "tnum")),
+                                    // Volume is weight x reps, so it converts like a weight. Only the
+                                    // heaviest weight was lifted as is; the 1RM and volume are derived.
+                                    if (record.type == RecordType.MAX_WEIGHT) unit.format(record.valueMilli)
+                                    else unit.formatDerived(record.valueMilli),
+                                    style = MaterialTheme.typography.titleMedium.merge(TabularNumbers),
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }

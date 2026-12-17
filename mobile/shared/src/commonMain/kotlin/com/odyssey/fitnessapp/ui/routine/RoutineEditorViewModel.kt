@@ -53,6 +53,13 @@ class RoutineEditorViewModel(
     private val _state = MutableStateFlow(RoutineEditorState(loading = routineId != null, isNew = routineId == null))
     val state: StateFlow<RoutineEditorState> = _state.asStateFlow()
 
+    /** The name and exercises as opened (empty for a new routine), to tell whether leaving loses anything. */
+    private var opened: Pair<String, List<EditorExercise>> = "" to emptyList()
+
+    /** True when going back now would lose edits: the editor asks first. */
+    val hasChanges: Boolean
+        get() = _state.value.let { !it.loading && (it.name.trim() to it.exercises) != (opened.first.trim() to opened.second) }
+
     init {
         if (routineId != null) {
             viewModelScope.launch {
@@ -74,6 +81,7 @@ class RoutineEditorViewModel(
                         },
                     )
                 }
+                opened = _state.value.name to _state.value.exercises
             }
         }
     }

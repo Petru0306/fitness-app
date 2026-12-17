@@ -340,7 +340,8 @@ fun SecondaryButton(
         border = BorderStroke(1.dp, if (enabled) Palette.Stone else Palette.Rope),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.xs),
-        modifier = modifier.heightIn(min = 44.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+        // 48dp: Android's minimum touch target, visible as well as tappable.
+        modifier = modifier.heightIn(min = 48.dp).graphicsLayer { scaleX = scale; scaleY = scale },
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))

@@ -22,6 +22,7 @@ object Strings {
     // Onboarding (shown once, before signing in)
     const val next = "Mai departe"
     const val beginJourney = "Pornește la drum"
+    fun onboardingPage(page: Int, total: Int) = "Pagina $page din $total"
     const val onboardingTrainTitle = "Antrenează-te cu un plan"
     const val onboardingTrainText =
         "Rutine, serii, pauze care se adaptează exercițiului și sugestii de progres calculate din ultimele tale antrenamente. Merge și fără semnal în sală."
@@ -157,6 +158,8 @@ object Strings {
     // Auth
     const val email = "Email"
     const val password = "Parolă"
+    const val showPassword = "Arată parola"
+    const val hidePassword = "Ascunde parola"
     const val signIn = "Intră în cont"
     const val register = "Creează cont"
     const val switchToRegister = "Nu ai cont? Creează unul"
@@ -193,7 +196,8 @@ object Strings {
     const val close = "Închide"
     const val moveUp = "Mută în sus"
     const val moveDown = "Mută în jos"
-    const val sets = "Seturi"
+    // "Serie / serii" everywhere in the UI — never "set / seturi" (one word for one thing).
+    const val sets = "Serii"
     const val reps = "Rep."
     // Short enough to stay on one line in a quarter of the row (longer ones wrapped and made the fields uneven).
     const val rest = "Pauză"
@@ -201,11 +205,11 @@ object Strings {
     const val repsMax = "Max"
     const val auto = "Auto"
     const val warmup = "Încălzire"
-    const val warmupSet = "Set de încălzire"
+    const val warmupSet = "Serie de încălzire"
     // Spoken names of the set inputs, whose visible captions are the short "kg" / "Rep.".
     fun weightField(unit: String) = "Greutate în $unit"
     const val repsField = "Repetări"
-    const val warmupHint = "Set de încălzire: nu intră la serii și recorduri."
+    const val warmupHint = "Serie de încălzire: nu se numără la serii și recorduri."
 
     // Sync
     const val sync = "Sincronizează"
@@ -237,7 +241,7 @@ object Strings {
     fun recordLabel(type: RecordType) = when (type) {
         RecordType.MAX_WEIGHT -> "Greutate maximă"
         RecordType.ESTIMATED_1RM -> "1RM estimat"
-        RecordType.MAX_SET_VOLUME -> "Volum maxim pe set"
+        RecordType.MAX_SET_VOLUME -> "Volum maxim pe serie"
     }
 
     // Workout home + routines
@@ -260,7 +264,15 @@ object Strings {
     const val errorRoutineNameLong = "Numele e prea lung (maxim 255 de caractere)."
     const val errorRoutineEmpty = "Adaugă cel puțin un exercițiu."
     const val errorRoutineTooMany = "O rutină poate avea cel mult 100 de exerciții."
-    const val errorRoutineTarget = "Verifică valorile: seturi 1–100, repetări 1–1000, pauză 0–3600 s."
+    const val errorRoutineTarget = "Verifică valorile: serii 1–100, repetări 1–1000, pauză 0–3600 s."
+    const val routineExercises = "Exerciții"
+    const val routineEmptyTitle = "Niciun exercițiu încă"
+    const val routineEmptyText = "Adaugă exercițiile în ordinea în care le faci. Seriile, repetările și pauza pornesc de la recomandare."
+    const val discardRoutineTitle = "Renunți la modificări?"
+    const val discardRoutineText = "Ce ai schimbat în rutină nu se salvează."
+    // Short pair, as for the workout: "Editează" (stay) can't be mistaken for the destructive one.
+    const val discardRoutineConfirm = "Renunță"
+    const val discardRoutineDismiss = "Editează"
     fun exerciseCount(n: Int) = if (n == 1) "1 exercițiu" else "$n exerciții"
 
     // Active workout
@@ -270,14 +282,14 @@ object Strings {
     const val discardConfirm = "Renunță"
     const val discardDismiss = "Continuă"
     const val discardTitle = "Renunți la antrenament?"
-    const val discardText = "Seturile înregistrate în acest antrenament se pierd."
-    const val finishEmptyTitle = "Antrenamentul nu are seturi"
-    const val finishEmptyText = "Nu ai înregistrat niciun set, așa că antrenamentul nu va fi salvat."
-    const val logSet = "Adaugă set"
+    const val discardText = "Seriile înregistrate în acest antrenament se pierd."
+    const val finishEmptyTitle = "Antrenamentul nu are serii"
+    const val finishEmptyText = "Nu ai înregistrat nicio serie, așa că antrenamentul nu va fi salvat."
+    const val logSet = "Adaugă seria"
     const val lastTime = "Data trecută"
     const val firstTime = "Prima dată — alege o greutate cu care faci curat repetările."
     const val removeExercise = "Scoate exercițiul"
-    const val editSet = "Editează setul"
+    const val editSet = "Editează seria"
     const val weightInvalid = "Greutate invalidă (maxim 2 zecimale, până la 1000 kg)."
     const val repsInvalid = "Repetări între 1 și 1000."
     const val restTimer = "Pauză"
@@ -310,7 +322,7 @@ object Strings {
     fun recommendedShort(r: Recommendation) = "Recomandat: ${recommended(r)}"
     const val recommendedTitle = "Interval recomandat"
     const val recommendedExplanation =
-        "Pentru forță și masă musculară. Pauza automată crește la seturile grele (puține repetări) și la exercițiile compuse mari."
+        "Pentru forță și masă musculară. Pauza automată crește la seriile grele (puține repetări) și la exercițiile compuse mari."
 
     /**
      * Without a routine plan (free workout, exercise added on the spot), the progress line measures
@@ -335,10 +347,11 @@ object Strings {
     const val noHistory = "Antrenamentele terminate apar aici."
     const val freeWorkout = "Antrenament liber"
     const val deleteWorkoutTitle = "Ștergi antrenamentul?"
-    const val deleteWorkoutText = "Seturile lui dispar din istoric și din recorduri, pe toate dispozitivele."
+    const val deleteWorkoutText = "Seriile lui dispar din istoric și din recorduri, pe toate dispozitivele."
     const val volume = "Volum"
     const val duration = "Durată"
-    fun workingSets(n: Long) = if (n == 1L) "1 set" else "$n seturi"
+    /** "1 serie", "12 serii", "20 de serii" (warm-ups aren't counted). */
+    fun workingSets(n: Long) = plural(n.toInt(), "serie", "serii")
     // Session detail: the columns of the sets table, and the health strip.
     const val setColumn = "Seria"
     const val estimatedOneRm = "1RM ≈"

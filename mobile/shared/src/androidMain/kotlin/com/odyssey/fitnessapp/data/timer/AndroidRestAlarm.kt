@@ -109,8 +109,8 @@ class RestTimerReceiver : BroadcastReceiver() {
 
         // Shown by the system outside the app's UI; kept with the receiver that posts them.
         const val TITLE = "Pauza s-a terminat"
-        const val TEXT = "Următorul set"
+        const val TEXT = "Următoarea serie"
         const val CHANNEL_NAME = "Timer de odihnă"
-        const val CHANNEL_DESCRIPTION = "Alertă la finalul pauzei dintre seturi"
+        const val CHANNEL_DESCRIPTION = "Alertă la finalul pauzei dintre serii"
     }
 }

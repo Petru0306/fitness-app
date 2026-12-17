@@ -694,7 +694,7 @@ private fun SetRow(set: LoggedSet, unit: WeightUnit, record: Boolean, onClick: (
         } else if (!set.warmup && set.weightMilli > 0) {
             // Provisional, computed here; the synced personal records are the server's numbers.
             Text(
-                "1RM ≈ ${unit.format(Progression.epleyMilli(set.weightMilli, set.reps), withUnit = false)}",
+                "${Strings.estimatedOneRm} ${unit.formatDerived(Progression.epleyMilli(set.weightMilli, set.reps), withUnit = false)}",
                 style = MaterialTheme.typography.bodySmall.merge(TabularNumbers),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

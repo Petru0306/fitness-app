@@ -39,6 +39,6 @@ class IosRestAlarm : RestAlarm {
     private companion object {
         const val ID = "rest-timer"
         const val TITLE = "Pauza s-a terminat"
-        const val TEXT = "Următorul set"
+        const val TEXT = "Următoarea serie"
     }
 }

@@ -27,8 +27,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
@@ -39,6 +43,7 @@ import com.odyssey.fitnessapp.ui.components.GhostButton
 import com.odyssey.fitnessapp.ui.components.MeanderBand
 import com.odyssey.fitnessapp.ui.components.PrimaryButton
 import com.odyssey.fitnessapp.ui.components.Wordmark
+import com.odyssey.fitnessapp.ui.theme.LocalReducedMotion
 import com.odyssey.fitnessapp.ui.theme.Motion
 import com.odyssey.fitnessapp.ui.theme.Palette
 import com.odyssey.fitnessapp.ui.theme.Space
@@ -57,11 +62,18 @@ private val pages = listOf(
  * Three pages before the first sign-in: what the app does, in the voice of the voyage. Skippable
  * from the first page; seen once per device.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun OnboardingScreen(onDone: () -> Unit) {
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
     val last = pager.currentPage == pages.lastIndex
+    val reducedMotion = LocalReducedMotion.current
+    val goTo: (Int) -> Unit = { page ->
+        scope.launch { if (reducedMotion) pager.scrollToPage(page) else pager.animateScrollToPage(page) }
+    }
+    // Back walks the pages backwards, as the swipe does; from the first page it leaves as usual.
+    BackHandler(enabled = pager.currentPage > 0) { goTo(pager.currentPage - 1) }
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -103,11 +115,15 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     )
                 }
             }
-            MeanderBand(Modifier.padding(horizontal = Space.xl), height = 8.dp)
+            // The band, the dots and the button share one edge (Space.lg), the bottom block's keyline.
+            MeanderBand(Modifier.padding(horizontal = Space.lg), height = 8.dp)
             Spacer(Modifier.height(Space.lg))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+                // The dots are one fact for a screen reader: "Pagina 2 din 3".
+                modifier = Modifier.align(Alignment.CenterHorizontally).clearAndSetSemantics {
+                    contentDescription = Strings.onboardingPage(pager.currentPage + 1, pages.size)
+                },
             ) {
                 pages.indices.forEach { i ->
                     val selected = i == pager.currentPage
@@ -119,7 +135,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
             Spacer(Modifier.height(Space.lg))
             PrimaryButton(
                 text = if (last) Strings.beginJourney else Strings.next,
-                onClick = { if (last) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+                onClick = { if (last) onDone() else goTo(pager.currentPage + 1) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg),
             )
             Spacer(Modifier.height(Space.lg))

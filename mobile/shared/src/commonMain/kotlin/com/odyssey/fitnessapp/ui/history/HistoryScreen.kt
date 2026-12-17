@@ -135,7 +135,7 @@ private fun HistoryCard(entry: HistoryEntry, unit: WeightUnit, onClick: () -> Un
     }
 }
 
-/** "42 min  ·  12 seturi  ·  4 250 kg": the numbers of a workout on one line. */
+/** "42 min  ·  12 serii  ·  4 250 kg": the numbers of a workout on one line. */
 private fun workoutStats(duration: Duration, workingSets: Long, volumeMilli: Long, unit: WeightUnit): String =
     listOf(duration.humanize(), Strings.workingSets(workingSets), volumeText(volumeMilli, unit)).joinToString("  ·  ")
 

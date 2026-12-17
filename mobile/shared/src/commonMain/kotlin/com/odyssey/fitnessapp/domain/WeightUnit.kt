@@ -31,6 +31,17 @@ enum class WeightUnit(val wire: String, val label: String, private val increment
     fun format(milli: Long, withUnit: Boolean = true): String =
         formatHundredths(fromMilli(milli)) + if (withUnit) " $label" else ""
 
+    /**
+     * A weight that was computed, not lifted (estimated 1RM, a record's estimate, a set's volume):
+     * one decimal at most, "85.5 kg" / "20.3 kg" / "100 kg" — two would claim a precision the
+     * estimate doesn't have. Every derived weight on screen goes through here, so they all agree.
+     */
+    fun formatDerived(milli: Long, withUnit: Boolean = true): String {
+        val tenths = (fromMilli(milli) + 5) / 10
+        val text = if (tenths % 10 == 0L) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}"
+        return text + if (withUnit) " $label" else ""
+    }
+
     companion object {
         /** 0.45359237 x 10^8 */
         private const val KG_PER_LB_E8 = 45_359_237L

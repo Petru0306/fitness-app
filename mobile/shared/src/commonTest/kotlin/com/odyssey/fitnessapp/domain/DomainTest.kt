@@ -51,6 +51,15 @@ class WeightUnitTest {
         assertEquals("0.05", formatHundredths(5))
         assertEquals("225 lbs", WeightUnit.LBS.format(102_058))
     }
+
+    @Test
+    fun derivedWeightsHaveOneDecimal() {
+        assertEquals("20.3", WeightUnit.KG.formatDerived(20_270, withUnit = false)) // 20.27 → 20.3
+        assertEquals("85.5 kg", WeightUnit.KG.formatDerived(85_500))
+        assertEquals("100", WeightUnit.KG.formatDerived(99_960, withUnit = false)) // 99.96 → 100.0 → "100"
+        assertEquals("20.2", WeightUnit.KG.formatDerived(20_240, withUnit = false)) // 20.24 → 20.2
+        assertEquals("225 lbs", WeightUnit.LBS.formatDerived(102_058))
+    }
 }
 
 class ProgressionTest {

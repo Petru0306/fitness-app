@@ -42,7 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,6 +59,10 @@ import com.odyssey.fitnessapp.ui.components.MeanderBand
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import com.odyssey.fitnessapp.ui.components.PrimaryButton
 import com.odyssey.fitnessapp.ui.components.SectionHeader
+import com.odyssey.fitnessapp.ui.components.StatDivider
+import com.odyssey.fitnessapp.ui.components.StatTile
+import com.odyssey.fitnessapp.ui.theme.LocalReducedMotion
+import androidx.compose.foundation.layout.IntrinsicSize
 import com.odyssey.fitnessapp.ui.components.groupThousands
 import com.odyssey.fitnessapp.ui.components.humanize
 import com.odyssey.fitnessapp.ui.components.rememberHaptics
@@ -125,12 +128,13 @@ fun WorkoutSummaryScreen(viewModel: WorkoutSummaryViewModel, onDone: () -> Unit)
         delay(Motion.SLOW.toLong())
         if (s.records.isNotEmpty() || s.journey.justReached != null) haptics.celebrate() else haptics.confirm()
     }
-    // Sections arrive one after another, once.
-    var shown by remember { mutableStateOf(0) }
+    // Sections arrive one after another, once — or all at once under reduced motion.
+    val reducedMotion = LocalReducedMotion.current
+    var shown by remember { mutableStateOf(if (reducedMotion) SECTIONS else 0) }
     LaunchedEffect(Unit) {
-        repeat(4) {
-            shown = it + 1
-            delay(120)
+        while (shown < SECTIONS) {
+            shown++
+            delay(Motion.FAST.toLong())
         }
     }
 
@@ -143,15 +147,19 @@ fun WorkoutSummaryScreen(viewModel: WorkoutSummaryViewModel, onDone: () -> Unit)
                 Spacer(Modifier.height(Space.lg))
                 Reveal(shown >= 1) { CantoCard(s) }
                 Reveal(shown >= 2) {
+                    // The same stat strip as in Progress and the workout's page in the history.
                     OdysseyCard(Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
                             val duration = (s.workout.endedAt ?: s.workout.startedAt) - s.workout.startedAt
-                            BigStat(duration.humanize(), Strings.duration, Modifier.weight(1f))
-                            BigStat(CountUp(s.workingSets.toLong()).toString(), Strings.workingSetsLabel, Modifier.weight(1f))
-                            BigStat(
+                            StatTile(duration.humanize(), Strings.duration, Modifier.weight(1f))
+                            StatDivider()
+                            StatTile(CountUp(s.workingSets.toLong()).toString(), Strings.workingSetsLabel, Modifier.weight(1f))
+                            StatDivider()
+                            StatTile(
                                 groupThousands(CountUp(s.unit.fromMilli(s.volumeMilli) / 100)),
-                                "${Strings.volume} (${s.unit.label})",
+                                Strings.volume,
                                 Modifier.weight(1f),
+                                unit = s.unit.label,
                             )
                         }
                     }
@@ -242,20 +250,16 @@ private fun Reveal(visible: Boolean, content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** A number that counts up from zero once, quickly. */
+/** How many sections the summary reveals in turn: canto, numbers, records, voyage. */
+private const val SECTIONS = 4
+
+/** A number that counts up from zero once, quickly; already there under reduced motion. */
 @Composable
 private fun CountUp(target: Long): Long {
+    if (LocalReducedMotion.current) return target
     val value = remember { Animatable(0f) }
     LaunchedEffect(target) { value.animateTo(target.toFloat(), tween(Motion.SLOW * 3, easing = Motion.Settle)) }
     return value.value.toLong()
-}
-
-@Composable
-private fun BigStat(value: String, label: String, modifier: Modifier) {
-    Column(modifier) {
-        Text(value, style = MaterialTheme.typography.titleLarge.merge(TextStyle(fontFeatureSettings = "tnum")))
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
 }
 
 @Composable
@@ -288,14 +292,14 @@ private fun Records(records: List<SessionRecord>, unit: WeightUnit) {
                             Strings.recordLine(
                                 unit.format(record.weightMilli),
                                 record.reps,
-                                unit.format(record.estimatedMilli),
+                                unit.formatDerived(record.estimatedMilli),
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Text(
-                        Strings.recordGain(unit.format(record.previousMilli)),
+                        Strings.recordGain(unit.formatDerived(record.previousMilli)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
