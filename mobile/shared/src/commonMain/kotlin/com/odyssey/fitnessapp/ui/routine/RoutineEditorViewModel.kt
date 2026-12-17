@@ -32,7 +32,45 @@ data class EditorExercise(
     val linkedToNext: Boolean,
     /** What the app recommends for this exercise, shown as a hint; null if it has none (cardio). */
     val recommendation: Recommendation? = null,
-)
+) {
+    /**
+     * Whether the card already follows the recommendation: sets within its range, the same rep
+     * range (an empty minimum = a single target, so it matches a single-target recommendation) and
+     * automatic rest. True when there is no recommendation (nothing to apply).
+     */
+    val followsRecommendation: Boolean
+        get() {
+            val r = recommendation ?: return true
+            val sets = sets.toIntOrNull()
+            val max = reps.toIntOrNull()
+            val min = repsMin.toIntOrNull() ?: max.takeIf { repsMin.isBlank() }
+            return sets != null && r.setsInRange(sets) && min == r.repsMin && max == r.repsMax && rest.isBlank()
+        }
+
+    /**
+     * The card with the recommendation applied: the rep range and automatic rest; the sets are
+     * kept when already in range (3 of "3–5" stays 3), otherwise they take the routine default.
+     * Unchanged without a recommendation.
+     */
+    fun withRecommendation(): EditorExercise {
+        val r = recommendation ?: return this
+        val keptSets = sets.toIntOrNull()?.takeIf(r::setsInRange) ?: r.defaultSets
+        return copy(
+            sets = keptSets.toString(),
+            repsMin = if (r.repsMin == r.repsMax) "" else r.repsMin.toString(),
+            reps = r.repsMax.toString(),
+            rest = "",
+        )
+    }
+}
+
+/**
+ * The list with the card at [index] joined to (or separated from) the next one. The last card has
+ * no next one: unchanged, as for an index outside the list.
+ */
+fun List<EditorExercise>.withSupersetToggled(index: Int): List<EditorExercise> =
+    if (index !in 0 until lastIndex) this
+    else mapIndexed { i, e -> if (i == index) e.copy(linkedToNext = !e.linkedToNext) else e }
 
 data class RoutineEditorState(
     val loading: Boolean = true,
@@ -118,6 +156,15 @@ class RoutineEditorViewModel(
         val list = it.exercises.toMutableList()
         list.add(target, list.removeAt(index))
         it.copy(exercises = list)
+    }
+
+    /** "Aplică" on the card: its targets become the recommended ones. */
+    fun applyRecommendation(index: Int) = update(index) { it.withRecommendation() }
+
+    /** From the card's menu: joins it with the next one (or separates them). The last can't be joined. */
+    fun toggleSuperset(index: Int) = _state.update {
+        val exercises = it.exercises.withSupersetToggled(index)
+        if (exercises == it.exercises) it else it.copy(problem = null, exercises = exercises)
     }
 
     fun remove(index: Int) = _state.update {

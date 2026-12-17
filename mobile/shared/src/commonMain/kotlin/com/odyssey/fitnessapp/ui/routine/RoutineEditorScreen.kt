@@ -1,23 +1,32 @@
 package com.odyssey.fitnessapp.ui.routine
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,9 +44,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odyssey.fitnessapp.data.repository.RoutineProblem
@@ -47,19 +60,22 @@ import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.ConfirmDialog
 import com.odyssey.fitnessapp.ui.components.EmptyState
 import com.odyssey.fitnessapp.ui.components.ExerciseTitle
+import com.odyssey.fitnessapp.ui.components.FieldCaption
 import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import com.odyssey.fitnessapp.ui.components.SecondaryButton
 import com.odyssey.fitnessapp.ui.components.SectionHeader
+import com.odyssey.fitnessapp.ui.theme.Odyssey
 import com.odyssey.fitnessapp.ui.theme.Palette
 import com.odyssey.fitnessapp.ui.theme.Space
+import com.odyssey.fitnessapp.ui.theme.TabularNumbers
 
 /**
  * Creating or editing a routine. One line of reading: the name, then EXERCIȚII with the cards in
  * order, then "add". Each message sits by what it's about (the name's under the name, a bad target
  * in its card, "add at least one" by the add button). Reordering stays one tap away on the arrows;
- * removing an exercise is in the card's menu, so it can't be hit on the way to an arrow. Leaving
- * with unsaved edits asks first (back arrow and system back alike).
+ * the superset link and removing an exercise are in the card's menu. Leaving with unsaved edits
+ * asks first (back arrow and system back alike).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -98,9 +114,10 @@ fun RoutineEditorScreen(
             return@Scaffold
         }
         val problem = state.problem
+        // No spacedBy: a superset's cards are joined by a link instead of the usual gap, so each
+        // item carries its own space below (Space.sm between cards, as everywhere).
         LazyColumn(
             contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.xs, bottom = Space.lg),
-            verticalArrangement = Arrangement.spacedBy(Space.sm),
             modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
         ) {
             item(key = "name") {
@@ -124,7 +141,7 @@ fun RoutineEditorScreen(
                 SectionHeader(
                     if (state.exercises.isEmpty()) Strings.routineExercises
                     else "${Strings.routineExercises} · ${state.exercises.size}",
-                    Modifier.padding(top = Space.sm),
+                    Modifier.padding(top = Space.section, bottom = Space.sm),
                 )
             }
             if (state.exercises.isEmpty()) {
@@ -133,7 +150,6 @@ fun RoutineEditorScreen(
                         EmptyState(
                             Strings.routineEmptyText,
                             title = Strings.routineEmptyTitle,
-                            art = AppIcons.Add,
                             actionLabel = Strings.addExercise,
                             onAction = onPickExercise,
                         )
@@ -142,22 +158,30 @@ fun RoutineEditorScreen(
                 }
             } else {
                 itemsIndexed(state.exercises, key = { _, e -> e.id }) { index, exercise ->
-                    val inSupersetWithPrevious = index > 0 && state.exercises[index - 1].linkedToNext
-                    EditorExerciseCard(
-                        exercise = exercise,
-                        highlighted = exercise.linkedToNext || inSupersetWithPrevious,
-                        invalid = (problem as? RoutineProblem.InvalidTarget)?.index == index,
-                        isFirst = index == 0,
-                        isLast = index == state.exercises.lastIndex,
-                        onChange = { change -> viewModel.update(index, change) },
-                        onMoveUp = { viewModel.move(index, -1) },
-                        onMoveDown = { viewModel.move(index, 1) },
-                        onRemove = { viewModel.remove(index) },
-                        onInfo = { onExerciseInfo(exercise.exerciseId) },
-                    )
+                    val isLast = index == state.exercises.lastIndex
+                    val linkedToPrevious = index > 0 && state.exercises[index - 1].linkedToNext
+                    val linkedToNext = exercise.linkedToNext && !isLast
+                    Column(Modifier.padding(bottom = if (linkedToNext) 0.dp else Space.sm)) {
+                        EditorExerciseCard(
+                            exercise = exercise,
+                            position = index + 1,
+                            inSuperset = linkedToNext || linkedToPrevious,
+                            invalid = (problem as? RoutineProblem.InvalidTarget)?.index == index,
+                            isFirst = index == 0,
+                            isLast = isLast,
+                            onChange = { change -> viewModel.update(index, change) },
+                            onApplyRecommendation = { viewModel.applyRecommendation(index) },
+                            onToggleSuperset = { viewModel.toggleSuperset(index) },
+                            onMoveUp = { viewModel.move(index, -1) },
+                            onMoveDown = { viewModel.move(index, 1) },
+                            onRemove = { viewModel.remove(index) },
+                            onInfo = { onExerciseInfo(exercise.exerciseId) },
+                        )
+                        if (linkedToNext) SupersetLink()
+                    }
                 }
                 item(key = "add") {
-                    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.padding(top = Space.xs)) {
                         if (problem == RoutineProblem.TooManyExercises) ProblemText(Strings.errorRoutineTooMany)
                         SecondaryButton(Strings.addExercise, onPickExercise, Modifier.fillMaxWidth(), icon = AppIcons.Add)
                     }
@@ -185,37 +209,70 @@ private fun ProblemText(text: String, modifier: Modifier = Modifier) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = modifier)
 }
 
+private val DiscSize = 28.dp
+private val LinkWidth = 2.dp
+
+/**
+ * Between two cards of a superset, in place of the gap: a bronze link down from the position disc
+ * of the first card to the second's, with the word beside it — the pair reads as one block.
+ */
+@Composable
+private fun SupersetLink() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        // The link sits under the discs' centre: card keyline + half a disc − half the link.
+        modifier = Modifier.padding(start = Space.md + DiscSize / 2 - LinkWidth / 2),
+    ) {
+        Box(Modifier.width(LinkWidth).height(Space.lg).background(Palette.Bronze))
+        Spacer(Modifier.width(Space.sm))
+        Text(Strings.supersetTag.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
 @Composable
 private fun EditorExerciseCard(
     exercise: EditorExercise,
-    highlighted: Boolean,
+    position: Int,
+    inSuperset: Boolean,
     invalid: Boolean,
     isFirst: Boolean,
     isLast: Boolean,
     onChange: ((EditorExercise) -> EditorExercise) -> Unit,
+    onApplyRecommendation: () -> Unit,
+    onToggleSuperset: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onRemove: () -> Unit,
     onInfo: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    OdysseyCard(
-        Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(),
-        // Superset members in Aegean: the group reads as one block.
-        color = if (highlighted) MaterialTheme.colorScheme.secondaryContainer else Palette.Plank,
-    ) {
-        // The checkbox row is 48dp tall with the box centred, so it brings its own space below;
-        // the last exercise ends on the recommendation text and needs the full Space.md.
-        Column(Modifier.padding(start = Space.md, end = Space.xxs, top = Space.xxs, bottom = if (isLast) Space.md else Space.xxs)) {
+    OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
+        // The card's right edge is Space.xxs for the header, whose 48dp icon buttons bring their own
+        // inset (their glyphs end near the keyline); everything under it adds Space.sm to reach Space.md.
+        Column(Modifier.padding(start = Space.md, end = Space.xxs, top = Space.xxs, bottom = Space.md)) {
+            // Header: position, name (with ⓘ), then the order arrows and the menu — each 48dp.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ExerciseTitle(exercise.name, onInfo, Modifier.weight(1f))
-                // Order first (the frequent, harmless taps), then the menu with the one that removes.
+                PositionDisc(position, inSuperset)
+                Spacer(Modifier.width(Space.sm))
+                ExerciseTitle(exercise.name, onInfo, Modifier.weight(1f).heightIn(min = 48.dp))
                 IconButton(onClick = onMoveUp, enabled = !isFirst) { Icon(AppIcons.ArrowUp, Strings.moveUp) }
                 IconButton(onClick = onMoveDown, enabled = !isLast) { Icon(AppIcons.ArrowDown, Strings.moveDown) }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(AppIcons.MoreVert, contentDescription = Strings.moreOptions) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (!isLast) {
+                            DropdownMenuItem(
+                                text = { Text(Strings.supersetWithNext) },
+                                // A check when on, so the item reads as a switch.
+                                trailingIcon = if (exercise.linkedToNext) {
+                                    { Icon(AppIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                                } else {
+                                    null
+                                },
+                                onClick = { menu = false; onToggleSuperset() },
+                            )
+                            HorizontalDivider(color = Odyssey.hairline)
+                        }
                         DropdownMenuItem(
                             text = { Text(Strings.removeExercise, color = MaterialTheme.colorScheme.error) },
                             leadingIcon = { Icon(AppIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
@@ -224,62 +281,114 @@ private fun EditorExerciseCard(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.padding(end = Space.sm)) {
-                NumberField(Strings.sets, exercise.sets, invalid, Modifier.weight(1f)) { v -> onChange { it.copy(sets = v) } }
-                NumberField(Strings.repsMin, exercise.repsMin, invalid, Modifier.weight(1f)) { v -> onChange { it.copy(repsMin = v) } }
-                NumberField(Strings.repsMax, exercise.reps, invalid, Modifier.weight(1f)) { v -> onChange { it.copy(reps = v) } }
-                NumberField(Strings.rest, exercise.rest, invalid, Modifier.weight(1.2f), placeholder = Strings.auto, suffix = "s") { v ->
-                    onChange { it.copy(rest = v) }
-                }
-            }
-            if (invalid) ProblemText(Strings.errorRoutineTarget, Modifier.padding(top = Space.xxs, end = Space.sm))
+            TargetFields(exercise, invalid, onChange, Modifier.padding(top = Space.xs, end = Space.sm))
+            if (invalid) ProblemText(Strings.errorRoutineTarget, Modifier.padding(top = Space.xs, end = Space.sm))
             exercise.recommendation?.let { r ->
-                Text(
-                    Strings.recommendedShort(r),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(top = Space.xxs, end = Space.sm),
-                )
-            }
-            if (!isLast) {
-                // The whole row toggles (48dp tall), so the box itself carries no touch padding and
-                // sits on the card's keyline, under the fields, instead of 15dp further in.
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
-                    modifier = Modifier.padding(top = Space.xxs, end = Space.sm).heightIn(min = 48.dp).toggleable(
-                        value = exercise.linkedToNext,
-                        role = Role.Checkbox,
-                        onValueChange = { checked -> onChange { it.copy(linkedToNext = checked) } },
-                    ),
-                ) {
-                    Checkbox(checked = exercise.linkedToNext, onCheckedChange = null)
-                    Text(Strings.supersetWithNext, style = MaterialTheme.typography.bodyMedium)
+                // A quiet fact, not a link; the one action — apply it — only when it would change something.
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Space.xs, end = Space.sm)) {
+                    Text(
+                        Strings.recommendedShort(r),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!exercise.followsRecommendation) {
+                        Spacer(Modifier.width(Space.xs))
+                        AssistChip(
+                            onClick = onApplyRecommendation,
+                            label = { Text(Strings.applyRecommendation) },
+                            border = AssistChipDefaults.assistChipBorder(enabled = true, borderColor = Palette.Stone),
+                            colors = AssistChipDefaults.assistChipColors(labelColor = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.semantics { contentDescription = Strings.applyRecommendationLabel },
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+/** The exercise's place in the routine, as in the session's table; bronze-edged inside a superset. */
+@Composable
+private fun PositionDisc(position: Int, inSuperset: Boolean) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(DiscSize)
+            .background(Palette.Hull, CircleShape)
+            .border(BorderStroke(1.dp, if (inSuperset) Palette.Bronze else Palette.Stone), CircleShape)
+            .clearAndSetSemantics {},
+    ) {
+        Text(
+            position.toString(),
+            style = MaterialTheme.typography.labelMedium.merge(TabularNumbers),
+            color = if (inSuperset) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/**
+ * Serii | Repetări (min – max) | Pauză, captions above as in the workout. An empty rest shows
+ * "Auto": the rest is then sized after each set (the recommendation under it says how long).
+ */
+@Composable
+private fun TargetFields(
+    exercise: EditorExercise,
+    invalid: Boolean,
+    onChange: ((EditorExercise) -> EditorExercise) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.weight(1f)) {
+            FieldCaption(Strings.sets, Modifier.padding(bottom = Space.xxs))
+            NumberField(exercise.sets, invalid, Strings.setsField, Modifier.fillMaxWidth()) { v -> onChange { it.copy(sets = v) } }
+        }
+        Column(Modifier.weight(2.2f)) {
+            val held = exercise.recommendation?.holdSeconds == true
+            FieldCaption(if (held) Strings.holdRange else Strings.repsRange, Modifier.padding(bottom = Space.xxs))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NumberField(exercise.repsMin, invalid, Strings.repsMinField, Modifier.weight(1f)) { v -> onChange { it.copy(repsMin = v) } }
+                Text(
+                    "–",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Space.xs).clearAndSetSemantics {},
+                )
+                NumberField(exercise.reps, invalid, Strings.repsMaxField, Modifier.weight(1f)) { v -> onChange { it.copy(reps = v) } }
+            }
+        }
+        Column(Modifier.weight(1.3f)) {
+            FieldCaption(Strings.rest, Modifier.padding(bottom = Space.xxs))
+            NumberField(
+                exercise.rest, invalid, Strings.restField, Modifier.fillMaxWidth(),
+                placeholder = Strings.auto, suffix = "s", last = true,
+            ) { v -> onChange { it.copy(rest = v) } }
+        }
+    }
+}
+
 @Composable
 private fun NumberField(
-    label: String,
     value: String,
     isError: Boolean,
+    spokenName: String,
     modifier: Modifier,
     placeholder: String? = null,
     suffix: String? = null,
+    last: Boolean = false,
     onValueChange: (String) -> Unit,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = { text -> onValueChange(text.filter(Char::isDigit).take(4)) },
-        label = { Text(label, maxLines = 1) },
-        placeholder = placeholder?.let { { Text(it, maxLines = 1) } },
+        placeholder = placeholder?.let {
+            { Text(it, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
+        },
         suffix = suffix?.let { { Text(it) } },
         singleLine = true,
         isError = isError,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = modifier,
+        textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers).copy(textAlign = TextAlign.Center),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = if (last) ImeAction.Done else ImeAction.Next),
+        modifier = modifier.semantics { contentDescription = spokenName },
     )
 }

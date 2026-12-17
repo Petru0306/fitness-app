@@ -201,8 +201,6 @@ object Strings {
     const val reps = "Rep."
     // Short enough to stay on one line in a quarter of the row (longer ones wrapped and made the fields uneven).
     const val rest = "Pauză"
-    const val repsMin = "Min"
-    const val repsMax = "Max"
     const val auto = "Auto"
     const val warmup = "Încălzire"
     const val warmupSet = "Serie de încălzire"
@@ -266,6 +264,17 @@ object Strings {
     const val errorRoutineTooMany = "O rutină poate avea cel mult 100 de exerciții."
     const val errorRoutineTarget = "Verifică valorile: serii 1–100, repetări 1–1000, pauză 0–3600 s."
     const val routineExercises = "Exerciții"
+    // Routine editor card: captions above the fields, the spoken names of the fields without one.
+    const val repsRange = "Repetări"
+    /** The same pair for a held exercise (plank): seconds, not repetitions. */
+    const val holdRange = "Secunde"
+    const val repsMinField = "Repetări, minimum"
+    const val repsMaxField = "Repetări, maximum"
+    const val setsField = "Număr de serii"
+    const val restField = "Pauză în secunde; goală înseamnă automată"
+    const val applyRecommendation = "Aplică"
+    const val applyRecommendationLabel = "Aplică recomandarea"
+    const val supersetTag = "Superset"
     const val routineEmptyTitle = "Niciun exercițiu încă"
     const val routineEmptyText = "Adaugă exercițiile în ordinea în care le faci. Seriile, repetările și pauza pornesc de la recomandare."
     const val discardRoutineTitle = "Renunți la modificări?"
@@ -643,14 +652,16 @@ object Strings {
     // Progress
     const val progress = "Progres"
     const val workoutHistory = "Istoric antrenamente"
-    const val streakWeeks = "Serie actuală"
-    const val longestStreak = "Serie record"
+    // The streak is a "șir" (weeks in a row, the linked stars of the constellation) — never "serie",
+    // which is a set of an exercise everywhere else.
+    const val streakWeeks = "Șir actual"
+    const val longestStreak = "Cel mai lung șir"
     const val last30Days = "Ultimele 30 de zile"
     fun weeks(n: Int) = if (n == 1) "1 săptămână" else "$n săptămâni"
     fun days(n: Int) = if (n == 1) "1 zi" else "$n zile"
     const val weeksShort = "săpt."
     fun daysWord(n: Int) = if (n == 1) "zi" else "zile"
-    const val streakHint = "O serie numără săptămânile la rând cu cel puțin un antrenament."
+    const val streakHint = "Un șir: săptămâni la rând cu cel puțin un antrenament — stelele legate din constelația ta."
     const val legendWorkout = "Antrenament"
     // Calendar
     const val calendar = "Calendar"
