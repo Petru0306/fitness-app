@@ -142,6 +142,75 @@ fun OdysseyCard(
     }
 }
 
+// ---------------------------------------------------------------- labels
+//
+// One hierarchy of labels for the whole app (titles of screens and cards aside):
+//   1. SectionLabel — spaced grey capitals over a section of a screen: "RUTINE", "PREFERINȚE".
+//      (SectionHeader is the same label as a full-width row, with an optional action.)
+//   2. GroupHeader — bronze, sentence case, heading weight: the groups *inside* one list
+//      ("Spate", "Recente", "Alimentele mele", the days of the photo grid); sticky where it scrolls.
+//   3. FieldCaption — grey, sentence case, small: the name of a value printed under it
+//      ("Mușchi principali" over "Dorsali").
+// Bronze capitals are only the overline of a hero card ("CÂNTUL XVI TE AȘTEAPTĂ").
+
+/** Level 1: spaced grey capitals over a section of a screen. */
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Level 2: a group inside one list, in bronze. [sticky] paints the screen's background behind it,
+ * for a header that pins while the list scrolls under it. [padding] defaults to the screen keyline.
+ */
+@Composable
+fun GroupHeader(
+    text: String,
+    modifier: Modifier = Modifier,
+    sticky: Boolean = false,
+    padding: PaddingValues = PaddingValues(start = Space.screen, end = Space.screen, top = Space.sm, bottom = Space.xs),
+) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (sticky) Modifier.background(MaterialTheme.colorScheme.background) else Modifier)
+            .padding(padding),
+    )
+}
+
+/** Level 3: the name of a value, above the value. */
+@Composable
+fun FieldCaption(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+}
+
+/**
+ * A fact, not a filter: a small, quiet pill on the Hull surface — no border, no ripple, not
+ * focusable — so it doesn't promise an action the way a chip does.
+ */
+@Composable
+fun InfoTag(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        modifier = modifier
+            .clip(RoundedCornerShape(Radius.sm))
+            .background(Palette.Hull)
+            .padding(horizontal = Space.xs, vertical = Space.xxs),
+    )
+}
+
 /** Spaced capitals above a section ("RUTINE"), with an optional action on the right. */
 @Composable
 fun SectionHeader(
@@ -157,12 +226,7 @@ fun SectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth().padding(top = Space.xs),
     ) {
-        Text(
-            title.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
+        SectionLabel(title, Modifier.weight(1f))
         if (actionLabel != null && onAction != null) {
             GhostButton(
                 actionLabel,

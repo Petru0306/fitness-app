@@ -7,6 +7,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +27,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import com.odyssey.fitnessapp.ui.components.searchFieldColors
+import com.odyssey.fitnessapp.ui.components.GroupHeader
+import com.odyssey.fitnessapp.ui.components.SectionLabel
 import com.odyssey.fitnessapp.ui.components.rememberHaptics
 import com.odyssey.fitnessapp.ui.nutrition.capture.CaptureStart
 import com.odyssey.fitnessapp.ui.nutrition.capture.ViewfinderCorners
@@ -190,10 +196,16 @@ fun FoodSearchScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(Strings.addTo(meal)) },
+                title = { Text(Strings.addTo(meal), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
-                    IconButton(onClick = onNewFood) { Icon(AppIcons.Add, contentDescription = Strings.newFood) }
+                    // Named, not a bare "+": next to "Adaugă la …" a lone plus read as "add this meal".
+                    // The app bar's 4dp action inset + the button's 12dp padding put the label on the keyline.
+                    TextButton(onClick = onNewFood) {
+                        Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(Space.xxs))
+                        Text(Strings.newFood)
+                    }
                 },
             )
         },
@@ -226,12 +238,7 @@ fun FoodSearchScreen(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    Text(
-                        Strings.orSearch.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = Space.xs),
-                    )
+                    SectionLabel(Strings.orSearch, Modifier.padding(top = Space.xs))
                 }
             }
             OutlinedTextField(
@@ -247,8 +254,10 @@ fun FoodSearchScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(Radius.lg),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.xs)
+                // The same search box as in Exercises: Hull fill, hairline edge, bronze while typing.
+                shape = RoundedCornerShape(Radius.md),
+                colors = searchFieldColors(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.screen, vertical = Space.xs)
                     .onFocusChanged { searchFocused = it.isFocused },
             )
             when (val s = state) {
@@ -376,11 +385,17 @@ private fun CaptureTile(
     modifier: Modifier = Modifier,
 ) {
     OdysseyCard(modifier, onClick = onClick) {
+        // The same tile as the exercises' letter tiles: Hull, a fine bronze edge, a bronze glyph —
+        // a second-rank way in that still clearly belongs with the AI card above it.
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(40.dp).clip(CircleShape).background(Palette.AegeanShadow),
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(Radius.sm))
+                .background(Palette.Hull)
+                .border(1.dp, Palette.BronzeDeep.copy(alpha = 0.6f), RoundedCornerShape(Radius.sm)),
         ) {
-            Icon(icon, contentDescription = null, tint = Palette.Aegean, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = null, tint = Palette.Bronze, modifier = Modifier.size(24.dp))
         }
         Spacer(Modifier.height(Space.sm))
         Text(title, style = MaterialTheme.typography.titleMedium)
@@ -392,14 +407,7 @@ private const val DEFAULT_GRAMS = 100_00L
 
 private fun LazyListScope.section(title: String, visible: Boolean) {
     if (!visible) return
-    item(key = "section-$title") {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = Space.md, end = Space.md, top = Space.md, bottom = Space.xxs),
-        )
-    }
+    item(key = "section-$title") { GroupHeader(title) }
 }
 
 @Composable
@@ -423,8 +431,16 @@ private fun FoodRow(food: FoodItem, grams: Long? = null, onClick: () -> Unit, on
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        // The same action pair as a meal in Nutrition: the secondary action grey (edit, for your own
+        // foods), "+" in bronze as the row's main one. The "+" does what tapping the row does —
+        // it just makes "add" visible.
         if (onEdit != null) {
-            IconButton(onClick = onEdit) { Icon(AppIcons.Edit, contentDescription = Strings.editFood) }
+            IconButton(onClick = onEdit) {
+                Icon(AppIcons.Edit, contentDescription = Strings.editFood, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        IconButton(onClick = onClick) {
+            Icon(AppIcons.Add, contentDescription = Strings.add + " " + food.name, tint = Palette.Bronze)
         }
     }
 }

@@ -171,31 +171,52 @@ fun CyclopsEye(modifier: Modifier = Modifier, description: String? = null) {
 // ---------------------------------------------------------------- the constellation
 
 /**
- * The week streak as a constellation: up to [slots] stars on a fixed, irregular line; the last
- * [lit] are lit and joined (the newest a little larger), the next one waits as a dashed ring.
+ * The week streak as a constellation: [slots] stars on a fixed, irregular line, one per week. The
+ * whole figure is always there, faint — stars still to earn as small stone points on a dotted
+ * line — so the drawing fills its space even at the start; the first [lit] are lit and joined in
+ * bronze (the newest larger, with a halo), and the next one waits as a dashed ring.
  */
 @Composable
 fun Constellation(lit: Int, modifier: Modifier = Modifier, slots: Int = 8, description: String? = null) {
     val star = Palette.BronzeLight
-    val line = Palette.BronzeDeep
-    val waiting = Palette.Fog
-    // Heights of the stars, as fractions of the canvas: a constellation, not a chart.
-    val heights = listOf(0.70f, 0.32f, 0.55f, 0.18f, 0.45f, 0.27f, 0.64f, 0.40f, 0.22f, 0.58f)
+    val line = Palette.Bronze
+    val waiting = Palette.Mist
+    val dim = Palette.Stone
+    // Heights of the stars, as fractions of the canvas: a figure that uses the whole height, top to
+    // bottom, like the ship beside it fills its box — a constellation, not a chart.
+    val heights = listOf(1.0f, 0.30f, 0.62f, 0.0f, 0.78f, 0.22f, 0.70f, 0.10f, 0.58f, 0.36f)
+    // A faint sky behind the figure (fixed, so it never jumps): x, y as fractions, and a radius in dp.
+    val dust = listOf(
+        Triple(0.14f, 0.18f, 0.8f), Triple(0.33f, 0.88f, 0.7f), Triple(0.46f, 0.12f, 0.9f),
+        Triple(0.58f, 0.52f, 0.6f), Triple(0.72f, 0.92f, 0.8f), Triple(0.86f, 0.30f, 0.7f),
+        Triple(0.24f, 0.55f, 0.6f), Triple(0.95f, 0.70f, 0.6f), Triple(0.05f, 0.62f, 0.7f),
+    )
     Canvas(modifier.described(description)) {
         val count = slots.coerceIn(2, heights.size)
         val shown = lit.coerceIn(0, count - 1)
-        val pad = 6.dp.toPx()
+        // Inset by the largest star's halo, so the figure reaches the box's edges without clipping.
+        val pad = 12.dp.toPx()
         val step = (size.width - 2 * pad) / (count - 1)
         fun at(i: Int) = Offset(pad + i * step, pad + heights[i] * (size.height - 2 * pad))
-        for (i in 1 until shown) drawLine(line, at(i - 1), at(i), strokeWidth = 1.dp.toPx())
+        dust.forEach { (x, y, r) -> drawCircle(Palette.Rope, r.dp.toPx(), Offset(x * size.width, y * size.height)) }
+        val dotted = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 4.dp.toPx()))
+        // The figure still to earn: visible but quiet — stone points on a dotted line — never
+        // competing with the lit part.
+        for (i in maxOf(shown, 1) until count) {
+            drawLine(dim, at(i - 1), at(i), strokeWidth = 1.dp.toPx(), cap = StrokeCap.Round, pathEffect = dotted)
+        }
+        for (i in shown + 1 until count) drawCircle(Palette.Fog.copy(alpha = 0.7f), 2.dp.toPx(), at(i))
+        // The weeks done: lit, joined by a solid bronze line, every star haloed, the newest the brightest.
+        for (i in 1 until shown) drawLine(line, at(i - 1), at(i), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
         for (i in 0 until shown) {
-            val r = if (i == shown - 1) 3.5.dp.toPx() else 2.5.dp.toPx()
+            val newest = i == shown - 1
+            val r = if (newest) 5.dp.toPx() else 4.dp.toPx()
+            drawCircle(star.copy(alpha = if (newest) 0.28f else 0.14f), r * 2.4f, at(i))
             drawCircle(star, r, at(i))
-            if (i == shown - 1) drawCircle(star.copy(alpha = 0.25f), r * 2.4f, at(i))
         }
         drawCircle(
             waiting,
-            3.dp.toPx(),
+            4.dp.toPx(),
             at(shown),
             style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))),
         )

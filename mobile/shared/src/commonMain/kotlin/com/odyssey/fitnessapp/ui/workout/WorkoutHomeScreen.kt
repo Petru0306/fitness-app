@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
 import com.odyssey.fitnessapp.domain.Canto
 import com.odyssey.fitnessapp.domain.DayPart
 import com.odyssey.fitnessapp.domain.JourneyStage
@@ -30,10 +30,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +66,7 @@ import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import com.odyssey.fitnessapp.ui.components.PrimaryButton
 import com.odyssey.fitnessapp.ui.components.SecondaryButton
 import com.odyssey.fitnessapp.ui.components.SectionHeader
+import com.odyssey.fitnessapp.ui.components.SectionLabel
 import com.odyssey.fitnessapp.ui.theme.Palette
 import com.odyssey.fitnessapp.ui.theme.Space
 import kotlinx.coroutines.flow.SharingStarted
@@ -221,6 +223,7 @@ fun WorkoutHomeScreen(
                     card = card,
                     daysAgo = card.lastDone?.let { daysAgo(it, now) },
                     canStart = inProgress == null,
+                    isNext = inProgress == null && card.routine.id == h.next?.routine?.id,
                     onStart = { viewModel.start(card.routine.id, onOpenWorkout) },
                     onEdit = { onEditRoutine(card.routine.id) },
                     onDelete = { deleting = card.routine },
@@ -263,14 +266,23 @@ private fun SkyGlow(part: DayPart) {
         DayPart.DUSK -> Palette.TerracottaDeep.copy(alpha = 0.38f)
         DayPart.NIGHT -> Palette.Aegean.copy(alpha = 0.12f)
     }
+    // The glow is an ellipse fitted to the canvas: anchored at the top, towards the right, it reaches
+    // exactly the left edge and exactly the bottom edge, where it is already fully transparent — so
+    // no side of the drawing area ever cuts it, whatever the screen's width. The stops ease the
+    // falloff (no visible rim), and it fades to the tint's own transparent, not to transparent black,
+    // so the edge doesn't turn grey.
+    val stops = arrayOf(
+        0f to tint,
+        0.35f to tint.copy(alpha = tint.alpha * 0.6f),
+        0.7f to tint.copy(alpha = tint.alpha * 0.18f),
+        1f to tint.copy(alpha = 0f),
+    )
     Canvas(Modifier.fillMaxWidth().height(280.dp)) {
-        drawRect(
-            Brush.radialGradient(
-                colors = listOf(tint, Color.Transparent),
-                center = Offset(size.width * 0.85f, 0f),
-                radius = size.width * 0.95f,
-            ),
-        )
+        val center = Offset(size.width * 0.85f, 0f)
+        val radius = center.x
+        scale(scaleX = 1f, scaleY = size.height / radius, pivot = center) {
+            drawCircle(Brush.radialGradient(*stops, center = center, radius = radius), radius, center)
+        }
     }
 }
 
@@ -333,54 +345,60 @@ internal fun HeroCard(
     }
 }
 
-/** The week streak, as stars. */
+/** The week streak, as stars: one per week, the whole figure faint until earned. */
 @Composable
 internal fun ConstellationCard(weeks: Int, modifier: Modifier = Modifier) {
-    OdysseyCard(modifier) {
-        Text(Strings.constellation.uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.Aegean, maxLines = 1)
-        Spacer(Modifier.height(Space.xs))
-        Constellation(
-            lit = weeks,
-            description = Strings.constellationHint,
-            modifier = Modifier.fillMaxWidth().height(44.dp),
-        )
-        Spacer(Modifier.height(Space.xs))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(weeks.toString(), style = MaterialTheme.typography.titleLarge)
-            Text(
-                " " + Strings.weeksUnit(weeks),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 3.dp),
-            )
-        }
+    VoyageTile(
+        overline = Strings.constellation,
+        title = "$weeks ${Strings.weeksUnit(weeks)}",
+        text = Strings.constellationNote,
+        modifier = modifier,
+    ) {
+        // Six stars, not eight: at half a card's width the earned ones need the room to lead.
+        Constellation(lit = weeks, slots = 6, description = Strings.constellationHint, modifier = it)
     }
 }
 
 /** Where the ship is, and how far to the next island; opens the whole voyage. */
 @Composable
 internal fun VoyageCard(journey: Journey, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    OdysseyCard(modifier, onClick = onOpen) {
-        Text(Strings.journeyTitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.Aegean, maxLines = 1)
-        Spacer(Modifier.height(Space.xs))
-        Trireme(Modifier.fillMaxWidth().height(44.dp))
-        Spacer(Modifier.height(Space.xs))
-        Text(
-            journey.current?.let { Strings.stageName(it.key) } ?: Strings.stageName(JourneyStage.TROY.key),
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 1,
-        )
-        Text(
-            when {
-                journey.home -> Strings.journeyHome
-                journey.next == null || journey.current == null -> Strings.journeyNotStarted
-                else -> Strings.journeyRemaining(journey.remaining, Strings.stageName(journey.next.key))
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+    VoyageTile(
+        overline = Strings.journeyTitle,
+        title = journey.current?.let { Strings.stageName(it.key) } ?: Strings.stageName(JourneyStage.TROY.key),
+        text = when {
+            journey.home -> Strings.journeyHome
+            journey.next == null || journey.current == null -> Strings.journeyNotStarted
+            else -> Strings.journeyRemaining(journey.remaining, Strings.stageName(journey.next.key))
+        },
+        modifier = modifier,
+        onClick = onOpen,
+    ) {
+        Trireme(it)
+    }
+}
+
+/**
+ * The two cards side by side under the hero share one rhythm, so they read as a pair: a quiet
+ * overline (bronze overlines belong to hero cards), a drawing of the same height across the full
+ * width, the value as a heading, a short note under it (wrapping, never cut).
+ */
+@Composable
+private fun VoyageTile(
+    overline: String,
+    title: String,
+    text: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    art: @Composable (Modifier) -> Unit,
+) {
+    OdysseyCard(modifier, onClick = onClick) {
+        SectionLabel(overline)
+        Spacer(Modifier.height(Space.sm))
+        art(Modifier.fillMaxWidth().height(60.dp))
+        Spacer(Modifier.height(Space.sm))
+        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Explanatory copy wraps, never ellipsizes: with large fonts the pair simply grows together.
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -389,6 +407,7 @@ private fun RoutineCard(
     card: RoutineCardData,
     daysAgo: Long?,
     canStart: Boolean,
+    isNext: Boolean,
     onStart: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -403,6 +422,15 @@ private fun RoutineCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
+                if (isNext) {
+                    // The routine the hero offers: named as such, so seeing it twice reads as "this one's next".
+                    Text(
+                        Strings.nextUp.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Palette.BronzeLight,
+                        maxLines = 1,
+                    )
+                }
                 Text(routine.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     Strings.routineShape(routine.exerciseNames.size, routine.totalSets) + " · " + Strings.lastDone(daysAgo),
@@ -424,13 +452,16 @@ private fun RoutineCard(
                 }
             }
             if (canStart) {
-                FilledTonalIconButton(
+                // The row's main action: a bronze ring with a bright play glyph (the dark brown disc
+                // read as disabled). A ring, not a filled disc, so the hero's button stays the screen's one
+                // filled bronze; 48dp touch target, set apart from the quiet menu by Space.xs.
+                Spacer(Modifier.width(Space.xs))
+                OutlinedIconButton(
                     onClick = onStart,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = Palette.BronzeShadow,
-                        contentColor = Palette.Bronze,
-                    ),
-                ) { Icon(AppIcons.Play, contentDescription = Strings.start) }
+                    border = BorderStroke(1.5.dp, Palette.Bronze),
+                    colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = Palette.BronzeLight),
+                    modifier = Modifier.size(48.dp),
+                ) { Icon(AppIcons.Play, contentDescription = "${Strings.start} ${routine.name}") }
                 Spacer(Modifier.width(Space.xxs))
             }
         }

@@ -19,7 +19,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import com.odyssey.fitnessapp.ui.theme.Space
+import com.odyssey.fitnessapp.ui.theme.Palette
+import androidx.compose.foundation.shape.CircleShape
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odyssey.fitnessapp.data.repository.LibraryExercise
 import com.odyssey.fitnessapp.data.repository.MuscleGroup
@@ -74,13 +79,33 @@ fun LibraryContent(
     onCreateExercise: (String, String) -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    // The button shows its label at the top and while scrolling back up; scrolling down through the
+    // list it shrinks to the "+" alone, so it covers less of the rows being read.
+    var fabExpanded by remember { mutableStateOf(true) }
+    LaunchedEffect(listState) {
+        var last = 0 to 0
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }.collect { now ->
+            val down = now.first > last.first || (now.first == last.first && now.second > last.second)
+            val up = now.first < last.first || (now.first == last.first && now.second < last.second)
+            if (down) fabExpanded = false
+            if (up || (now.first == 0 && now.second == 0)) fabExpanded = true
+            last = now
+        }
+    }
     Scaffold(
         topBar = { TopAppBar(title = { Text(Strings.exercises) }) },
         floatingActionButton = {
             if (muscleGroups.isNotEmpty()) {
                 ExtendedFloatingActionButton(
                     onClick = { creating = true },
-                    icon = { Icon(AppIcons.Add, contentDescription = null) },
+                    expanded = fabExpanded,
+                    // The tab's one primary action, in the app's primary-button colours (bronze, dark
+                    // ink) — the tonal brown container read as disabled. Pill, like the buttons.
+                    containerColor = Palette.Bronze,
+                    contentColor = Palette.BronzeInk,
+                    shape = CircleShape,
+                    icon = { Icon(AppIcons.Add, contentDescription = if (fabExpanded) null else Strings.newExercise) },
                     text = { Text(Strings.newExercise) },
                 )
             }
@@ -101,8 +126,14 @@ fun LibraryContent(
                     else -> {
                         SearchField(query, onQueryChange)
                         EquipmentFilter(equipmentKeys, equipment, onEquipmentChange)
-                        // Room at the end so the "Exercițiu nou" button doesn't cover the last exercise.
-                        ExerciseList(sections, onExerciseClick, contentPadding = PaddingValues(bottom = 96.dp))
+                        // Room at the end so the "Exercițiu nou" button (56 + its 16 margin) never covers
+                        // the last exercise: it scrolls clear with a section's breathing room to spare.
+                        ExerciseList(
+                            sections,
+                            onExerciseClick,
+                            contentPadding = PaddingValues(bottom = Space.xxl * 2),
+                            state = listState,
+                        )
                     }
                 }
             }

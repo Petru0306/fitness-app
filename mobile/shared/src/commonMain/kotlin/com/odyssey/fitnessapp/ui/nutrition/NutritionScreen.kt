@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import com.odyssey.fitnessapp.ui.components.Amphora
@@ -36,10 +38,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
-import com.odyssey.fitnessapp.ui.components.rememberHaptics
+import com.odyssey.fitnessapp.ui.components.PrimaryButton
+import com.odyssey.fitnessapp.ui.theme.OdysseyType
 import com.odyssey.fitnessapp.ui.theme.Palette
 import com.odyssey.fitnessapp.ui.theme.Space
 import kotlinx.datetime.TimeZone
@@ -180,21 +181,8 @@ fun NutritionScreen(
     var editing by remember { mutableStateOf<LoggedFood?>(null) }
     val today = viewModel.today()
     val listState = rememberLazyListState()
-    val haptics = rememberHaptics()
 
     Scaffold(
-        floatingActionButton = {
-            // The quickest way to log a meal: straight to the camera, into the meal of this hour.
-            ExtendedFloatingActionButton(
-                onClick = { haptics.confirm(); onScan(day, viewModel.suggestedMeal()) },
-                expanded = !listState.canScrollBackward,
-                icon = { Icon(AppIcons.PhotoCamera, contentDescription = null) },
-                text = { Text(Strings.scanMealNamed(viewModel.suggestedMeal())) },
-                containerColor = Palette.Bronze,
-                contentColor = Palette.BronzeInk,
-                shape = RoundedCornerShape(50),
-            )
-        },
         topBar = {
             TopAppBar(
                 // The day sits on the screen keyline like the other tabs' titles; the day arrows go
@@ -204,7 +192,8 @@ fun NutritionScreen(
                     IconButton(onClick = viewModel::previousDay) {
                         Icon(AppIcons.ChevronLeft, contentDescription = Strings.previousDay)
                     }
-                    IconButton(onClick = viewModel::nextDay) {
+                    // The journal ends today: no stepping into days that haven't happened.
+                    IconButton(onClick = viewModel::nextDay, enabled = day < today) {
                         Icon(AppIcons.ChevronRight, contentDescription = Strings.nextDay)
                     }
                 },
@@ -220,8 +209,8 @@ fun NutritionScreen(
             }
             LazyColumn(
                 state = listState,
-                // Room at the end for the scan button floating over the last card.
-                contentPadding = PaddingValues(start = Space.md, end = Space.md, top = Space.md, bottom = 96.dp),
+                // Nothing floats over the list any more, so the end needs only the usual breathing room.
+                contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.md, bottom = Space.section),
                 verticalArrangement = Arrangement.spacedBy(Space.sm),
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -229,7 +218,17 @@ fun NutritionScreen(
                 burned?.takeIf { it.first == day }?.let { (_, kcalX100) ->
                     item { ActivityCard(current.total.kcalX100, kcalX100) }
                 }
-                item { BodyWeightCard(latestWeight, unit, today, onOpenBodyWeight) }
+                // The quickest way to log a meal — straight to the camera, into the meal of this hour —
+                // as the screen's one primary action, in the flow under the day's total. (A floating
+                // button covered the meals' own add/scan actions and repeated their camera.)
+                item {
+                    val suggested = viewModel.suggestedMeal()
+                    PrimaryButton(
+                        text = Strings.scanMealNamed(suggested),
+                        onClick = { onScan(day, suggested) },
+                        icon = AppIcons.PhotoCamera,
+                    )
+                }
                 Meal.entries.forEach { meal ->
                     item(key = meal.wire) {
                         MealCard(
@@ -242,6 +241,8 @@ fun NutritionScreen(
                         )
                     }
                 }
+                // After the meals: the journal is what this screen is for, the scale is a side road.
+                item { BodyWeightCard(latestWeight, unit, today, onOpenBodyWeight) }
             }
         }
     }
@@ -327,18 +328,22 @@ private fun SummaryCard(log: DayLog, onEditGoals: () -> Unit) {
 }
 
 /**
- * The day's calories as the sun's course: it rises on the left and stands at the top of the arc
- * when you reach the target; past it the sun keeps going and turns red. The numbers sit under it.
+ * The day's calories as the sun's course: it rises on the left and sets at the right end of the arc
+ * when you reach the target. It never leaves the arc: past the target it stays set, and the course
+ * and the sun turn red, with a soft glow around the sun. The numbers sit under it.
  */
 @Composable
 internal fun SunArc(eatenX100: Long, goalKcal: Int, modifier: Modifier = Modifier) {
     val target = if (goalKcal <= 0) 0f else (eatenX100 / (goalKcal * 100f))
-    val fraction by animateFloatAsState(target.coerceIn(0f, 1.2f), tween(Motion.SLOW * 3, easing = Motion.Settle), label = "sun")
+    val settle = tween<Float>(Motion.SLOW * 3, easing = Motion.Settle)
+    val fraction by animateFloatAsState(target.coerceIn(0f, 1f), settle, label = "sun")
     val over = eatenX100 > goalKcal * 100L
+    // 0 → 1 as the day goes over the target, on the same timing as the sun, so the red arrives with it.
+    val overness by animateFloatAsState(if (over) 1f else 0f, settle, label = "sunOver")
     // Rope, like every other progress track: Plank is the card's own colour, so the course was invisible.
     val track = Palette.Rope
-    val path = Palette.Bronze
-    val sun = if (over) Palette.Blood else Palette.BronzeLight
+    val path = lerp(Palette.Bronze, Palette.Blood, overness)
+    val sun = lerp(Palette.BronzeLight, Palette.Blood, overness)
     val left = goalKcal * 100L - eatenX100
     Box(modifier.aspectRatio(2.1f), contentAlignment = Alignment.BottomCenter) {
         Canvas(Modifier.fillMaxSize()) {
@@ -347,25 +352,53 @@ internal fun SunArc(eatenX100: Long, goalKcal: Int, modifier: Modifier = Modifie
             val c = Offset(size.width / 2f, size.height - 6.dp.toPx())
             val box = Size(r * 2, r * 2)
             val topLeft = Offset(c.x - r, c.y - r)
-            // Full course: 180° over the top. The target is the whole arc; up to 20% more is drawn past it.
+            // Full course: 180° over the top. The target is the whole arc; the sun stops at its end.
             drawArc(track, 180f, 180f, false, topLeft, box, style = Stroke(stroke, cap = StrokeCap.Round))
-            val sweep = 180f * min(fraction, 1f)
-            drawArc(path, 180f, sweep, false, topLeft, box, style = Stroke(stroke, cap = StrokeCap.Round))
+            drawArc(path, 180f, 180f * fraction, false, topLeft, box, style = Stroke(stroke, cap = StrokeCap.Round))
             val angle = (180f + 180f * fraction) * (PI.toFloat() / 180f)
             val at = Offset(c.x + r * cos(angle), c.y + r * sin(angle))
-            drawCircle(sun.copy(alpha = 0.25f), 16.dp.toPx(), at)
+            val halo = 16.dp.toPx()
+            if (overness > 0f) {
+                // Over the target: a soft red glow, fading to nothing, a little wider than the halo.
+                val glow = halo * (1f + 0.5f * overness)
+                drawCircle(
+                    Brush.radialGradient(
+                        0f to sun.copy(alpha = 0.35f * overness),
+                        0.6f to sun.copy(alpha = 0.12f * overness),
+                        1f to sun.copy(alpha = 0f),
+                        center = at,
+                        radius = glow,
+                    ),
+                    glow,
+                    at,
+                )
+            }
+            drawCircle(sun.copy(alpha = 0.25f), halo, at)
             drawCircle(sun, 9.dp.toPx(), at)
         }
+        // Three lines stacked into the bowl of the arc — the number large, the target, then what is
+        // left (or how far over, in red) — so the inside of the arc is filled, not empty sky.
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(bottom = Space.xs)) {
             Text(
                 formatWhole(eatenX100),
-                style = MaterialTheme.typography.displaySmall.merge(TextStyle(fontFeatureSettings = "tnum")),
+                style = MaterialTheme.typography.displaySmall.merge(
+                    TextStyle(
+                        fontSize = OdysseyType.gaugeNumberSize,
+                        lineHeight = OdysseyType.gaugeNumberLine,
+                        fontFeatureSettings = "tnum",
+                    ),
+                ),
             )
             Text(
-                Strings.ofGoalKcal(goalKcal) + " · " +
-                    if (left >= 0) Strings.caloriesLeft(formatWhole(left)) else Strings.caloriesOver(formatWhole(-left)),
+                Strings.ofGoalKcal(goalKcal),
                 style = MaterialTheme.typography.bodySmall,
-                color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(Space.xxs))
+            Text(
+                if (left >= 0) Strings.caloriesLeft(formatWhole(left)) else Strings.caloriesOver(formatWhole(-left)),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
         }
     }
@@ -425,9 +458,12 @@ private fun MealCard(
     onScan: () -> Unit,
     onEdit: (LoggedFood) -> Unit,
 ) {
+    if (entries.isEmpty()) {
+        EmptyMealRow(meal, onAdd, onScan)
+        return
+    }
     // Everything in the card starts on one keyline, Space.md from its edge: the title, the foods and
-    // the "+" of "Adaugă aliment" (the button drops its own side padding for that). Rows that are
-    // tappable keep the full card width, with the keyline as their inner padding.
+    // the macros. Rows that are tappable keep the full card width, with the keyline as their inner padding.
     OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
         Column(Modifier.padding(top = Space.md, bottom = Space.xxs)) {
             Row(
@@ -435,20 +471,9 @@ private fun MealCard(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md),
             ) {
                 Text(Strings.mealName(meal), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (entries.isNotEmpty()) {
-                    Text("${formatWhole(totals.kcalX100)} ${Strings.kcal}", style = MaterialTheme.typography.titleSmall)
-                }
+                Text("${formatWhole(totals.kcalX100)} ${Strings.kcal}", style = MaterialTheme.typography.titleSmall)
             }
-            if (entries.isEmpty()) {
-                Text(
-                    Strings.nothingLogged,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Space.md).padding(top = Space.xxs),
-                )
-            } else {
-                Spacer(Modifier.height(Space.xxs))
-            }
+            Spacer(Modifier.height(Space.xxs))
             entries.forEach { entry ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -467,28 +492,58 @@ private fun MealCard(
                     Text(formatWhole(entry.totals.kcalX100), style = MaterialTheme.typography.bodyLarge)
                 }
             }
-            if (entries.isNotEmpty()) {
-                HorizontalDivider(Modifier.padding(horizontal = Space.md))
+            HorizontalDivider(Modifier.padding(horizontal = Space.md))
+            // The footer is the same pattern as an empty meal's row: what the meal holds on the left
+            // (here its macros), the camera and "+" on the right — one row, no separate "add" line.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(start = Space.md, end = Space.xxs),
+            ) {
                 Text(
                     Strings.macroLine(formatWhole(totals.proteinX100), formatWhole(totals.carbsX100), formatWhole(totals.fatX100)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Space.md).padding(top = Space.xs),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                MealActions(meal, onAdd, onScan)
             }
-            Spacer(Modifier.height(Space.xs))
-            // End padding Space.xxs: the camera's 48dp touch target has its own inset, so the glyph
-            // lands near the right keyline. No weight on the TextButton: it split the label on two lines.
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = Space.md, end = Space.xxs)) {
-                TextButton(onClick = onAdd, contentPadding = PaddingValues(end = Space.sm)) {
-                    Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Text(Strings.addFood, Modifier.padding(start = Space.xs))
-                }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = onScan) {
-                    Icon(AppIcons.PhotoCamera, contentDescription = Strings.scanMeal, tint = Palette.Bronze)
-                }
-            }
+        }
+    }
+}
+
+/**
+ * A meal's two actions, the same everywhere: the camera as the quiet second choice (the screen's
+ * big scan button is already the bronze one), "+" in bronze as the meal's own main action.
+ * End the row with these and an end padding of Space.xxs: the "+" glyph then sits on the keyline.
+ */
+@Composable
+private fun MealActions(meal: Meal, onAdd: () -> Unit, onScan: () -> Unit) {
+    IconButton(onClick = onScan) {
+        Icon(AppIcons.PhotoCamera, contentDescription = Strings.scanMeal, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    IconButton(onClick = onAdd) {
+        Icon(AppIcons.Add, contentDescription = Strings.addTo(meal), tint = Palette.Bronze)
+    }
+}
+
+/**
+ * A meal with nothing in it yet: one slim row — its name, the camera and "+" — on a slightly
+ * darker surface than the filled meals, so an empty day reads as four places waiting, not four
+ * cards repeating "nothing logged". The whole row adds a food (the hub, which also has the camera).
+ */
+@Composable
+private fun EmptyMealRow(meal: Meal, onAdd: () -> Unit, onScan: () -> Unit) {
+    OdysseyCard(Modifier.fillMaxWidth(), onClick = onAdd, color = Palette.HullHigh, contentPadding = PaddingValues()) {
+        // End padding Space.xxs: the "+"'s 48dp touch target has its own inset, so the glyph lands
+        // on the right keyline; the vertical padding is the same, which makes the row 56dp tall.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(start = Space.md, end = Space.xxs, top = Space.xxs, bottom = Space.xxs),
+        ) {
+            Text(Strings.mealName(meal), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            MealActions(meal, onAdd, onScan)
         }
     }
 }

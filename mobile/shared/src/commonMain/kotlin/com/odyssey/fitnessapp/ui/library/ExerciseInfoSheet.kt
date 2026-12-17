@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.ExerciseGuideContent
+import com.odyssey.fitnessapp.ui.components.FieldCaption
+import androidx.compose.foundation.layout.Column
 import com.odyssey.fitnessapp.ui.components.RecommendationCard
 import com.odyssey.fitnessapp.ui.components.Loading
 
@@ -37,12 +39,15 @@ fun ExerciseInfoSheet(viewModel: ExerciseDetailViewModel, onDismiss: () -> Unit,
             return@ModalBottomSheet
         }
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = Space.section),
             verticalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
             item(key = "title") {
-                Text(d.name, style = MaterialTheme.typography.titleLarge)
-                d.muscleGroupName?.let { Text(Strings.muscleGroup(it), color = MaterialTheme.colorScheme.secondary) }
+                // Stacked (a lazy item lays its children over one another otherwise).
+                Column {
+                    Text(d.name, style = MaterialTheme.typography.titleLarge)
+                    d.muscleGroupName?.let { FieldCaption(Strings.muscleGroup(it)) }
+                }
             }
             item(key = "guide") {
                 val guide = d.guide

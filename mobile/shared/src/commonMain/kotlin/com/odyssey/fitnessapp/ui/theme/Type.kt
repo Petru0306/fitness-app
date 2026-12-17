@@ -16,13 +16,20 @@ import org.jetbrains.compose.resources.Font
 
 /**
  * Outside the six sizes, on purpose and in one place: the canto's Roman numeral (the single
- * ceremonial number of the app) and the map's port names (the smallest text, still ≥ 11 sp).
+ * ceremonial number of the app), the day's calories inside the sun's arc (a gauge's centre needs
+ * more than the 32 sp display to fill it) and the map's port names (the smallest text, still ≥ 11 sp).
  */
 object OdysseyType {
     val numeralSize = 48.sp
     val numeralLine = 56.sp
     val numeralTracking = 0.04.em
+    val gaugeNumberSize = 44.sp
+    val gaugeNumberLine = 50.sp
     val chartLabelSize = 11.sp
+
+    /** The calories under a calendar day: as small as the map's labels, never smaller. */
+    val captionSize = 11.sp
+    val captionLine = 14.sp
 }
 
 /** Inter (SIL OFL 1.1, mobile/licenses/Inter-OFL.txt), bundled so Android and iOS look the same. */

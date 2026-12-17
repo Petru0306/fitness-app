@@ -5,7 +5,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import com.odyssey.fitnessapp.ui.components.dayLabel
 import com.odyssey.fitnessapp.data.health.RestingHeartRate
 import com.odyssey.fitnessapp.data.health.HealthRepository
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.odyssey.fitnessapp.ui.theme.OdysseyType
+import com.odyssey.fitnessapp.ui.theme.Palette
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -167,21 +173,32 @@ private fun NavRow(icon: ImageVector, label: String, onClick: () -> Unit) {
 /** Streak numbers above the month: weeks in a row with a workout, the longest run, the last 30 days. */
 @Composable
 private fun StreakRow(calendar: TrainingCalendar) {
+    // Three equal columns split by hairlines, the first one (the live streak) in bronze; the
+    // explanation is a footnote in the quietest text, after the numbers it explains.
     Column(Modifier.padding(bottom = Space.md)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
             StatTile(
                 calendar.currentWeekStreak.toString(), Strings.streakWeeks, Modifier.weight(1f),
                 accent = calendar.currentWeekStreak > 0, unit = Strings.weeksShort,
             )
+            StatDivider()
             StatTile(calendar.longestWeekStreak.toString(), Strings.longestStreak, Modifier.weight(1f), unit = Strings.weeksShort)
-            StatTile(calendar.activeDaysInLast(30).toString(), Strings.last30Days, Modifier.weight(1f), unit = Strings.daysWord(calendar.activeDaysInLast(30)))
+            StatDivider()
+            val active = calendar.activeDaysInLast(30)
+            StatTile(active.toString(), Strings.last30Days, Modifier.weight(1f), unit = Strings.daysWord(active))
         }
         Text(
             Strings.streakHint,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = Space.xs),
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = OdysseyType.captionSize, lineHeight = OdysseyType.captionLine),
+            color = Palette.Fog,
+            modifier = Modifier.padding(top = Space.sm),
         )
         HorizontalDivider(color = Odyssey.hairline, modifier = Modifier.padding(top = Space.md))
     }
+}
+
+/** The hairline between two stats; the next stat starts Space.sm after it. */
+@Composable
+private fun StatDivider() {
+    Box(Modifier.padding(end = Space.sm).fillMaxHeight().padding(vertical = Space.xxs).width(1.dp).background(Odyssey.hairline))
 }

@@ -67,6 +67,7 @@ import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.ConfirmDialog
 import com.odyssey.fitnessapp.ui.components.DayStepper
 import com.odyssey.fitnessapp.ui.components.EmptyState
+import com.odyssey.fitnessapp.ui.components.GroupHeader
 import com.odyssey.fitnessapp.ui.components.dayLabel
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.delete
@@ -308,10 +309,10 @@ fun PhotosScreen(
             ) {
                 visible.groupBy { it.takenOn }.forEach { (day, onDay) ->
                     item(key = "day-$day", span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
+                        // A group of the grid: the grid's own 2dp inset brings it to the screen keyline.
+                        GroupHeader(
                             day.dayLabel(today),
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(start = 14.dp, top = Space.sm, bottom = Space.xxs),
+                            padding = PaddingValues(start = Space.screen - 2.dp, end = Space.screen, top = Space.sm, bottom = Space.xxs),
                         )
                     }
                     items(onDay, key = { it.id }) { photo ->

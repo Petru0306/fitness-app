@@ -55,6 +55,8 @@ object Strings {
     const val constellation = "Constelația ta"
     fun weeksUnit(n: Int) = if (n == 1) "săptămână" else "săptămâni"
     const val constellationHint = "Fiecare săptămână cu antrenament aprinde o stea."
+    /** The card's note: short enough for two lines in half a 360dp screen. */
+    const val constellationNote = "O stea pe săptămână cu antrenament"
 
     /** Closing lines of a canto (our own words, in the spirit of the poem — not a translation). */
     val cantoVerses = listOf(
@@ -217,6 +219,7 @@ object Strings {
     const val custom = "Personalizat"
     const val emptyLibrary = "Încă nu există exerciții pe telefon. Trage în jos pentru sincronizare."
     const val search = "Caută exercițiu"
+    const val clearSearch = "Șterge căutarea"
     const val newExercise = "Exercițiu nou"
     const val exerciseName = "Nume"
     const val muscleGroup = "Grupă musculară"
@@ -239,6 +242,7 @@ object Strings {
     const val newRoutine = "Rutină nouă"
     const val noRoutines = "Nu ai rutine. Creează una (ex.: Push, Pull, Legs) ca s-o pornești cu un tap."
     const val start = "Începe"
+    const val nextUp = "Următorul"
     const val workoutInProgress = "Antrenament în curs"
     const val resume = "Continuă"
     const val editRoutine = "Editează rutina"
@@ -610,6 +614,7 @@ object Strings {
     const val weeksShort = "săpt."
     fun daysWord(n: Int) = if (n == 1) "zi" else "zile"
     const val streakHint = "O serie numără săptămânile la rând cu cel puțin un antrenament."
+    const val legendWorkout = "Antrenament"
     // Calendar
     const val calendar = "Calendar"
     const val wholeCalendar = "Tot calendarul"
@@ -754,7 +759,13 @@ object Strings {
     const val profile = "Profil"
     const val weightUnit = "Unitate de greutate"
     const val weightUnitNeedsConnection = "Schimbarea unității cere conexiune la server."
+    const val weightUnitHint = "Greutățile se afișează în unitatea aleasă."
+    const val profileSubtitle = "Cont Odyssey"
+    const val preferences = "Preferințe"
+    const val syncSection = "Sincronizare"
+    const val account = "Cont"
     const val signOut = "Ieși din cont"
+    const val signOutHint = "Datele rămân pe telefon și se sincronizează când intri din nou."
     const val signOutPendingTitle = "Ai modificări nesincronizate"
     const val signOutPendingText = "Dacă ieși acum, ele rămân pe telefon și se sincronizează când intri din nou cu același cont. Dacă intri cu alt cont, se pierd."
     const val signOutAnyway = "Ieși oricum"

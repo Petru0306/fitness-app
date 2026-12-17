@@ -10,8 +10,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.TextStyle
+import com.odyssey.fitnessapp.ui.components.SectionHeader
+import com.odyssey.fitnessapp.ui.components.FieldCaption
+import com.odyssey.fitnessapp.ui.theme.Odyssey
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -83,48 +88,67 @@ fun ExerciseDetailScreen(viewModel: ExerciseDetailViewModel, onBack: () -> Unit)
             Loading(Modifier.padding(padding))
             return@Scaffold
         }
+        // One column on the screen keyline: the muscle group as the page's overline, the guide, the
+        // recommendation, then two labelled sections — records and recent history — each one card
+        // of rows split by hairlines (like the settings and navigation lists elsewhere).
         LazyColumn(
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.xs, bottom = Space.section),
             verticalArrangement = Arrangement.spacedBy(Space.sm),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
-            d.muscleGroupName?.let { item { Text(Strings.muscleGroup(it), color = MaterialTheme.colorScheme.secondary) } }
+            d.muscleGroupName?.let { item { FieldCaption(Strings.muscleGroup(it)) } }
             d.guide?.let { guide -> item(key = "guide") { ExerciseGuideContent(d.name, guide) } }
             item(key = "recommendation") { RecommendationCard(d.profile) }
-            item { Text(Strings.records, style = MaterialTheme.typography.titleMedium) }
-            if (d.records.isEmpty()) {
-                item { Text(Strings.noRecords, style = MaterialTheme.typography.bodyMedium) }
-            } else {
-                items(d.records, key = { it.type.name }) { record ->
+            item(key = "records-header") { SectionHeader(Strings.records, Modifier.padding(top = Space.sm)) }
+            item(key = "records") {
+                if (d.records.isEmpty()) {
+                    Text(Strings.noRecords, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
                     OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth().padding(Space.md),
-                        ) {
-                            Column {
-                                Text(Strings.recordLabel(record.type), style = MaterialTheme.typography.bodyLarge)
-                                Text(record.achievedAt.shortDate(), style = MaterialTheme.typography.bodySmall)
+                        d.records.forEachIndexed { index, record ->
+                            if (index > 0) HorizontalDivider(color = Odyssey.hairline, modifier = Modifier.padding(horizontal = Space.md))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(Strings.recordLabel(record.type), style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        record.achievedAt.shortDate(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    // Volume is weight x reps, so it converts like a weight.
+                                    unit.format(record.valueMilli),
+                                    style = MaterialTheme.typography.titleMedium.merge(TextStyle(fontFeatureSettings = "tnum")),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
                             }
-                            Text(
-                                // Volume is weight x reps, so it converts like a weight.
-                                unit.format(record.valueMilli),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
                         }
                     }
                 }
             }
-            item { Text(Strings.recentHistory, style = MaterialTheme.typography.titleMedium) }
-            when (val h = history) {
-                null -> item { Loading() }
-                else -> if (h.isEmpty()) {
-                    item { EmptyState(Strings.noExerciseHistory) }
-                } else {
-                    items(h, key = { it.sessionId }) { performance ->
-                        Column(Modifier.fillMaxWidth()) {
-                            Text(performance.startedAt.shortDate(), style = MaterialTheme.typography.labelLarge)
-                            Text(formatSets(performance.sets, unit), style = MaterialTheme.typography.bodyMedium)
+            item(key = "history-header") { SectionHeader(Strings.recentHistory, Modifier.padding(top = Space.sm)) }
+            item(key = "history") {
+                when (val h = history) {
+                    null -> Loading(cards = 1, padding = 0.dp)
+                    else -> if (h.isEmpty()) {
+                        EmptyState(Strings.noExerciseHistory)
+                    } else {
+                        OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
+                            h.forEachIndexed { index, performance ->
+                                if (index > 0) HorizontalDivider(color = Odyssey.hairline, modifier = Modifier.padding(horizontal = Space.md))
+                                Column(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
+                                    Text(performance.startedAt.shortDate(), style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        formatSets(performance.sets, unit),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

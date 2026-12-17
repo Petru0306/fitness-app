@@ -66,6 +66,7 @@ import com.odyssey.fitnessapp.domain.parseHundredths
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import com.odyssey.fitnessapp.ui.components.SectionLabel
 import com.odyssey.fitnessapp.ui.components.PrimaryButton
 import com.odyssey.fitnessapp.ui.components.SecondaryButton
 import com.odyssey.fitnessapp.ui.components.SectionHeader
@@ -487,11 +488,7 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
 @Composable
 private fun PlanResult(plan: GoalPlanDto, state: PlannerState) {
     OdysseyCard(hero = true, modifier = Modifier.fillMaxWidth()) {
-        Text(
-            Strings.yourDailyTarget.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        SectionLabel(Strings.yourDailyTarget)
         Text(
             "${grouped(plan.kcal)} kcal",
             style = MaterialTheme.typography.displaySmall,

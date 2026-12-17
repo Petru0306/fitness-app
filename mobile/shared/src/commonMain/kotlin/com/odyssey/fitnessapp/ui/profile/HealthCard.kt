@@ -3,14 +3,25 @@ package com.odyssey.fitnessapp.ui.profile
 import com.odyssey.fitnessapp.ui.theme.Space
 import androidx.compose.foundation.layout.PaddingValues
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import com.odyssey.fitnessapp.ui.components.AppIcons
+import com.odyssey.fitnessapp.ui.components.PrimaryButton
+import com.odyssey.fitnessapp.ui.theme.Odyssey
+import com.odyssey.fitnessapp.ui.theme.Palette
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,33 +66,46 @@ fun HealthCard(health: HealthRepository, onOpenPrivacy: () -> Unit) {
     }
     if (availability == HealthAvailability.NOT_SUPPORTED) return
 
-    OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
-        // The card ends on a text button whose 48dp touch target already leaves room under its label,
-        // so the bottom padding is smaller: the space under the link matches the space above the title.
-        Column(
-            Modifier.padding(start = Space.md, end = Space.md, top = Space.md, bottom = Space.xxs),
-            verticalArrangement = Arrangement.spacedBy(Space.xs),
-        ) {
-            Text(Strings.health, style = MaterialTheme.typography.titleSmall)
-            when {
-                availability == HealthAvailability.NEEDS_INSTALL -> {
-                    Text(Strings.healthNeedsInstall(health.storeName), style = MaterialTheme.typography.bodyMedium)
-                    health.installUrl?.let { url ->
-                        Button(onClick = { runCatching { uriHandler.openUri(url) } }) { Text(Strings.healthInstall(health.storeName)) }
+    ProfileSection(Strings.health) {
+        OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
+            Column(
+                Modifier.padding(Space.md),
+                verticalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                when {
+                    availability == HealthAvailability.NEEDS_INSTALL -> {
+                        Text(Strings.healthNeedsInstall(health.storeName), style = MaterialTheme.typography.bodyMedium)
+                        health.installUrl?.let { url ->
+                            Spacer(Modifier.height(Space.xxs))
+                            PrimaryButton(Strings.healthInstall(health.storeName), { runCatching { uriHandler.openUri(url) } })
+                        }
+                    }
+                    connected == true -> {
+                        StatusLine(Odyssey.success, Strings.healthConnected(health.storeName))
+                        Text(Strings.healthManageHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    connected == false -> {
+                        Text(Strings.healthIntro(health.storeName), style = MaterialTheme.typography.bodyMedium)
+                        if (denied) Text(Strings.healthDenied, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.height(Space.xxs))
+                        PrimaryButton(Strings.healthConnect(health.storeName), request, icon = AppIcons.Favorite)
                     }
                 }
-                connected == true -> {
-                    Text(Strings.healthConnected(health.storeName), style = MaterialTheme.typography.bodyMedium)
-                    Text(Strings.healthManageHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                connected == false -> {
-                    Text(Strings.healthIntro(health.storeName), style = MaterialTheme.typography.bodyMedium)
-                    if (denied) Text(Strings.healthDenied, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    Button(onClick = request) { Text(Strings.healthConnect(health.storeName)) }
-                }
             }
-            TextButton(onClick = onOpenPrivacy, contentPadding = PaddingValues(0.dp)) {
-                Text(Strings.healthPrivacy)
+            HorizontalDivider(color = Odyssey.hairline)
+            // A navigation row across the full card: icon, label, chevron — like a settings list.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .clickable(onClick = onOpenPrivacy)
+                    .padding(horizontal = Space.md, vertical = Space.sm),
+            ) {
+                Icon(AppIcons.Info, contentDescription = null, tint = Palette.Aegean)
+                Spacer(Modifier.width(Space.sm))
+                Text(Strings.healthPrivacy, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

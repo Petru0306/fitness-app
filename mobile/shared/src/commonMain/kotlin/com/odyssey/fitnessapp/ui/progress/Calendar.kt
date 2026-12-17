@@ -1,5 +1,12 @@
 package com.odyssey.fitnessapp.ui.progress
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.odyssey.fitnessapp.ui.theme.Motion
+import com.odyssey.fitnessapp.ui.theme.OdysseyType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -150,7 +157,12 @@ class CalendarViewModel(workouts: WorkoutRepository, nutrition: NutritionReposit
 /** 184050 (x100) -> "1 841". */
 private fun wholeGrouped(x100: Long): String = groupThousands(formatWhole(x100).toLong())
 
-private val CaptionStyle = TextStyle(fontSize = 10.sp, lineHeight = 12.sp, fontFeatureSettings = "tnum")
+/** The calories under a day: the smallest text of the app, still 11 sp. */
+private val CaptionStyle = TextStyle(
+    fontSize = OdysseyType.captionSize,
+    lineHeight = OdysseyType.captionLine,
+    fontFeatureSettings = "tnum",
+)
 
 @Composable
 private fun DayVerdict.color(): Color = when (this) {
@@ -200,8 +212,10 @@ fun WeekdayHeader(modifier: Modifier = Modifier) {
 }
 
 /**
- * One month, Apple-calendar style: a hairline above each week, the day number on top, and under
- * it what happened — the routine done (bronze) and the calories eaten with the day's light.
+ * One month, phone-calendar style: a hairline above each week, the day number on top. A workout
+ * day wears a bronze ring around its number; under it, the calories with the day's light. Weeks
+ * that haven't started (and the padding weeks) are short rows of faint numbers only, so the
+ * calendar's height goes to the days that have something to show.
  */
 @Composable
 fun MonthGrid(
@@ -214,10 +228,11 @@ fun MonthGrid(
 ) {
     Column(modifier.fillMaxWidth()) {
         month.weeks(minRows).forEach { week ->
-            HorizontalDivider(color = Odyssey.hairline)
-            Row(Modifier.fillMaxWidth()) {
+            val quiet = week.all { it == null || it > state.today }
+            if (week.any { it != null }) HorizontalDivider(color = Odyssey.hairline)
+            Row(Modifier.fillMaxWidth().height(if (quiet) QUIET_ROW else DAY_ROW)) {
                 week.forEach { day ->
-                    Box(Modifier.weight(1f)) {
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
                         if (day != null) {
                             DayCell(
                                 day = day,
@@ -227,8 +242,6 @@ fun MonthGrid(
                                 selected = day == selected,
                                 onClick = { onDayClick(day) },
                             )
-                        } else {
-                            Spacer(Modifier.height(CELL_HEIGHT.dp))
                         }
                     }
                 }
@@ -237,7 +250,14 @@ fun MonthGrid(
     }
 }
 
-private const val CELL_HEIGHT = 62
+/** A week with days to show: the number (30) and one caption line (14), with a little air. */
+private val DAY_ROW = 52.dp
+
+/** A week still to come: the number only. */
+private val QUIET_ROW = 36.dp
+
+/** The circle the day number sits in; the workout ring is drawn on its edge. */
+private val DAY_DISC = 30.dp
 
 @Composable
 private fun DayCell(
@@ -248,10 +268,11 @@ private fun DayCell(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val routine = info?.workouts?.let { names ->
-        if (names.isEmpty()) null
-        else (names.first() ?: Strings.freeWorkoutShort) + if (names.size > 1) " " + Strings.moreWorkouts(names.size - 1) else ""
+    val names = info?.workouts.orEmpty()
+    val routine = names.takeIf { it.isNotEmpty() }?.let {
+        (it.first() ?: Strings.freeWorkoutShort) + if (it.size > 1) " " + Strings.moreWorkouts(it.size - 1) else ""
     }
+    val trained = names.isNotEmpty()
     val kcal = info?.nutrition?.takeIf { it.kcalX100 > 0 }?.let { wholeGrouped(it.kcalX100) }
     val verdict = info?.verdict
     val description = listOfNotNull(
@@ -264,16 +285,19 @@ private fun DayCell(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .fillMaxWidth()
-            .height(CELL_HEIGHT.dp)
+            .fillMaxSize()
             .clickable(enabled = !future, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = description }
-            .padding(top = Space.xxs),
+            .padding(top = 3.dp),
     ) {
+        // The ring (a workout) sits on the disc's edge; today and the selected day fill the inside,
+        // so today's workout still shows as a ring around the bronze.
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(26.dp)
+                .size(DAY_DISC)
+                .then(if (trained) Modifier.border(1.5.dp, Palette.Bronze, CircleShape) else Modifier)
+                .padding(if (trained) 3.dp else 2.dp)
                 .then(
                     when {
                         today -> Modifier.background(Palette.Bronze, CircleShape)
@@ -285,55 +309,57 @@ private fun DayCell(
             Text(
                 day.day.toString(),
                 style = MaterialTheme.typography.labelLarge.merge(TextStyle(fontFeatureSettings = "tnum")),
-                fontWeight = if (today || routine != null) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (today || trained) FontWeight.SemiBold else FontWeight.Normal,
                 color = when {
                     today -> Palette.BronzeInk
                     future -> Palette.Stone
+                    trained -> Palette.BronzeLight
                     else -> MaterialTheme.colorScheme.onSurface
                 },
             )
         }
-        Text(
-            routine ?: "",
-            style = CaptionStyle,
-            fontWeight = FontWeight.Medium,
-            color = Palette.Bronze,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 2.dp, vertical = 1.dp),
-        )
         if (kcal != null) {
+            Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (verdict != null) {
-                    VerdictDot(verdict, hollow = today, size = 5)
+                    VerdictDot(verdict, hollow = today, size = 6)
                     Spacer(Modifier.width(3.dp))
                 }
-                Text(kcal, style = CaptionStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(kcal, style = CaptionStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
             }
         }
     }
 }
 
-/** What the dots mean, in one row. */
+/**
+ * What the marks mean, in two deliberate rows: the rings (a workout, a day logged too little to
+ * judge), then the three lights. Each row stays short enough for a 360dp phone; if a large font
+ * still runs out of room, a row wraps within itself rather than leaving one item orphaned below.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VerdictLegend(modifier: Modifier = Modifier) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(Space.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier,
-    ) {
-        listOf(
-            DayVerdict.ON_TARGET to Strings.verdictOnTarget,
-            DayVerdict.CLOSE to Strings.verdictClose,
-            DayVerdict.OFF to Strings.verdictOff,
-            DayVerdict.INCOMPLETE to Strings.verdictLegendIncomplete,
-        ).forEach { (verdict, label) ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                VerdictDot(verdict, hollow = false)
-                Spacer(Modifier.width(Space.xxs))
-                Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+            LegendItem(Strings.legendWorkout) { Box(Modifier.size(10.dp).border(1.5.dp, Palette.Bronze, CircleShape)) }
+            LegendItem(Strings.verdictLegendIncomplete) { VerdictDot(DayVerdict.INCOMPLETE, hollow = false) }
         }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+            listOf(
+                DayVerdict.ON_TARGET to Strings.verdictOnTarget,
+                DayVerdict.CLOSE to Strings.verdictClose,
+                DayVerdict.OFF to Strings.verdictOff,
+            ).forEach { (verdict, label) -> LegendItem(label) { VerdictDot(verdict, hollow = false) } }
+        }
+    }
+}
+
+@Composable
+private fun LegendItem(label: String, mark: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        mark()
+        Spacer(Modifier.width(Space.xxs))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -385,13 +411,20 @@ fun CalendarMonthCard(
         }
         Spacer(Modifier.height(Space.sm))
         WeekdayHeader(Modifier.padding(bottom = Space.xxs))
-        HorizontalPager(state = pager, beyondViewportPageCount = 1) { page ->
+        // Months differ in height now (weeks to come are short rows), so the card eases between them.
+        // No pages composed beyond the visible one: the pager takes the tallest composed page's
+        // height, so a neighbouring 6-week month left an empty band under this one.
+        HorizontalPager(
+            state = pager,
+            beyondViewportPageCount = 0,
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier.animateContentSize(tween(Motion.MEDIUM, easing = Motion.Settle)),
+        ) { page ->
             MonthGrid(
                 month = state.months[page],
                 state = state,
                 onDayClick = { haptics.tick(); openDay = it.toString() },
                 selected = openDay?.let(LocalDate::parse),
-                minRows = 6,
             )
         }
         HorizontalDivider(color = Odyssey.hairline)

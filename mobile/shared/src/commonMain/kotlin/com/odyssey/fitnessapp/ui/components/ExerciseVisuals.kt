@@ -1,6 +1,9 @@
 package com.odyssey.fitnessapp.ui.components
 
 import com.odyssey.fitnessapp.ui.theme.Space
+import com.odyssey.fitnessapp.ui.theme.Palette
+import com.odyssey.fitnessapp.ui.theme.Radius
+import androidx.compose.foundation.border
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -143,19 +146,37 @@ fun ExerciseAnimation(frameUrls: List<String>, contentDescription: String?, modi
     }
 }
 
-/** Small square preview for exercise lists; a placeholder for exercises without pictures. */
+/**
+ * Small square preview for exercise lists. Without a picture (your own exercises) it is a designed
+ * tile, not a missing image: a dark Hull tile with a fine bronze edge and, in bronze, the initial of
+ * [label] (the exercise's name) — or the dumbbell glyph when there is no label.
+ */
 @Composable
-fun ExerciseThumbnail(url: String?, modifier: Modifier = Modifier, size: Dp = 48.dp) {
+fun ExerciseThumbnail(url: String?, modifier: Modifier = Modifier, size: Dp = 48.dp, label: String? = null) {
+    val shape = RoundedCornerShape(Radius.sm)
+    if (url == null) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .size(size)
+                .clip(shape)
+                .background(Palette.Hull)
+                .border(1.dp, Palette.BronzeDeep.copy(alpha = 0.6f), shape),
+        ) {
+            val initial = label?.trim()?.firstOrNull()?.uppercaseChar()
+            if (initial != null) {
+                Text(initial.toString(), style = MaterialTheme.typography.titleMedium, color = Palette.BronzeLight)
+            } else {
+                Icon(AppIcons.Fitness, contentDescription = null, tint = Palette.Bronze, modifier = Modifier.size(size / 2))
+            }
+        }
+        return
+    }
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.size(size).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+        modifier = modifier.size(size).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        if (url == null) {
-            Icon(AppIcons.Fitness, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(size / 2))
-        } else {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        }
+        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
 
@@ -189,8 +210,9 @@ fun ExerciseGuideContent(name: String, guide: ExerciseGuide, modifier: Modifier 
             guide.force?.let(Strings::force),
         )
         if (tags.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                tags.forEach { Tag(it) }
+            // Facts about the exercise, not filters: quiet tags with no border and no touch feedback.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                tags.forEach { InfoTag(it) }
             }
         }
 
@@ -202,7 +224,8 @@ fun ExerciseGuideContent(name: String, guide: ExerciseGuide, modifier: Modifier 
         }
 
         if (guide.instructions.isNotEmpty()) {
-            Text(Strings.howTo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Space.xxs))
+            // A section of the page, labelled like the others on it ("RECORDURI PERSONALE", "ISTORIC RECENT").
+            SectionHeader(Strings.howTo, Modifier.padding(top = Space.xs))
             guide.instructions.forEachIndexed { index, step ->
                 Row {
                     Text(
@@ -264,16 +287,9 @@ fun RecommendationCard(profile: ExerciseProfile, modifier: Modifier = Modifier) 
 }
 
 @Composable
-private fun Tag(text: String) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(8.dp)) {
-        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
-    }
-}
-
-@Composable
 private fun LabeledLine(label: String, value: String) {
     Column {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+        FieldCaption(label)
         Text(value, style = MaterialTheme.typography.bodyLarge)
     }
 }

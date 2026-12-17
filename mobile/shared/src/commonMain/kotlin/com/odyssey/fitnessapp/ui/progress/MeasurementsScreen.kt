@@ -60,6 +60,7 @@ import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.ConfirmDialog
 import com.odyssey.fitnessapp.ui.components.DayStepper
 import com.odyssey.fitnessapp.ui.components.EmptyState
+import com.odyssey.fitnessapp.ui.components.GroupHeader
 import com.odyssey.fitnessapp.ui.components.TrendChart
 import com.odyssey.fitnessapp.ui.components.TrendPoint
 import com.odyssey.fitnessapp.ui.components.dayLabel
@@ -167,14 +168,7 @@ fun MeasurementsScreen(
             items(all.filter { !it.type.custom }, key = { it.type.id }) { s ->
                 SeriesRow(s, MeasurementDisplay.of(s.type.unit, unit), today) { onOpenType(s.type.id) }
             }
-            item(key = "custom-header") {
-                Text(
-                    Strings.myMeasurements,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = Space.md, end = Space.md, top = Space.md, bottom = Space.xxs),
-                )
-            }
+            item(key = "custom-header") { GroupHeader(Strings.myMeasurements) }
             items(all.filter { it.type.custom }, key = { it.type.id }) { s ->
                 SeriesRow(s, MeasurementDisplay.of(s.type.unit, unit), today) { onOpenType(s.type.id) }
             }

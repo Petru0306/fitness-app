@@ -98,6 +98,7 @@ import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.GhostButton
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import com.odyssey.fitnessapp.ui.components.SectionLabel
 import com.odyssey.fitnessapp.ui.components.PrimaryButton
 import com.odyssey.fitnessapp.ui.components.SecondaryButton
 import com.odyssey.fitnessapp.ui.components.SkeletonLine
@@ -620,7 +621,7 @@ private fun ComposeStep(
             )
             if (!hasPhoto) {
                 if (description.isBlank()) {
-                    Text(Strings.describeExamplesTitle.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SectionLabel(Strings.describeExamplesTitle)
                     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                         Strings.describeExamples.forEach { example ->
                             Text(
@@ -943,7 +944,7 @@ private fun EstimateSheet(
                 .padding(start = Space.lg, end = Space.lg, bottom = Space.xl),
         ) {
             OutlinedTextField(name, { name = it }, label = { Text(Strings.foodName) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Text(Strings.portion.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionLabel(Strings.portion)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 StepButton(AppIcons.Remove) {
                     parseHundredths(grams)?.let { g -> grams = formatHundredths((g - 10_00).coerceAtLeast(1_00)); haptics.tick() }
@@ -977,7 +978,7 @@ private fun EstimateSheet(
             if (!advanced) {
                 GhostButton(Strings.showPer100, { advanced = true })
             } else {
-                Text(Strings.per100gValues.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SectionLabel(Strings.per100gValues)
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     NumberField(kcal, { kcal = it }, Strings.kcal, Modifier.weight(1f))
                     NumberField(protein, { protein = it }, Strings.protein, Modifier.weight(1f))
