@@ -230,6 +230,19 @@ object Strings {
     const val exerciseName = "Nume"
     const val muscleGroup = "Grupă musculară"
     const val noResults = "Niciun exercițiu găsit."
+    const val noResultsTitle = "Niciun exercițiu găsit"
+    fun noResultsForQuery(query: String) = "Nimic pentru „${query.trim()}”. Verifică scrierea sau încearcă un cuvânt mai scurt."
+    const val noResultsFiltered = "Niciun exercițiu nu se potrivește cu filtrele alese."
+    const val noResultsCreateHint = "Nu-l găsești? Adaugă-l cu „Exercițiu nou”."
+    const val clearFilters = "Șterge filtrele"
+    fun createNamed(name: String) = "Creează „${name.trim()}”"
+    fun exerciseCount(n: Int) = plural(n, "exercițiu", "exerciții")
+    const val allMuscleGroups = "Toate"
+    const val chooseMuscleGroup = "Alege grupa"
+    const val equipmentFilter = "Echipament"
+    fun equipmentFilterLabel(selected: String?) = "Echipament: ${selected ?: allEquipment}"
+    const val pickExerciseAction = "Alege"
+    const val openExerciseAction = "Deschide"
     const val chooseExercise = "Alege exercițiul"
     const val records = "Recorduri personale"
     const val noRecords = "Încă nu ai recorduri. Apar după ce sincronizezi un antrenament cu acest exercițiu."
@@ -253,6 +266,7 @@ object Strings {
     const val resume = "Continuă"
     const val editRoutine = "Editează rutina"
     const val routineName = "Numele rutinei"
+    const val routineNamePlaceholder = "ex. Picioare A"
     const val addExercise = "Adaugă exercițiu"
     const val supersetWithNext = "Superset cu următorul"
     const val superset = "Superset"
@@ -274,6 +288,7 @@ object Strings {
     const val restField = "Pauză în secunde; goală înseamnă automată"
     const val applyRecommendation = "Aplică"
     const val applyRecommendationLabel = "Aplică recomandarea"
+    const val restSuffix = "s"
     const val supersetTag = "Superset"
     const val routineEmptyTitle = "Niciun exercițiu încă"
     const val routineEmptyText = "Adaugă exercițiile în ordinea în care le faci. Seriile, repetările și pauza pornesc de la recomandare."
@@ -282,7 +297,6 @@ object Strings {
     // Short pair, as for the workout: "Editează" (stay) can't be mistaken for the destructive one.
     const val discardRoutineConfirm = "Renunță"
     const val discardRoutineDismiss = "Editează"
-    fun exerciseCount(n: Int) = if (n == 1) "1 exercițiu" else "$n exerciții"
 
     // Active workout
     const val finish = "Termină"
@@ -328,7 +342,17 @@ object Strings {
         return "$work · pauză ~${formatSeconds(r.restSeconds)}"
     }
 
-    fun recommendedShort(r: Recommendation) = "Recomandat: ${recommended(r)}"
+    /**
+     * The routine editor's compact line, under the "Recomandat" caption: "3–5 serii × 5–8 rep. · pauză 3:00".
+     * Each number is tied to its word by a no-break space, so a narrow card breaks between the
+     * parts, never leaving "3:00" alone on a line.
+     */
+    fun recommendedCompact(r: Recommendation): String {
+        val nb = '\u00A0'
+        val reps = if (r.holdSeconds) "${range(r.repsMin, r.repsMax)}${nb}s" else "${range(r.repsMin, r.repsMax)}${nb}rep."
+        return "${range(r.setsMin, r.setsMax)}${nb}serii × $reps · pauză$nb${formatSeconds(r.restSeconds)}"
+    }
+    const val recommendedCaption = "Recomandat"
     const val recommendedTitle = "Interval recomandat"
     const val recommendedExplanation =
         "Pentru forță și masă musculară. Pauza automată crește la seriile grele (puține repetări) și la exercițiile compuse mari."

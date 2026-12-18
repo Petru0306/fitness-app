@@ -53,10 +53,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.odyssey.fitnessapp.ui.theme.TabularNumbers
 import com.odyssey.fitnessapp.data.repository.LibraryExercise
 import com.odyssey.fitnessapp.data.repository.MuscleGroup
 import com.odyssey.fitnessapp.data.repository.MuscleGroupSection
 import com.odyssey.fitnessapp.ui.Strings
+
+private val ThumbnailSize = 48.dp
 
 /** Only exercises done with [equipment] (a library key); null keeps everything. */
 fun List<MuscleGroupSection>.filterByEquipment(equipment: String?): List<MuscleGroupSection> {
@@ -74,32 +86,146 @@ fun List<MuscleGroupSection>.equipmentKeys(): List<String> {
     return present.sortedWith(compareBy({ Strings.equipmentOrder.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it }))
 }
 
+/** A muscle-group chip: the section id and its (English key) name, translated when shown. */
+data class MuscleGroupChip(val id: String, val name: String)
+
+/** The groups that have exercises, in the library's order (the order of the list's headers). */
+fun List<MuscleGroupSection>.muscleGroupChips(): List<MuscleGroupChip> =
+    filter { it.exercises.isNotEmpty() }.map { MuscleGroupChip(it.muscleGroupId, it.muscleGroupName) }
+
+/** Only the group [muscleGroupId]; null keeps everything. */
+fun List<MuscleGroupSection>.filterByMuscleGroup(muscleGroupId: String?): List<MuscleGroupSection> =
+    if (muscleGroupId == null) this else filter { it.muscleGroupId == muscleGroupId }
+
 /**
- * One chip per equipment; tapping the selected one clears the filter. The row starts on the screen
- * keyline and scrolls edge to edge; a soft fade at an edge says there are more chips that way.
+ * The filters under the search box, on one row that starts on the screen keyline and scrolls edge
+ * to edge (a soft fade at an edge says there are more chips that way):
+ * - first, "Echipament ▾" — a chip that opens a menu (one choice out of ~12, rarely changed), and
+ *   shows the choice when set, in its selected state;
+ * - after a hairline, the muscle groups — the list is grouped by them, so they're the chips one
+ *   taps: "Toate", then one per group; tapping the selected one goes back to "Toate".
+ * Chips are 32dp tall but get the 48dp touch area from Material.
  */
 @Composable
-fun EquipmentFilter(keys: List<String>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
-    if (keys.isEmpty()) return
+fun LibraryFilters(
+    muscleGroups: List<MuscleGroupChip>,
+    selectedGroup: String?,
+    onSelectGroup: (String?) -> Unit,
+    equipmentKeys: List<String>,
+    selectedEquipment: String?,
+    onSelectEquipment: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (muscleGroups.isEmpty() && equipmentKeys.isEmpty()) return
     val state = rememberLazyListState()
     LazyRow(
         state = state,
         horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        verticalAlignment = Alignment.CenterVertically,
         contentPadding = PaddingValues(horizontal = Space.screen),
         modifier = modifier
             .fillMaxWidth()
             .padding(bottom = Space.xxs)
             .edgeFade(start = state.canScrollBackward, end = state.canScrollForward),
     ) {
-        item(key = "all") {
-            FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text(Strings.allEquipment) })
+        if (equipmentKeys.isNotEmpty()) {
+            item(key = "equipment") { EquipmentChip(equipmentKeys, selectedEquipment, onSelectEquipment) }
+            item(key = "divider") {
+                Box(Modifier.padding(horizontal = Space.xxs).width(1.dp).height(Space.lg).background(Odyssey.hairline))
+            }
         }
-        items(keys, key = { it }) { key ->
+        item(key = "all-groups") {
+            FilterChip(selected = selectedGroup == null, onClick = { onSelectGroup(null) }, label = { Text(Strings.allMuscleGroups) })
+        }
+        items(muscleGroups, key = { it.id }) { group ->
             FilterChip(
-                selected = selected == key,
-                onClick = { onSelect(if (selected == key) null else key) },
-                label = { Text(Strings.equipment(key)) },
+                selected = selectedGroup == group.id,
+                onClick = { onSelectGroup(if (selectedGroup == group.id) null else group.id) },
+                label = { Text(Strings.muscleGroup(group.name)) },
             )
+        }
+    }
+}
+
+@Composable
+private fun EquipmentChip(keys: List<String>, selected: String?, onSelect: (String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val selectedName = selected?.let(Strings::equipment)
+    Box {
+        FilterChip(
+            selected = selected != null,
+            onClick = { open = true },
+            label = { Text(selectedName ?: Strings.equipmentFilter) },
+            trailingIcon = { Icon(AppIcons.ArrowDown, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+            modifier = Modifier.semantics { contentDescription = Strings.equipmentFilterLabel(selectedName) },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            (listOf<String?>(null) + keys).forEach { key ->
+                DropdownMenuItem(
+                    text = { Text(key?.let(Strings::equipment) ?: Strings.allEquipment) },
+                    // A check on the current choice, so the menu reads as a single choice.
+                    trailingIcon = if (key == selected) {
+                        { Icon(AppIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        open = false
+                        onSelect(key)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Under the filters while searching or filtering: how many exercises match, so a change is felt
+ * before scrolling (and announced politely to a screen reader).
+ */
+@Composable
+fun ResultCount(sections: List<MuscleGroupSection>, modifier: Modifier = Modifier) {
+    Text(
+        Strings.exerciseCount(sections.sumOf { it.exercises.size }),
+        style = MaterialTheme.typography.bodySmall.merge(TabularNumbers),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = Space.screen, vertical = Space.xxs)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+/**
+ * Nothing matches. Says why in words — the search ("Nimic pentru „x””) or the filters — and offers
+ * the way out: clearing the filters when there are some, otherwise creating the exercise under the
+ * searched name when the screen can ([onCreate]; the Exercises tab has its own "Exercițiu nou" button
+ * and only points to it, so the screen keeps a single bronze action).
+ */
+@Composable
+fun NoExerciseResults(
+    query: String,
+    filtered: Boolean,
+    onClearFilters: () -> Unit,
+    modifier: Modifier = Modifier,
+    onCreate: ((String) -> Unit)? = null,
+) {
+    val searched = query.isNotBlank()
+    val text = when {
+        filtered -> Strings.noResultsFiltered
+        searched && onCreate == null -> "${Strings.noResultsForQuery(query)} ${Strings.noResultsCreateHint}"
+        searched -> Strings.noResultsForQuery(query)
+        else -> Strings.noResults
+    }
+    val (label, action) = when {
+        filtered -> Strings.clearFilters to onClearFilters
+        searched && onCreate != null -> Strings.createNamed(query) to { onCreate(query.trim()) }
+        else -> null to null
+    }
+    // Scrollable, so the keyboard never pushes the action out of reach.
+    LazyColumn(modifier.fillMaxSize()) {
+        item {
+            EmptyState(text, title = Strings.noResultsTitle, actionLabel = label, onAction = action, art = AppIcons.Search)
         }
     }
 }
@@ -130,6 +256,7 @@ private fun Modifier.edgeFade(start: Boolean, end: Boolean): Modifier =
  */
 @Composable
 fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val focus = LocalFocusManager.current
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
@@ -146,6 +273,9 @@ fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifi
         shape = RoundedCornerShape(Radius.md),
         colors = searchFieldColors(),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        // Results update while typing; the keyboard's search key only puts the keyboard away,
+        // uncovering the list.
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         modifier = modifier.fillMaxWidth().padding(horizontal = Space.screen, vertical = Space.xs),
     )
 }
@@ -176,6 +306,8 @@ fun ExerciseList(
     contentPadding: PaddingValues = PaddingValues(),
     /** Hoisted so a screen can react to scrolling (e.g. shrink its floating button). */
     state: LazyListState = rememberLazyListState(),
+    /** What a tap on a row does, said to a screen reader ("Alege" in the picker, "Deschide" in the tab). */
+    clickLabel: String = Strings.openExerciseAction,
 ) {
     if (sections.isEmpty()) {
         EmptyState(Strings.noResults, modifier)
@@ -184,21 +316,24 @@ fun ExerciseList(
     LazyColumn(modifier.fillMaxSize(), state = state, contentPadding = contentPadding) {
         sections.forEach { section ->
             stickyHeader(key = "header-${section.muscleGroupId}") {
+                // The group and how many it holds ("Piept · 42"), pinned while its rows scroll under it.
                 GroupHeader(
-                    Strings.muscleGroup(section.muscleGroupName),
+                    "${Strings.muscleGroup(section.muscleGroupName)} · ${section.exercises.size}",
                     sticky = true,
                     padding = PaddingValues(horizontal = Space.screen, vertical = Space.xs),
                 )
             }
             items(section.exercises, key = { it.id }) { exercise ->
+                // At least 64dp tall (a 48dp thumbnail + Space.xs above and below), the whole row one target;
+                // in the picker the ⓘ at the end is its own 48dp target, its glyph near the keyline.
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(Space.sm),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
-                        .clickable { onExerciseClick(exercise) }
+                        .clickable(onClickLabel = clickLabel) { onExerciseClick(exercise) }
                         .padding(start = Space.md, end = if (onInfoClick == null) Space.md else Space.xxs, top = Space.xs, bottom = Space.xs),
                 ) {
-                    ExerciseThumbnail(exercise.thumbnailUrl, label = exercise.name)
+                    ExerciseThumbnail(exercise.thumbnailUrl, size = ThumbnailSize, label = exercise.name)
                     Column(Modifier.weight(1f)) {
                         Text(exercise.name, style = MaterialTheme.typography.bodyLarge)
                         val subtitle = if (exercise.custom) Strings.custom else exercise.equipment?.let(Strings::equipment)
@@ -212,7 +347,8 @@ fun ExerciseList(
                         }
                     }
                 }
-                HorizontalDivider(Modifier.padding(start = 76.dp))
+                // Under the name, not the thumbnail: row keyline + thumbnail + its gap.
+                HorizontalDivider(Modifier.padding(start = Space.md + ThumbnailSize + Space.sm), color = Odyssey.hairline)
             }
         }
     }
@@ -235,27 +371,33 @@ fun NewExerciseDialog(
         onDismissRequest = onDismiss,
         title = { Text(Strings.newExercise) },
         text = {
+            // Captions above the fields, as in the routine editor (no floating labels).
             Column {
+                FieldCaption(Strings.exerciseName, Modifier.padding(bottom = Space.xxs))
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text(Strings.exerciseName) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = Strings.exerciseName },
                 )
                 Spacer(Modifier.height(Space.sm))
+                FieldCaption(Strings.muscleGroup, Modifier.padding(bottom = Space.xxs))
                 Box {
                     OutlinedTextField(
                         value = group?.let { Strings.muscleGroup(it.name) } ?: "",
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text(Strings.muscleGroup) },
+                        placeholder = { Text(Strings.chooseMuscleGroup) },
                         trailingIcon = { Icon(AppIcons.ArrowDown, contentDescription = null) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     // A read-only field swallows taps; this layer opens the menu instead.
-                    Box(Modifier.matchParentSize().clickable { expanded = true })
+                    Box(
+                        Modifier.matchParentSize()
+                            .clickable(onClickLabel = Strings.chooseMuscleGroup) { expanded = true }
+                            .semantics { contentDescription = Strings.muscleGroup },
+                    )
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         muscleGroups.sortedBy { Strings.muscleGroup(it.name) }.forEach { mg ->
                             DropdownMenuItem(

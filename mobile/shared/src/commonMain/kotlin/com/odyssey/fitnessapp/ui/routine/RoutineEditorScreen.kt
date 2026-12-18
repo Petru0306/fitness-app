@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -65,6 +64,7 @@ import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import com.odyssey.fitnessapp.ui.components.SecondaryButton
 import com.odyssey.fitnessapp.ui.components.SectionHeader
+import com.odyssey.fitnessapp.ui.components.exerciseTitleFirstLineOffset
 import com.odyssey.fitnessapp.ui.theme.Odyssey
 import com.odyssey.fitnessapp.ui.theme.Palette
 import com.odyssey.fitnessapp.ui.theme.Space
@@ -126,16 +126,20 @@ fun RoutineEditorScreen(
                     RoutineProblem.NameTooLong -> Strings.errorRoutineNameLong
                     else -> null
                 }
-                OutlinedTextField(
-                    value = state.name,
-                    onValueChange = viewModel::onNameChange,
-                    label = { Text(Strings.routineName) },
-                    singleLine = true,
-                    isError = nameProblem != null,
-                    supportingText = nameProblem?.let { { Text(it) } },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                // Caption above, as for every field of the editor (no floating label).
+                Column {
+                    FieldCaption(Strings.routineName, Modifier.padding(bottom = Space.xxs))
+                    OutlinedTextField(
+                        value = state.name,
+                        onValueChange = viewModel::onNameChange,
+                        placeholder = { Text(Strings.routineNamePlaceholder) },
+                        singleLine = true,
+                        isError = nameProblem != null,
+                        supportingText = nameProblem?.let { { Text(it) } },
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = Strings.routineName },
+                    )
+                }
             }
             item(key = "exercises-header") {
                 SectionHeader(
@@ -251,10 +255,12 @@ private fun EditorExerciseCard(
         // inset (their glyphs end near the keyline); everything under it adds Space.sm to reach Space.md.
         Column(Modifier.padding(start = Space.md, end = Space.xxs, top = Space.xxs, bottom = Space.md)) {
             // Header: position, name (with ⓘ), then the order arrows and the menu — each 48dp.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                PositionDisc(position, inSuperset)
+            // Top-aligned: a long name wraps under itself, while the disc, ⓘ and the buttons stay
+            // centred on its first line (the disc by half the difference to a 48dp control).
+            Row(verticalAlignment = Alignment.Top) {
+                PositionDisc(position, inSuperset, Modifier.padding(top = (48.dp - DiscSize) / 2))
                 Spacer(Modifier.width(Space.sm))
-                ExerciseTitle(exercise.name, onInfo, Modifier.weight(1f).heightIn(min = 48.dp))
+                ExerciseTitle(exercise.name, onInfo, Modifier.weight(1f).padding(top = exerciseTitleFirstLineOffset()))
                 IconButton(onClick = onMoveUp, enabled = !isFirst) { Icon(AppIcons.ArrowUp, Strings.moveUp) }
                 IconButton(onClick = onMoveDown, enabled = !isLast) { Icon(AppIcons.ArrowDown, Strings.moveDown) }
                 Box {
@@ -284,15 +290,18 @@ private fun EditorExerciseCard(
             TargetFields(exercise, invalid, onChange, Modifier.padding(top = Space.xs, end = Space.sm))
             if (invalid) ProblemText(Strings.errorRoutineTarget, Modifier.padding(top = Space.xs, end = Space.sm))
             exercise.recommendation?.let { r ->
-                // A quiet fact, not a link; the one action — apply it — only when it would change something.
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Space.xs, end = Space.sm)) {
-                    Text(
-                        Strings.recommendedShort(r),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (!exercise.followsRecommendation) {
+                // A quiet fact on two set lines — the caption, then the values (sized to fit one line
+                // beside the chip) — and the one action, apply it, only when a value is outside it.
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Space.sm, end = Space.sm)) {
+                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                        FieldCaption(Strings.recommendedCaption)
+                        Text(
+                            Strings.recommendedCompact(r),
+                            style = MaterialTheme.typography.bodySmall.merge(TabularNumbers),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (exercise.departsFromRecommendation) {
                         Spacer(Modifier.width(Space.xs))
                         AssistChip(
                             onClick = onApplyRecommendation,
@@ -310,10 +319,10 @@ private fun EditorExerciseCard(
 
 /** The exercise's place in the routine, as in the session's table; bronze-edged inside a superset. */
 @Composable
-private fun PositionDisc(position: Int, inSuperset: Boolean) {
+private fun PositionDisc(position: Int, inSuperset: Boolean, modifier: Modifier = Modifier) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .size(DiscSize)
             .background(Palette.Hull, CircleShape)
             .border(BorderStroke(1.dp, if (inSuperset) Palette.Bronze else Palette.Stone), CircleShape)
@@ -361,7 +370,7 @@ private fun TargetFields(
             FieldCaption(Strings.rest, Modifier.padding(bottom = Space.xxs))
             NumberField(
                 exercise.rest, invalid, Strings.restField, Modifier.fillMaxWidth(),
-                placeholder = Strings.auto, suffix = "s", last = true,
+                placeholder = Strings.auto, suffix = Strings.restSuffix, last = true,
             ) { v -> onChange { it.copy(rest = v) } }
         }
     }
@@ -384,7 +393,8 @@ private fun NumberField(
         placeholder = placeholder?.let {
             { Text(it, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
         },
-        suffix = suffix?.let { { Text(it) } },
+        // The unit only beside a number: an empty field shows just its placeholder ("Auto", not "Auto  s").
+        suffix = suffix?.takeIf { value.isNotEmpty() }?.let { { Text(it) } },
         singleLine = true,
         isError = isError,
         textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers).copy(textAlign = TextAlign.Center),

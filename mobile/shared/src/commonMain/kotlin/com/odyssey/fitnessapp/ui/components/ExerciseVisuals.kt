@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -249,11 +251,15 @@ fun ExerciseGuideContent(name: String, guide: ExerciseGuide, modifier: Modifier 
  * tells that it opens something. The icon sits at the end of the title area — the same x on every
  * card, right before the card's own actions — instead of trailing names of different lengths.
  * Used on the cards of the routine editor and the active workout.
+ *
+ * A long name wraps; the icon stays on its first line (as the card's other controls do, see
+ * [exerciseTitleFirstLineOffset]) instead of floating in the middle of the block.
  */
 @Composable
 fun ExerciseTitle(name: String, onInfo: () -> Unit, modifier: Modifier = Modifier, subtitle: String? = null) {
+    val line = with(LocalDensity.current) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
     Row(
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button, onClickLabel = Strings.exerciseInfo, onClick = onInfo)
@@ -265,13 +271,26 @@ fun ExerciseTitle(name: String, onInfo: () -> Unit, modifier: Modifier = Modifie
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Icon(
-            AppIcons.Info,
-            contentDescription = Strings.exerciseInfo,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = Space.xs).size(20.dp),
-        )
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(start = Space.xs).height(line)) {
+            Icon(
+                AppIcons.Info,
+                contentDescription = Strings.exerciseInfo,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
+}
+
+/**
+ * How far down to place an [ExerciseTitle] in a top-aligned row of 48dp controls so that its first
+ * line is centred on theirs: half a control, minus half a line, minus the title's own padding.
+ * Follows the system font size (a bigger line needs less offset; never negative).
+ */
+@Composable
+fun exerciseTitleFirstLineOffset(control: Dp = 48.dp): Dp {
+    val line = with(LocalDensity.current) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
+    return ((control - line) / 2 - Space.xs).coerceAtLeast(0.dp)
 }
 
 /** The recommended sets × reps and rest for this kind of exercise (custom ones: from the muscle group). */

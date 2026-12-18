@@ -8,8 +8,11 @@ import com.odyssey.fitnessapp.data.repository.MuscleGroupSection
 import com.odyssey.fitnessapp.data.sync.SyncCoordinator
 import com.odyssey.fitnessapp.data.sync.SyncStatus
 import com.odyssey.fitnessapp.ui.components.ExerciseSearchIndex
+import com.odyssey.fitnessapp.ui.components.MuscleGroupChip
 import com.odyssey.fitnessapp.ui.components.equipmentKeys
 import com.odyssey.fitnessapp.ui.components.filterByEquipment
+import com.odyssey.fitnessapp.ui.components.filterByMuscleGroup
+import com.odyssey.fitnessapp.ui.components.muscleGroupChips
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +35,10 @@ class LibraryViewModel(
     /** Equipment filter (library key), null = all. */
     val equipment: StateFlow<String?> = _equipment.asStateFlow()
 
+    private val _muscleGroup = MutableStateFlow<String?>(null)
+    /** Muscle-group filter (section id), null = all. */
+    val muscleGroup: StateFlow<String?> = _muscleGroup.asStateFlow()
+
     private val library = exercises.observeLibrary()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -40,11 +47,16 @@ class LibraryViewModel(
 
     /** Always from the local database, so it works offline; null until first loaded. */
     val sections: StateFlow<List<MuscleGroupSection>?> =
-        combine(index, _query, _equipment) { idx, q, eq -> idx?.filter(q)?.filterByEquipment(eq) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        combine(index, _query, _equipment, _muscleGroup) { idx, q, eq, mg ->
+            idx?.filter(q)?.filterByMuscleGroup(mg)?.filterByEquipment(eq)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The equipment chips: what the library actually contains. */
     val equipmentKeys: StateFlow<List<String>> = library.map { it?.equipmentKeys().orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The muscle-group chips: the library's groups, in its order. Empty = an empty library. */
+    val muscleGroupChips: StateFlow<List<MuscleGroupChip>> = library.map { it?.muscleGroupChips().orEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val muscleGroups: StateFlow<List<MuscleGroup>> = exercises.observeMuscleGroups()
@@ -58,6 +70,17 @@ class LibraryViewModel(
 
     fun onEquipmentChange(value: String?) {
         _equipment.value = value
+    }
+
+    fun onMuscleGroupChange(value: String?) {
+        _muscleGroup.value = value
+    }
+
+    /** "Șterge filtrele" from the no-results state: back to the whole library (search included). */
+    fun clearFilters() {
+        _query.value = ""
+        _equipment.value = null
+        _muscleGroup.value = null
     }
 
     fun refresh() = sync.requestSync()

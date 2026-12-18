@@ -33,10 +33,13 @@ import com.odyssey.fitnessapp.data.sync.SyncStatus
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.EmptyState
-import com.odyssey.fitnessapp.ui.components.EquipmentFilter
 import com.odyssey.fitnessapp.ui.components.ExerciseList
+import com.odyssey.fitnessapp.ui.components.LibraryFilters
 import com.odyssey.fitnessapp.ui.components.Loading
+import com.odyssey.fitnessapp.ui.components.MuscleGroupChip
 import com.odyssey.fitnessapp.ui.components.NewExerciseDialog
+import com.odyssey.fitnessapp.ui.components.NoExerciseResults
+import com.odyssey.fitnessapp.ui.components.ResultCount
 import com.odyssey.fitnessapp.ui.components.SearchField
 import com.odyssey.fitnessapp.ui.components.SyncBanner
 
@@ -48,12 +51,18 @@ fun LibraryScreen(viewModel: LibraryViewModel, onExerciseClick: (String) -> Unit
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
     val equipmentKeys by viewModel.equipmentKeys.collectAsStateWithLifecycle()
     val equipment by viewModel.equipment.collectAsStateWithLifecycle()
+    val groupChips by viewModel.muscleGroupChips.collectAsStateWithLifecycle()
+    val group by viewModel.muscleGroup.collectAsStateWithLifecycle()
     LibraryContent(
         sections = sections,
         query = query,
         equipmentKeys = equipmentKeys,
         equipment = equipment,
         onEquipmentChange = viewModel::onEquipmentChange,
+        groupChips = groupChips,
+        group = group,
+        onGroupChange = viewModel::onMuscleGroupChange,
+        onClearFilters = viewModel::clearFilters,
         muscleGroups = muscleGroups,
         syncStatus = syncStatus,
         onQueryChange = viewModel::onQueryChange,
@@ -71,6 +80,10 @@ fun LibraryContent(
     equipmentKeys: List<String>,
     equipment: String?,
     onEquipmentChange: (String?) -> Unit,
+    groupChips: List<MuscleGroupChip>,
+    group: String?,
+    onGroupChange: (String?) -> Unit,
+    onClearFilters: () -> Unit,
     muscleGroups: List<MuscleGroup>,
     syncStatus: SyncStatus,
     onQueryChange: (String) -> Unit,
@@ -80,6 +93,8 @@ fun LibraryContent(
 ) {
     var creating by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    // A new search or filter starts at the top of its results, not mid-list where the last one was.
+    LaunchedEffect(query, group, equipment) { listState.scrollToItem(0) }
     // The button shows its label at the top and while scrolling back up; scrolling down through the
     // list it shrinks to the "+" alone, so it covers less of the rows being read.
     var fabExpanded by remember { mutableStateOf(true) }
@@ -120,20 +135,29 @@ fun LibraryContent(
                 SyncBanner(syncStatus, onRetry = onRefresh)
                 when {
                     sections == null -> Loading()
-                    sections.isEmpty() && query.isBlank() && equipment == null ->
+                    // Nothing synced yet (empty with nothing narrowing it): no search or filters to offer, just why.
+                    sections.isEmpty() && query.isBlank() && group == null && equipment == null ->
                         // Scrollable, so pull-to-refresh also works on the empty state.
                         LazyColumn(Modifier.fillMaxSize()) { item { EmptyState(Strings.emptyLibrary) } }
                     else -> {
                         SearchField(query, onQueryChange)
-                        EquipmentFilter(equipmentKeys, equipment, onEquipmentChange)
-                        // Room at the end so the "Exercițiu nou" button (56 + its 16 margin) never covers
-                        // the last exercise: it scrolls clear with a section's breathing room to spare.
-                        ExerciseList(
-                            sections,
-                            onExerciseClick,
-                            contentPadding = PaddingValues(bottom = Space.xxl * 2),
-                            state = listState,
-                        )
+                        LibraryFilters(groupChips, group, onGroupChange, equipmentKeys, equipment, onEquipmentChange)
+                        val filtered = group != null || equipment != null
+                        if (sections.isEmpty()) {
+                            // The way out is clearing the filters; creating is the "Exercițiu nou"
+                            // button, which the text points to (one bronze action on the screen).
+                            NoExerciseResults(query = query, filtered = filtered, onClearFilters = onClearFilters)
+                        } else {
+                            if (filtered || query.isNotBlank()) ResultCount(sections)
+                            // Room at the end so the "Exercițiu nou" button (56 + its 16 margin) never covers
+                            // the last exercise: it scrolls clear with a section's breathing room to spare.
+                            ExerciseList(
+                                sections,
+                                onExerciseClick,
+                                contentPadding = PaddingValues(bottom = Space.xxl * 2),
+                                state = listState,
+                            )
+                        }
                     }
                 }
             }

@@ -9,7 +9,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/** The routine editor card: "Aplică" (shown only when it would change something) and the superset link. */
+/** The routine editor card: "Aplică" (shown only when a value is outside the recommendation) and the superset link. */
 class RoutineEditorCardTest {
     /** 3–5 sets × 5–8 reps, ~3:00 rest: a heavy compound lift. */
     private val heavy = Recommendation(setsMin = 3, setsMax = 5, repsMin = 5, repsMax = 8, restSeconds = 180)
@@ -18,29 +18,47 @@ class RoutineEditorCardTest {
         EditorExercise(id, "ex-$id", "Squat", sets, repsMin, reps, rest, linkedToNext = false, recommendation = r)
 
     @Test
-    fun followsTheRecommendationOnlyWithItsRangeAndAutomaticRest() {
-        assertTrue(card("3", "5", "8").followsRecommendation)
-        assertTrue(card("5", "5", "8").followsRecommendation, "any number of sets inside the range")
-        assertFalse(card("2", "5", "8").followsRecommendation, "too few sets")
-        assertFalse(card("3", "6", "8").followsRecommendation, "another rep range")
-        assertFalse(card("3", "5", "8", rest = "120").followsRecommendation, "a fixed rest")
-        assertFalse(card("", "5", "8").followsRecommendation, "a field being edited")
-        assertTrue(card("1", "", "1", r = null).followsRecommendation, "nothing to apply without a recommendation")
+    fun valuesInsideTheRecommendationDontOfferToApplyIt() {
+        assertFalse(card("3", "5", "8").departsFromRecommendation, "exactly the recommendation")
+        assertFalse(card("3", "6", "8").departsFromRecommendation, "Squat 3 × 6–8 against 3–5 × 5–8: inside")
+        assertFalse(card("5", "5", "7").departsFromRecommendation, "any sets and a narrower range inside")
+        assertFalse(card("3", "6", "6").departsFromRecommendation, "a single target inside the range")
+        assertFalse(card("3", "5", "8", rest = "150").departsFromRecommendation, "a fixed rest 30 s off ~3:00")
+        assertFalse(card("3", "5", "8", rest = "210").departsFromRecommendation)
+    }
+
+    @Test
+    fun anyValueOutsideTheRecommendationOffersToApplyIt() {
+        assertTrue(card("2", "5", "8").departsFromRecommendation, "too few sets")
+        assertTrue(card("6", "5", "8").departsFromRecommendation, "too many sets")
+        assertTrue(card("3", "8", "10").departsFromRecommendation, "RDL 3 × 8–10 against 5–8: the top is above")
+        assertTrue(card("3", "4", "8").departsFromRecommendation, "the bottom is below")
+        assertTrue(card("3", "5", "8", rest = "120").departsFromRecommendation, "a fixed rest a minute short")
+        assertTrue(card("3", "5", "8", rest = "211").departsFromRecommendation, "just past the tolerance")
+    }
+
+    @Test
+    fun fieldsBeingTypedAndCardsWithoutARecommendationDontOfferIt() {
+        assertFalse(card("", "5", "8").departsFromRecommendation, "sets being typed")
+        assertFalse(card("3", "5", "").departsFromRecommendation, "the top being typed")
+        assertFalse(card("1", "", "1", r = null).departsFromRecommendation, "nothing to apply without a recommendation")
     }
 
     @Test
     fun anEmptyMinimumIsASingleTarget() {
         val single = heavy.copy(repsMin = 10, repsMax = 10)
-        assertTrue(card("3", "", "10", r = single).followsRecommendation)
-        assertTrue(card("3", "10", "10", r = single).followsRecommendation)
-        assertFalse(card("3", "", "8").followsRecommendation, "8 alone isn't 5–8")
+        assertFalse(card("3", "", "10", r = single).departsFromRecommendation)
+        assertFalse(card("3", "10", "10", r = single).departsFromRecommendation)
+        assertFalse(card("3", "", "8").departsFromRecommendation, "8 alone is inside 5–8")
+        assertTrue(card("3", "", "12").departsFromRecommendation, "12 alone isn't")
+        assertTrue(card("3", "", "12", r = single).departsFromRecommendation, "nor is it 10")
     }
 
     @Test
     fun applyingTakesTheRangeAndAutoRestAndKeepsSetsAlreadyInRange() {
         val applied = card("4", "6", "10", rest = "90").withRecommendation()
         assertEquals(listOf("4", "5", "8", ""), listOf(applied.sets, applied.repsMin, applied.reps, applied.rest))
-        assertTrue(applied.followsRecommendation)
+        assertFalse(applied.departsFromRecommendation)
 
         assertEquals("4", card("2", "6", "10").withRecommendation().sets, "out of range: the routine default, the middle")
         assertEquals("", card("3", "6", "8", r = heavy.copy(repsMin = 12, repsMax = 12)).withRecommendation().repsMin, "single target")

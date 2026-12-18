@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * Numbers are kept as typed text, so a field can be empty while it is being edited.
@@ -34,17 +35,25 @@ data class EditorExercise(
     val recommendation: Recommendation? = null,
 ) {
     /**
-     * Whether the card already follows the recommendation: sets within its range, the same rep
-     * range (an empty minimum = a single target, so it matches a single-target recommendation) and
-     * automatic rest. True when there is no recommendation (nothing to apply).
+     * Whether a value on the card is outside the recommendation, so "Aplică" would mean something:
+     * sets outside its range, a rep range not inside the recommended one (an empty minimum = a
+     * single target: 8 alone is inside 5–8), or a fixed rest more than [REST_TOLERANCE_SECONDS] away
+     * from the recommended one (automatic rest is always fine). 3 × 6–8 against 3–5 × 5–8 is inside.
+     *
+     * A field being typed (empty or not a number) doesn't count: the chip doesn't flicker while
+     * editing, and an unusable value is the save validation's to report. False without a recommendation.
      */
-    val followsRecommendation: Boolean
+    val departsFromRecommendation: Boolean
         get() {
-            val r = recommendation ?: return true
+            val r = recommendation ?: return false
             val sets = sets.toIntOrNull()
             val max = reps.toIntOrNull()
-            val min = repsMin.toIntOrNull() ?: max.takeIf { repsMin.isBlank() }
-            return sets != null && r.setsInRange(sets) && min == r.repsMin && max == r.repsMax && rest.isBlank()
+            val min = if (repsMin.isBlank()) max else repsMin.toIntOrNull()
+            val rest = rest.toIntOrNull()
+            return (sets != null && !r.setsInRange(sets)) ||
+                (min != null && min < r.repsMin) ||
+                (max != null && max > r.repsMax) ||
+                (rest != null && abs(rest - r.restSeconds) > REST_TOLERANCE_SECONDS)
         }
 
     /**
@@ -61,6 +70,11 @@ data class EditorExercise(
             reps = r.repsMax.toString(),
             rest = "",
         )
+    }
+
+    companion object {
+        /** A fixed rest this close to the recommended one counts as following it (2:30 or 3:30 for ~3:00). */
+        const val REST_TOLERANCE_SECONDS = 30
     }
 }
 
