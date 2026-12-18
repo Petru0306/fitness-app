@@ -328,6 +328,16 @@ private fun SummaryCard(log: DayLog, onEditGoals: () -> Unit) {
 }
 
 /**
+ * The line under "din X kcal": what is left, or how far over. Nothing while the day is still empty
+ * (0 kcal shown): "mai ai 2800" right under "din 2800 kcal" would say the same thing twice.
+ */
+internal fun sunArcRemark(eatenX100: Long, goalKcal: Int): String? {
+    if (formatWhole(eatenX100) == "0") return null
+    val left = goalKcal * 100L - eatenX100
+    return if (left >= 0) Strings.caloriesLeft(formatWhole(left)) else Strings.caloriesOver(formatWhole(-left))
+}
+
+/**
  * The day's calories as the sun's course: it rises on the left and sets at the right end of the arc
  * when you reach the target. It never leaves the arc: past the target it stays set, and the course
  * and the sun turn red, with a soft glow around the sun. The numbers sit under it.
@@ -344,7 +354,6 @@ internal fun SunArc(eatenX100: Long, goalKcal: Int, modifier: Modifier = Modifie
     val track = Palette.Rope
     val path = lerp(Palette.Bronze, Palette.Blood, overness)
     val sun = lerp(Palette.BronzeLight, Palette.Blood, overness)
-    val left = goalKcal * 100L - eatenX100
     Box(modifier.aspectRatio(2.1f), contentAlignment = Alignment.BottomCenter) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 8.dp.toPx()
@@ -394,12 +403,14 @@ internal fun SunArc(eatenX100: Long, goalKcal: Int, modifier: Modifier = Modifie
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(Space.xxs))
-            Text(
-                if (left >= 0) Strings.caloriesLeft(formatWhole(left)) else Strings.caloriesOver(formatWhole(-left)),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            )
+            sunArcRemark(eatenX100, goalKcal)?.let { remark ->
+                Spacer(Modifier.height(Space.xxs))
+                Text(
+                    remark,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
 }
@@ -480,7 +491,7 @@ private fun MealCard(
                     modifier = Modifier.fillMaxWidth().clickable { onEdit(entry) }.padding(horizontal = Space.md, vertical = Space.xs),
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(entry.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(displayFoodName(entry.name), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             listOfNotNull(entry.brand, "${formatGrams(entry.gramsX100)} g").joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,

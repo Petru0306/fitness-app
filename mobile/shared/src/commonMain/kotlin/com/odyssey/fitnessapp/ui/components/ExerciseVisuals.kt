@@ -62,20 +62,52 @@ import kotlinx.coroutines.delay
 private const val FRAME_ASPECT = 3f / 2f
 private const val HOLD_MILLIS = 900L
 private const val FADE_MILLIS = 450
+private const val SLOW_LOAD_MILLIS = 6_000L
+
+/** How far one picture of the exercise got. */
+private enum class FrameLoad { LOADING, READY, FAILED }
+
+private fun AsyncImagePainter.State.toFrameLoad(): FrameLoad = when (this) {
+    is AsyncImagePainter.State.Success -> FrameLoad.READY
+    is AsyncImagePainter.State.Error -> FrameLoad.FAILED
+    else -> FrameLoad.LOADING
+}
 
 /**
  * The exercise "animation": its start and end photos (same camera, same framing) shown one after
  * the other with a crossfade, in a loop. Both frames stay composed and only the second one's alpha
  * changes, so nothing is reloaded or re-laid out per cycle. Tap to pause / resume.
  *
- * One frame is shown still; no frames (custom exercise) shows a placeholder.
+ * It only counts as an animation (tap target + pause button) once both frames are actually on
+ * screen. Underneath lies the small [thumbnailUrl]: when the frames can't load (offline, never
+ * downloaded) but the list already cached it, it stays as a still picture. With neither, the box
+ * says so with the exercise glyph instead of staying an empty grey card. One frame is shown still;
+ * no frames (custom exercise) shows the glyph alone.
  */
 @Composable
-fun ExerciseAnimation(frameUrls: List<String>, contentDescription: String?, modifier: Modifier = Modifier) {
+fun ExerciseAnimation(
+    frameUrls: List<String>,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    thumbnailUrl: String? = null,
+) {
     var playing by rememberSaveable { mutableStateOf(true) }
-    var failed by remember(frameUrls) { mutableStateOf(false) }
+    var first by remember(frameUrls) { mutableStateOf(FrameLoad.LOADING) }
+    var last by remember(frameUrls) { mutableStateOf(FrameLoad.LOADING) }
+    var thumbnail by remember(thumbnailUrl) {
+        mutableStateOf(if (thumbnailUrl == null) FrameLoad.FAILED else FrameLoad.LOADING)
+    }
     val second = remember(frameUrls) { Animatable(0f) }
-    val animated = frameUrls.size > 1 && !failed
+    val animated = frameUrls.size > 1 && first == FrameLoad.READY && last == FrameLoad.READY
+    // A network that hangs instead of failing (Wi-Fi without internet) would otherwise leave an empty box.
+    var slow by remember(frameUrls) { mutableStateOf(false) }
+    LaunchedEffect(frameUrls) {
+        delay(SLOW_LOAD_MILLIS)
+        slow = true
+    }
+    // Nothing to look at: the frames failed (or are stuck) and there is no cached still on screen either.
+    val unavailable = frameUrls.isNotEmpty() && first != FrameLoad.READY && thumbnail != FrameLoad.READY &&
+        (first == FrameLoad.FAILED || slow)
 
     LaunchedEffect(frameUrls, playing, animated) {
         if (!animated || !playing) return@LaunchedEffect
@@ -110,11 +142,21 @@ fun ExerciseAnimation(frameUrls: List<String>, contentDescription: String?, modi
                 modifier = Modifier.size(48.dp))
             return@Box
         }
+        // The cached still goes first, so the frames cover it as soon as they arrive (same 3:2 framing).
+        if (thumbnailUrl != null && first != FrameLoad.READY) {
+            AsyncImage(
+                model = thumbnailUrl,
+                contentDescription = if (first == FrameLoad.FAILED) contentDescription else null,
+                contentScale = ContentScale.Fit,
+                onState = { thumbnail = it.toFrameLoad() },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         AsyncImage(
             model = frameUrls[0],
             contentDescription = contentDescription,
             contentScale = ContentScale.Fit,
-            onState = { failed = it is AsyncImagePainter.State.Error },
+            onState = { first = it.toFrameLoad() },
             modifier = Modifier.fillMaxSize(),
         )
         if (frameUrls.size > 1) {
@@ -122,11 +164,16 @@ fun ExerciseAnimation(frameUrls: List<String>, contentDescription: String?, modi
                 model = frameUrls[1],
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = second.value },
+                onState = { last = it.toFrameLoad() },
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (animated) second.value else 0f },
             )
         }
-        if (failed) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(Space.lg)) {
+        if (unavailable) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Space.xs),
+                modifier = Modifier.padding(Space.lg),
+            ) {
                 Icon(AppIcons.Fitness, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(40.dp))
                 Text(Strings.mediaUnavailable, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
@@ -202,7 +249,7 @@ fun PrefetchImages(urls: List<String>) {
 @Composable
 fun ExerciseGuideContent(name: String, guide: ExerciseGuide, modifier: Modifier = Modifier) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.sm), modifier = modifier.fillMaxWidth()) {
-        ExerciseAnimation(guide.frameUrls, contentDescription = name)
+        ExerciseAnimation(guide.frameUrls, contentDescription = name, thumbnailUrl = guide.thumbnailUrl)
 
         val tags = listOfNotNull(
             guide.equipment?.let(Strings::equipment),

@@ -416,6 +416,12 @@ object Strings {
     const val quantity = "Cantitate"
     const val grams = "g"
     const val servings = "porții"
+    const val halfServing = "½ porție"
+    const val oneServing = "1 porție"
+    const val twoServings = "2 porții"
+    fun gramsAmount(grams: String) = "$grams g"
+    /** A remembered quantity and what it holds: "144 g · 403 kcal". */
+    fun gramsKcal(grams: String, kcal: String) = "$grams g · $kcal kcal"
     const val quantityInvalid = "Cantitate între 0,01 și 5000 g (maxim 2 zecimale)."
     fun mealName(meal: Meal) = when (meal) {
         Meal.BREAKFAST -> "Mic dejun"
@@ -877,7 +883,7 @@ object Strings {
     const val secondaryMuscles = "Mușchi secundari"
     const val recordsAndHistory = "Recorduri și istoric"
     const val noGuide = "Exercițiu propriu: nu are imagini sau instrucțiuni."
-    const val mediaUnavailable = "Imaginea nu se poate încărca acum (fără conexiune?)"
+    const val mediaUnavailable = "Animația nu e disponibilă offline"
     const val playAnimation = "Pornește animația"
     const val pauseAnimation = "Oprește animația"
     const val allEquipment = "Tot echipamentul"

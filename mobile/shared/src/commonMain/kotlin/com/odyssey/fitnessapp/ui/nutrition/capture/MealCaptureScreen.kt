@@ -105,6 +105,7 @@ import com.odyssey.fitnessapp.ui.components.SecondaryButton
 import com.odyssey.fitnessapp.ui.components.SkeletonLine
 import com.odyssey.fitnessapp.ui.components.rememberHaptics
 import com.odyssey.fitnessapp.ui.nutrition.QuantityDialog
+import com.odyssey.fitnessapp.ui.nutrition.displayFoodName
 import com.odyssey.fitnessapp.ui.nutrition.formatGrams
 import com.odyssey.fitnessapp.ui.platform.CameraController
 import com.odyssey.fitnessapp.ui.platform.CameraMode
@@ -884,7 +885,7 @@ private fun EstimateRow(item: ScanItem, onToggle: () -> Unit, onEdit: () -> Unit
                 }
             }
             Column(Modifier.weight(1f)) {
-                Text(item.food.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(displayFoodName(item.food.name), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     "${formatGrams(item.food.gramsX100)} g · " +
                         Strings.macroLine(formatWhole(portion.proteinX100), formatWhole(portion.carbsX100), formatWhole(portion.fatX100)),

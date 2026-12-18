@@ -17,6 +17,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import com.odyssey.fitnessapp.ui.components.FieldCaption
 import com.odyssey.fitnessapp.ui.components.OdysseyFilterChip
+import com.odyssey.fitnessapp.ui.components.OdysseySegmented
+import com.odyssey.fitnessapp.ui.components.PrimaryButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.window.DialogProperties
 import com.odyssey.fitnessapp.ui.theme.TabularNumbers
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -25,9 +36,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,14 +62,34 @@ internal fun servingsToGrams(servingsX100: Long, servingGramsX100: Long): Long =
     (servingsX100 * servingGramsX100 * 2 + 100) / 200
 
 /**
+ * Draws the unit right after the typed number ("126 g"), so the two stay together in the centre
+ * of the field instead of the unit sitting alone at its right edge (a field suffix). The caret
+ * can't go into the unit; nothing is added to the text itself.
+ */
+private data class UnitAfterNumber(val unit: String, val color: Color) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        if (text.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
+        val length = text.length
+        val shown = buildAnnotatedString {
+            append(text)
+            withStyle(SpanStyle(color = color)) { append(" $unit") }
+        }
+        return TransformedText(shown, object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int = offset
+            override fun transformedToOriginal(offset: Int): Int = offset.coerceAtMost(length)
+        })
+    }
+}
+
+/**
  * How much of a food, in which meal. Shows what that amount contains as it is typed; quantities
  * can be entered in grams or, when the food defines one, in servings.
  *
  * One reading line, each part with its caption above (no floating labels): "Măsor în" (grams or
- * servings, only when the food has a serving), "Cantitate" (big centred number, the unit beside
- * it only once there is a number), "Conține" (kcal and macros, live), "Masa" (the four meals as
- * chips — all visible, one tap). The buttons: "Șterge" (when editing) alone on the left, in red,
- * away from "Anulează" and the action on the right.
+ * servings, only when the food has a serving), "Cantitate" (big centred number with its unit
+ * beside it, then one-tap amounts — half / one serving, 100 g), "Conține" (kcal and macros, live),
+ * "Masa" (the four meals as one segmented line). The buttons: "Șterge" (when editing) alone on
+ * the left, in red; "Anulează" as text and the action as the filled bronze button on the right.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -92,11 +120,18 @@ fun QuantityDialog(
     // An empty field is being typed, not wrong: the action waits, without a red message.
     val showError = !valid && text.isNotBlank()
 
+    val quick = remember(servingGramsX100) { quickAmounts(servingGramsX100) }
+    val unitColor = MaterialTheme.colorScheme.onSurfaceVariant
+
     AlertDialog(
         onDismissRequest = onDismiss,
+        // Wider than the platform's default dialog (still inset from the screen edge), so the four
+        // meals fit on one line and the field has room for the number.
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.padding(horizontal = Space.screen),
         title = {
             Column {
-                Text(title)
+                Text(displayFoodName(title))
                 subtitle?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -106,28 +141,22 @@ fun QuantityDialog(
             Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
                 if (servingGramsX100 != null) Column {
                     FieldCaption(Strings.quantityUnit, Modifier.padding(bottom = Space.xxs))
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        SegmentedButton(
-                            selected = !inServings,
-                            onClick = {
-                                if (inServings) {
+                    OdysseySegmented(
+                        options = listOf(Strings.grams, servingLabel?.takeIf { it.isNotBlank() } ?: Strings.servings),
+                        selectedIndex = if (inServings) 1 else 0,
+                        onSelect = { index ->
+                            when {
+                                index == 0 && inServings -> {
                                     grams?.let { text = formatGrams(it) }
                                     inServings = false
                                 }
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(0, 2),
-                        ) { Text(Strings.grams) }
-                        SegmentedButton(
-                            selected = inServings,
-                            onClick = {
-                                if (!inServings) {
+                                index == 1 && !inServings -> {
                                     text = "1"
                                     inServings = true
                                 }
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(1, 2),
-                        ) { Text(servingLabel?.takeIf { it.isNotBlank() } ?: Strings.servings) }
-                    }
+                            }
+                        },
+                    )
                 }
                 Column {
                     FieldCaption(Strings.quantity, Modifier.padding(bottom = Space.xxs))
@@ -135,9 +164,7 @@ fun QuantityDialog(
                         value = text,
                         onValueChange = { text = it },
                         textStyle = MaterialTheme.typography.titleMedium.merge(TabularNumbers).copy(textAlign = TextAlign.Center),
-                        suffix = if (text.isBlank()) null else {
-                            { Text(if (inServings) Strings.servings else Strings.grams) }
-                        },
+                        visualTransformation = UnitAfterNumber(if (inServings) Strings.servings else Strings.grams, unitColor),
                         isError = showError,
                         supportingText = when {
                             showError -> { { Text(Strings.quantityInvalid) } }
@@ -148,6 +175,24 @@ fun QuantityDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = Strings.quantity },
                     )
+                    // One tap instead of typing; the one matching the field lights up.
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                        quick.forEach { q ->
+                            OdysseyFilterChip(
+                                selected = valid && grams == q.gramsX100,
+                                onClick = {
+                                    if (inServings && q.servingsX100 != null) {
+                                        text = formatHundredths(q.servingsX100)
+                                    } else {
+                                        inServings = false
+                                        text = formatGrams(q.gramsX100)
+                                    }
+                                },
+                                label = q.label,
+                                showCheck = false,
+                            )
+                        }
+                    }
                 }
                 // Space kept while the number is being typed, so the meal chips below don't jump.
                 Column(Modifier.heightIn(min = Space.xxl).semantics(mergeDescendants = true) {}) {
@@ -169,22 +214,26 @@ fun QuantityDialog(
                 }
                 Column {
                     FieldCaption(Strings.meal, Modifier.padding(bottom = Space.xxs))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                        Meal.entries.forEach { m ->
-                            OdysseyFilterChip(selected = m == meal, onClick = { meal = m }, label = Strings.mealName(m))
-                        }
-                    }
+                    OdysseySegmented(
+                        options = Meal.entries.map(Strings::mealName),
+                        selectedIndex = meal.ordinal,
+                        onSelect = { meal = Meal.entries[it] },
+                    )
                 }
             }
         },
         confirmButton = {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 if (onDelete != null) {
                     TextButton(onClick = onDelete) { Text(Strings.delete, color = MaterialTheme.colorScheme.error) }
                 }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text(Strings.cancel) }
-                TextButton(onClick = { grams?.let { onConfirm(meal, it) } }, enabled = valid) { Text(confirmLabel) }
+                PrimaryButton(confirmLabel, { grams?.let { onConfirm(meal, it) } }, modifier = Modifier, enabled = valid)
             }
         },
     )

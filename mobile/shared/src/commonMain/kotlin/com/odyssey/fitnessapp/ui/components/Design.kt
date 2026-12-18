@@ -11,6 +11,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -405,6 +413,66 @@ fun OdysseyFilterChip(
         ),
         modifier = modifier,
     )
+}
+
+/**
+ * A single choice among a few short options, all on one line across the full width (unit, meal):
+ * equal segments in a Stone outline, the chosen one in the chip's bronze (dim fill, bronze edge,
+ * bronze semibold text). No check mark, so four labels fit a dialog; a label that still doesn't fit
+ * (large system font) shrinks a step at a time instead of wrapping. 48dp tall; announced as radios.
+ */
+@Composable
+fun OdysseySegmented(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val outer = RoundedCornerShape(Radius.sm)
+    val label = MaterialTheme.typography.labelLarge
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(outer)
+            .border(1.dp, Palette.Stone, outer)
+            .selectableGroup(),
+    ) {
+        options.forEachIndexed { index, option ->
+            val selected = index == selectedIndex
+            if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Palette.Stone))
+            val shape = RoundedCornerShape(
+                topStart = if (index == 0) Radius.sm else 0.dp,
+                bottomStart = if (index == 0) Radius.sm else 0.dp,
+                topEnd = if (index == options.lastIndex) Radius.sm else 0.dp,
+                bottomEnd = if (index == options.lastIndex) Radius.sm else 0.dp,
+            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .then(
+                        if (selected) Modifier.background(Palette.BronzeShadow, shape).border(1.dp, Palette.Bronze, shape)
+                        else Modifier,
+                    )
+                    .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(index) })
+                    .padding(horizontal = Space.xxs),
+            ) {
+                BasicText(
+                    option,
+                    style = label.copy(
+                        color = if (selected) Palette.Bronze else Palette.Mist,
+                        fontWeight = if (selected) FontWeight.SemiBold else label.fontWeight,
+                        textAlign = TextAlign.Center,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = label.fontSize, stepSize = 0.5.sp),
+                )
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------- states

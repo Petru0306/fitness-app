@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -33,8 +31,8 @@ import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import com.odyssey.fitnessapp.ui.components.OdysseyFilterChip
 import com.odyssey.fitnessapp.ui.components.StatusStrip
 import com.odyssey.fitnessapp.ui.components.searchFieldColors
-import com.odyssey.fitnessapp.ui.components.GroupHeader
 import com.odyssey.fitnessapp.ui.components.SectionLabel
+import com.odyssey.fitnessapp.ui.theme.TabularNumbers
 import com.odyssey.fitnessapp.ui.components.rememberHaptics
 import com.odyssey.fitnessapp.ui.nutrition.capture.CaptureStart
 import com.odyssey.fitnessapp.ui.nutrition.capture.ViewfinderCorners
@@ -84,7 +82,6 @@ import com.odyssey.fitnessapp.data.repository.NutritionRepository
 import com.odyssey.fitnessapp.data.repository.RecentFood
 import com.odyssey.fitnessapp.data.sync.SyncCoordinator
 import com.odyssey.fitnessapp.domain.Meal
-import com.odyssey.fitnessapp.domain.formatWhole
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.BackButton
@@ -201,10 +198,12 @@ fun FoodSearchScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(Strings.addTo(meal), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                // The meal is not in the title: the chips under it are where it is seen and changed,
+                // and "Adaugă la mic dejun" right above a selected "Mic dejun" said it twice.
+                title = { Text(Strings.addFood, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
-                    // Named, not a bare "+": next to "Adaugă la …" a lone plus read as "add this meal".
+                    // Named, not a bare "+": next to "Adaugă aliment" a lone plus read as "add this meal".
                     // The app bar's 4dp action inset + the button's 12dp padding put the label on the keyline.
                     TextButton(onClick = onNewFood) {
                         Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -418,9 +417,12 @@ private fun CaptureTile(
 
 private const val DEFAULT_GRAMS = 100_00L
 
+/** "RECENTE", "ALIMENTELE MELE": the same label as "SAU CAUTĂ" above the field, on the screen's edge. */
 private fun LazyListScope.section(title: String, visible: Boolean) {
     if (!visible) return
-    item(key = "section-$title") { GroupHeader(title) }
+    item(key = "section-$title") {
+        SectionLabel(title, Modifier.padding(horizontal = Space.screen).padding(top = Space.md, bottom = Space.xxs))
+    }
 }
 
 @Composable
@@ -430,15 +432,10 @@ private fun FoodRow(food: FoodItem, grams: Long? = null, onClick: () -> Unit, on
         modifier = Modifier.fillMaxWidth().clickable(onClickLabel = Strings.add, onClick = onClick).padding(start = Space.md, end = Space.xxs, top = Space.xs, bottom = Space.xs),
     ) {
         Column(Modifier.weight(1f).padding(end = Space.xs)) {
-            Text(food.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val details = listOfNotNull(
-                food.brand,
-                grams?.let { "${formatGrams(it)} g" },
-                Strings.per100(formatWhole(food.nutrients.kcalX100)),
-            )
+            Text(displayFoodName(food.name), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                details.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
+                foodRowDetails(food.brand, food.nutrients, grams),
+                style = MaterialTheme.typography.bodySmall.merge(TabularNumbers),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -453,7 +450,7 @@ private fun FoodRow(food: FoodItem, grams: Long? = null, onClick: () -> Unit, on
             }
         }
         IconButton(onClick = onClick) {
-            Icon(AppIcons.Add, contentDescription = Strings.add + " " + food.name, tint = Palette.Bronze)
+            Icon(AppIcons.Add, contentDescription = Strings.add + " " + displayFoodName(food.name), tint = Palette.Bronze)
         }
     }
 }

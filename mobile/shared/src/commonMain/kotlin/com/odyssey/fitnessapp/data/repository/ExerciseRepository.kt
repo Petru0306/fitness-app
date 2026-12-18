@@ -57,7 +57,8 @@ data class ExerciseDetail(
 /**
  * How-to content of a library exercise. Keys (equipment, level, category, mechanic, force,
  * muscles) are English identifiers translated in the UI. [frameUrls]: start and end position,
- * shown alternately as an animation.
+ * shown alternately as an animation; [thumbnailUrl]: the small still picture, shown in their place
+ * when they can't load (offline, before they were downloaded) but it is already in the cache.
  */
 data class ExerciseGuide(
     val equipment: String?,
@@ -69,6 +70,7 @@ data class ExerciseGuide(
     val secondaryMuscles: List<String>,
     val instructions: List<String>,
     val frameUrls: List<String>,
+    val thumbnailUrl: String? = null,
 )
 
 class ExerciseRepository(
@@ -119,6 +121,7 @@ class ExerciseRepository(
                     secondaryMuscles = it.secondary_muscles,
                     instructions = it.instructions,
                     frameUrls = it.media_frames.map(media::url),
+                    thumbnailUrl = it.media_thumbnail?.let(media::url),
                 ).takeIf { guide -> guide.hasContent() },
                 profile = ExerciseProfile(it.category, it.mechanic, it.equipment, it.primary_muscles, it.muscle_group_name),
             )
