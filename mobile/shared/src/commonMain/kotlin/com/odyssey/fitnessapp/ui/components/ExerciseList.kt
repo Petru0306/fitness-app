@@ -256,8 +256,7 @@ fun ResultCount(sections: List<MuscleGroupSection>, onClearFilters: () -> Unit, 
 /**
  * Nothing matches. Says why in words — the search ("Nimic pentru „x””) or the filters — and offers
  * the way out: clearing the filters when there are some, otherwise creating the exercise under the
- * searched name when the screen can ([onCreate]; the Exercises tab has its own "Exercițiu nou" button
- * and only points to it, so the screen keeps a single bronze action).
+ * searched name when the screen can ([onCreate]).
  */
 @Composable
 fun NoExerciseResults(
@@ -270,7 +269,6 @@ fun NoExerciseResults(
     val searched = query.isNotBlank()
     val text = when {
         filtered -> Strings.noResultsFiltered
-        searched && onCreate == null -> "${Strings.noResultsForQuery(query)} ${Strings.noResultsCreateHint}"
         searched -> Strings.noResultsForQuery(query)
         else -> Strings.noResults
     }
@@ -361,7 +359,7 @@ fun ExerciseList(
     /** When set (e.g. in the picker, where a tap selects), each row gets an info button. */
     onInfoClick: ((LibraryExercise) -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(),
-    /** Hoisted so a screen can react to scrolling (e.g. shrink its floating button). */
+    /** Hoisted so a screen can send it back to the top on a new search or filter. */
     state: LazyListState = rememberLazyListState(),
     /** What a tap on a row does, said to a screen reader ("Alege" in the picker, "Deschide" in the tab). */
     clickLabel: String = Strings.openExerciseAction,
@@ -482,8 +480,11 @@ fun NewExerciseDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { group?.let { onCreate(name.trim(), it.id) } }, enabled = valid) { Text(Strings.save) }
+            EditDialogButtons(
+                onSave = { group?.let { onCreate(name.trim(), it.id) } },
+                onDismiss = onDismiss,
+                saveEnabled = valid,
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.cancel) } },
     )
 }

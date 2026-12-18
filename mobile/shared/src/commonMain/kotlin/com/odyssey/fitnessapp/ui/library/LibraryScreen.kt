@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -21,19 +19,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import com.odyssey.fitnessapp.ui.theme.Space
-import com.odyssey.fitnessapp.ui.theme.Palette
-import androidx.compose.foundation.shape.CircleShape
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odyssey.fitnessapp.data.repository.LibraryExercise
 import com.odyssey.fitnessapp.data.repository.MuscleGroup
 import com.odyssey.fitnessapp.data.repository.MuscleGroupSection
 import com.odyssey.fitnessapp.data.sync.SyncStatus
 import com.odyssey.fitnessapp.ui.Strings
-import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.EmptyState
 import com.odyssey.fitnessapp.ui.components.ExerciseList
+import com.odyssey.fitnessapp.ui.components.GhostButton
 import com.odyssey.fitnessapp.ui.components.LibraryFilters
 import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.MuscleGroupChip
@@ -91,39 +86,20 @@ fun LibraryContent(
     onExerciseClick: (LibraryExercise) -> Unit,
     onCreateExercise: (String, String) -> Unit,
 ) {
-    var creating by remember { mutableStateOf(false) }
+    // The name the "new exercise" dialog opens with: the search, or what "Creează „x”" carried.
+    var creating by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     // A new search or filter starts at the top of its results, not mid-list where the last one was.
     LaunchedEffect(query, group, equipment) { listState.scrollToItem(0) }
-    // The button shows its label at the top and while scrolling back up; scrolling down through the
-    // list it shrinks to the "+" alone, so it covers less of the rows being read.
-    var fabExpanded by remember { mutableStateOf(true) }
-    LaunchedEffect(listState) {
-        var last = 0 to 0
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }.collect { now ->
-            val down = now.first > last.first || (now.first == last.first && now.second > last.second)
-            val up = now.first < last.first || (now.first == last.first && now.second < last.second)
-            if (down) fabExpanded = false
-            if (up || (now.first == 0 && now.second == 0)) fabExpanded = true
-            last = now
-        }
-    }
     Scaffold(
-        topBar = { TopAppBar(title = { Text(Strings.exercises) }) },
-        floatingActionButton = {
-            if (muscleGroups.isNotEmpty()) {
-                ExtendedFloatingActionButton(
-                    onClick = { creating = true },
-                    expanded = fabExpanded,
-                    // The tab's one primary action, in the app's primary-button colours (bronze, dark
-                    // ink) — the tonal brown container read as disabled. Pill, like the buttons.
-                    containerColor = Palette.Bronze,
-                    contentColor = Palette.BronzeInk,
-                    shape = CircleShape,
-                    icon = { Icon(AppIcons.Add, contentDescription = if (fabExpanded) null else Strings.newExercise) },
-                    text = { Text(Strings.newExercise) },
-                )
-            }
+        topBar = {
+            TopAppBar(
+                title = { Text(Strings.exercises) },
+                // Where the exercise picker has it too: always in reach, never over the rows being read.
+                actions = {
+                    if (muscleGroups.isNotEmpty()) GhostButton(Strings.newExercise, { creating = query })
+                },
+            )
         },
     ) { padding ->
         PullToRefreshBox(
@@ -144,17 +120,18 @@ fun LibraryContent(
                         LibraryFilters(groupChips, group, onGroupChange, equipmentKeys, equipment, onEquipmentChange)
                         val filtered = group != null || equipment != null
                         if (sections.isEmpty()) {
-                            // The way out is clearing the filters; creating is the "Exercițiu nou"
-                            // button, which the text points to (one bronze action on the screen).
-                            NoExerciseResults(query = query, filtered = filtered, onClearFilters = onClearFilters)
+                            NoExerciseResults(
+                                query = query,
+                                filtered = filtered,
+                                onClearFilters = onClearFilters,
+                                onCreate = if (muscleGroups.isNotEmpty()) { name -> creating = name } else null,
+                            )
                         } else {
                             if (filtered || query.isNotBlank()) ResultCount(sections, onClearFilters = onClearFilters)
-                            // Room at the end so the "Exercițiu nou" button (56 + its 16 margin) never covers
-                            // the last exercise: it scrolls clear with a section's breathing room to spare.
                             ExerciseList(
                                 sections,
                                 onExerciseClick,
-                                contentPadding = PaddingValues(bottom = Space.xxl * 2),
+                                contentPadding = PaddingValues(bottom = Space.lg),
                                 state = listState,
                                 showGroupHeaders = group == null,
                                 equipmentFiltered = equipment != null,
@@ -165,15 +142,15 @@ fun LibraryContent(
             }
         }
     }
-    if (creating) {
+    creating?.let { initialName ->
         NewExerciseDialog(
             muscleGroups = muscleGroups,
-            initialName = query,
+            initialName = initialName,
             onCreate = { name, group ->
-                creating = false
+                creating = null
                 onCreateExercise(name, group)
             },
-            onDismiss = { creating = false },
+            onDismiss = { creating = null },
         )
     }
 }

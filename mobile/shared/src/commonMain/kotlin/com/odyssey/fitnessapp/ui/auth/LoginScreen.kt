@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.AppIcons
+import com.odyssey.fitnessapp.ui.components.FieldCaption
 import com.odyssey.fitnessapp.ui.components.GhostButton
 import com.odyssey.fitnessapp.ui.components.PrimaryButton
 import com.odyssey.fitnessapp.ui.components.Wordmark
@@ -110,14 +112,14 @@ fun LoginContent(
                 Spacer(Modifier.height(Space.xl))
                 if (sessionExpired) {
                     Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier.fillMaxWidth().padding(bottom = Space.md),
                     ) {
                         Text(
                             Strings.sessionExpired,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(Space.sm),
                         )
                     }
@@ -127,10 +129,11 @@ fun LoginContent(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.fillMaxWidth().padding(bottom = Space.sm),
                 )
+                // Captions above the fields, as in every form of the app.
+                FieldCaption(Strings.email, Modifier.fillMaxWidth().padding(bottom = Space.xxs))
                 OutlinedTextField(
                     value = state.email,
                     onValueChange = onEmailChange,
-                    label = { Text(Strings.email) },
                     singleLine = true,
                     enabled = !state.busy,
                     keyboardOptions = KeyboardOptions(
@@ -139,13 +142,16 @@ fun LoginContent(
                         autoCorrectEnabled = false,
                     ),
                     // Password managers fill these (autofill hints), so nobody has to type them.
-                    modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress },
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        contentType = ContentType.EmailAddress
+                        contentDescription = Strings.email
+                    },
                 )
                 Spacer(Modifier.height(Space.sm))
                 var showPassword by remember { mutableStateOf(false) }
+                FieldCaption(Strings.password, Modifier.fillMaxWidth().padding(bottom = Space.xxs))
                 OutlinedSecureTextField(
                     state = password,
-                    label = { Text(Strings.password) },
                     enabled = !state.busy,
                     textObfuscationMode = if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
                     trailingIcon = {
@@ -160,6 +166,7 @@ fun LoginContent(
                     onKeyboardAction = { onSubmit() },
                     modifier = Modifier.fillMaxWidth().semantics {
                         contentType = if (state.registering) ContentType.NewPassword else ContentType.Password
+                        contentDescription = Strings.password
                     },
                 )
                 AnimatedVisibility(state.error != null) {

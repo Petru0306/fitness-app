@@ -150,9 +150,7 @@ fun BodyWeightScreen(viewModel: BodyWeightViewModel, onBack: () -> Unit) {
             item(key = "chart") {
                 val start = range.days?.let { today.minus(DatePeriod(days = it - 1)) }
                 val visible = if (start == null) all else all.filter { it.day >= start }
-                OdysseyCard(Modifier.fillMaxWidth().padding(top = Space.sm)) {
-                    WeightChart(visible, start ?: all.first().day, today, unit)
-                }
+                OdysseyCard(Modifier.fillMaxWidth().padding(top = Space.sm)) { WeightChart(visible, unit) }
             }
             item(key = "log") {
                 PrimaryButton(
@@ -214,11 +212,9 @@ private fun WeightRange.label() = when (this) {
 }
 
 @Composable
-private fun WeightChart(points: List<BodyWeightPoint>, start: LocalDate, end: LocalDate, unit: WeightUnit) {
+private fun WeightChart(points: List<BodyWeightPoint>, unit: WeightUnit) {
     TrendChart(
         points = points.map { TrendPoint(it.day, unit.fromMilli(it.weightMilli)) },
-        start = start,
-        end = end,
         unitLabel = unit.label,
         title = Strings.bodyWeight,
         emptyText = Strings.noEntriesInRange,

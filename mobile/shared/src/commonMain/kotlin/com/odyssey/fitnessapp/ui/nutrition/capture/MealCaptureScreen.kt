@@ -43,8 +43,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +51,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -76,6 +73,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,6 +95,7 @@ import com.odyssey.fitnessapp.domain.parseHundredths
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.BackButton
+import com.odyssey.fitnessapp.ui.components.EditDialogButtons
 import com.odyssey.fitnessapp.ui.components.GhostButton
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import com.odyssey.fitnessapp.ui.components.OdysseyFilterChip
@@ -104,6 +104,8 @@ import com.odyssey.fitnessapp.ui.components.PrimaryButton
 import com.odyssey.fitnessapp.ui.components.SecondaryButton
 import com.odyssey.fitnessapp.ui.components.SkeletonLine
 import com.odyssey.fitnessapp.ui.components.rememberHaptics
+import com.odyssey.fitnessapp.ui.nutrition.CaptionedField
+import com.odyssey.fitnessapp.ui.nutrition.NumberField
 import com.odyssey.fitnessapp.ui.nutrition.QuantityDialog
 import com.odyssey.fitnessapp.ui.nutrition.displayFoodName
 import com.odyssey.fitnessapp.ui.nutrition.formatGrams
@@ -535,19 +537,26 @@ private fun BarcodeEntryDialog(onConfirm: (String) -> Unit, onDismiss: () -> Uni
         onDismissRequest = onDismiss,
         title = { Text(Strings.barcodeDialogTitle) },
         text = {
-            OutlinedTextField(
-                value = code,
-                onValueChange = { v -> code = v.filter { it.isDigit() }.take(14) },
-                label = { Text(Strings.barcodeDialogHint) },
-                isError = code.isNotEmpty() && !valid,
-                supportingText = { if (code.length >= 8 && !valid) Text(Strings.barcodeInvalid) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+            CaptionedField(Strings.barcodeDialogHint) { name ->
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { v -> code = v.filter { it.isDigit() }.take(14) },
+                    isError = code.isNotEmpty() && !valid,
+                    supportingText = { if (code.length >= 8 && !valid) Text(Strings.barcodeInvalid) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = name },
+                )
+            }
+        },
+        confirmButton = {
+            EditDialogButtons(
+                onSave = { onConfirm(code.trim()) },
+                onDismiss = onDismiss,
+                saveEnabled = valid,
+                saveLabel = Strings.lookUp,
             )
         },
-        confirmButton = { TextButton(onClick = { onConfirm(code.trim()) }, enabled = valid) { Text(Strings.lookUp) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.cancel) } },
     )
 }
 
@@ -609,18 +618,19 @@ private fun ComposeStep(
                     }
                 }
             }
-            OutlinedTextField(
-                value = description,
-                onValueChange = viewModel::setDescription,
-                label = { Text(if (hasPhoto) Strings.photoDetailsLabel else Strings.describeLabel) },
-                placeholder = { Text(if (hasPhoto) Strings.photoDetailsHint else Strings.describeHint) },
-                minLines = if (hasPhoto) 2 else 4,
-                maxLines = 8,
-                supportingText = {
-                    if (description.length > 800) Text("${description.length} / 1000")
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            CaptionedField(if (hasPhoto) Strings.photoDetailsLabel else Strings.describeLabel) { name ->
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = viewModel::setDescription,
+                    placeholder = { Text(if (hasPhoto) Strings.photoDetailsHint else Strings.describeHint) },
+                    minLines = if (hasPhoto) 2 else 4,
+                    maxLines = 8,
+                    supportingText = {
+                        if (description.length > 800) Text("${description.length} / 1000")
+                    },
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = name },
+                )
+            }
             if (!hasPhoto) {
                 if (description.isBlank()) {
                     SectionLabel(Strings.describeExamplesTitle)
@@ -780,7 +790,7 @@ private fun ReviewStep(viewModel: MealCaptureViewModel, bitmap: ImageBitmap?, on
                     ) {
                         Icon(AppIcons.Sparkle, contentDescription = null, tint = Palette.Aegean, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(Space.sm))
-                        Text(note, style = MaterialTheme.typography.bodyMedium, color = Palette.AegeanPale)
+                        Text(note, style = MaterialTheme.typography.bodyMedium, color = Palette.Marble)
                     }
                 }
             }
@@ -941,10 +951,17 @@ private fun EstimateSheet(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding()
                 .padding(start = Space.lg, end = Space.lg, bottom = Space.xl),
         ) {
-            OutlinedTextField(name, { name = it }, label = { Text(Strings.foodName) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            CaptionedField(Strings.foodName) { caption ->
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = caption },
+                )
+            }
             SectionLabel(Strings.portion)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                StepButton(AppIcons.Remove) {
+                StepButton(AppIcons.Remove, Strings.portionLess) {
                     parseHundredths(grams)?.let { g -> grams = formatHundredths((g - 10_00).coerceAtLeast(1_00)); haptics.tick() }
                 }
                 OutlinedTextField(
@@ -954,9 +971,9 @@ private fun EstimateSheet(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     textStyle = MaterialTheme.typography.titleLarge.copy(textAlign = TextAlign.Center),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).semantics { contentDescription = Strings.portion },
                 )
-                StepButton(AppIcons.Add) {
+                StepButton(AppIcons.Add, Strings.portionMore) {
                     parseHundredths(grams)?.let { g -> grams = formatHundredths((g + 10_00).coerceAtMost(NutritionRules.MAX_GRAMS_X100)); haptics.tick() }
                 }
             }
@@ -978,12 +995,12 @@ private fun EstimateSheet(
             } else {
                 SectionLabel(Strings.per100gValues)
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                    NumberField(kcal, { kcal = it }, Strings.kcal, Modifier.weight(1f))
-                    NumberField(protein, { protein = it }, Strings.protein, Modifier.weight(1f))
+                    NumberField(Strings.kcal, kcal, Modifier.weight(1f)) { kcal = it }
+                    NumberField(Strings.protein, protein, Modifier.weight(1f)) { protein = it }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                    NumberField(carbs, { carbs = it }, Strings.carbs, Modifier.weight(1f))
-                    NumberField(fat, { fat = it }, Strings.fat, Modifier.weight(1f))
+                    NumberField(Strings.carbs, carbs, Modifier.weight(1f)) { carbs = it }
+                    NumberField(Strings.fat, fat, Modifier.weight(1f)) { fat = it }
                 }
             }
             if (!valid) {
@@ -995,23 +1012,11 @@ private fun EstimateSheet(
 }
 
 @Composable
-private fun StepButton(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun StepButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
         modifier = Modifier.size(52.dp).clip(CircleShape).border(1.dp, Palette.Stone, CircleShape),
-    ) { Icon(icon, contentDescription = null) }
-}
-
-@Composable
-private fun NumberField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        singleLine = true,
-        modifier = modifier,
-    )
+    ) { Icon(icon, contentDescription = label) }
 }
 
 // ---------------------------------------------------------------- logged

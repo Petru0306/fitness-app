@@ -93,6 +93,7 @@ import com.odyssey.fitnessapp.ui.components.Clepsydra
 import com.odyssey.fitnessapp.ui.components.LaurelWreath
 import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.ConfirmDialog
+import com.odyssey.fitnessapp.ui.components.EditDialogButtons
 import com.odyssey.fitnessapp.ui.components.EmptyState
 import com.odyssey.fitnessapp.ui.components.ExerciseTitle
 import com.odyssey.fitnessapp.ui.components.FieldCaption
@@ -817,20 +818,28 @@ private fun EditSetDialog(
         title = { Text(Strings.editSet) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                OutlinedTextField(
-                    value = input.weight,
-                    onValueChange = { input = input.copy(weight = it.take(8), error = null) },
-                    label = { Text(unit.label) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                )
-                OutlinedTextField(
-                    value = input.reps,
-                    onValueChange = { text -> input = input.copy(reps = text.filter(Char::isDigit).take(4), error = null) },
-                    label = { Text(Strings.reps) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
+                Column {
+                    FieldCaption(Strings.weightIn(unit.label), Modifier.padding(bottom = Space.xxs))
+                    OutlinedTextField(
+                        value = input.weight,
+                        onValueChange = { input = input.copy(weight = it.take(8), error = null) },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = Strings.weightField(unit.label) },
+                    )
+                }
+                Column {
+                    FieldCaption(Strings.repsField, Modifier.padding(bottom = Space.xxs))
+                    OutlinedTextField(
+                        value = input.reps,
+                        onValueChange = { text -> input = input.copy(reps = text.filter(Char::isDigit).take(4), error = null) },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = Strings.repsField },
+                    )
+                }
                 // The same flame box as beside the set fields; here the whole row (box + word) is the switch.
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -854,21 +863,17 @@ private fun EditSetDialog(
                 input.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        // The shared dialog language: dismiss + confirm together on the right, and the destructive
-        // action alone on the far left, in the error colour, so it isn't hit on the way to "Save".
         confirmButton = {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onDelete) { Text(Strings.delete, color = MaterialTheme.colorScheme.error) }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDismiss) { Text(Strings.cancel) }
-                Spacer(Modifier.width(Space.xs))
-                TextButton(onClick = {
+            EditDialogButtons(
+                onSave = {
                     scope.launch {
                         val error = onSave(input)
                         if (error == null) onDismiss() else input = input.copy(error = error)
                     }
-                }) { Text(Strings.save) }
-            }
+                },
+                onDismiss = onDismiss,
+                onDelete = onDelete,
+            )
         },
     )
 }

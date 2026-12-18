@@ -70,10 +70,17 @@ fun ConfirmDialog(
 /**
  * The buttons of every dialog that edits a value, in one row: cancel and save together on the
  * right, and "Șterge" — only when there is something to delete — alone on the far left, in the
- * error colour, so it isn't hit on the way to "Salvează". Goes in AlertDialog's confirmButton.
+ * error colour, so it isn't hit on the way to "Salvează". [saveLabel] names the action when it isn't
+ * saving ("Caută"). Goes in AlertDialog's confirmButton.
  */
 @Composable
-fun EditDialogButtons(onSave: () -> Unit, onDismiss: () -> Unit, saveEnabled: Boolean = true, onDelete: (() -> Unit)? = null) {
+fun EditDialogButtons(
+    onSave: () -> Unit,
+    onDismiss: () -> Unit,
+    saveEnabled: Boolean = true,
+    onDelete: (() -> Unit)? = null,
+    saveLabel: String = Strings.save,
+) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         if (onDelete != null) {
             TextButton(onClick = onDelete) { Text(Strings.delete, color = MaterialTheme.colorScheme.error) }
@@ -81,7 +88,7 @@ fun EditDialogButtons(onSave: () -> Unit, onDismiss: () -> Unit, saveEnabled: Bo
         Spacer(Modifier.weight(1f))
         TextButton(onClick = onDismiss) { Text(Strings.cancel) }
         Spacer(Modifier.width(Space.xs))
-        TextButton(onClick = onSave, enabled = saveEnabled) { Text(Strings.save) }
+        TextButton(onClick = onSave, enabled = saveEnabled) { Text(saveLabel) }
     }
 }
 
@@ -107,11 +114,11 @@ fun SyncBanner(status: SyncStatus, onRetry: (() -> Unit)? = null) {
 /**
  * The full-width strip of every "how fresh is this data" message (sync, a food search done offline
  * or from cache): Aegean when nothing is wrong (offline, the data on the phone), ochre for a
- * problem, an icon in front, and a retry at the end when given.
+ * problem, an icon in front, and a retry at the end when given. The calm strip keeps the blue to its
+ * ground and icon: its words are in the ordinary text colour, since blue text reads as a link.
  */
 @Composable
 fun StatusStrip(message: String, icon: ImageVector, warning: Boolean = false, onRetry: (() -> Unit)? = null) {
-    val content = if (warning) Odyssey.warning else MaterialTheme.colorScheme.onSecondaryContainer
     Surface(
         color = if (warning) Odyssey.warningContainer else MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
@@ -121,11 +128,16 @@ fun StatusStrip(message: String, icon: ImageVector, warning: Boolean = false, on
             horizontalArrangement = Arrangement.spacedBy(Space.sm),
             modifier = Modifier.padding(start = Space.md, end = Space.xs, top = Space.xxs, bottom = Space.xxs),
         ) {
-            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (warning) Odyssey.warning else MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(20.dp),
+            )
             Text(
                 message,
                 style = MaterialTheme.typography.bodySmall,
-                color = content,
+                color = if (warning) Odyssey.warning else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f).padding(vertical = Space.xs),
             )
             if (onRetry != null) GhostButton(Strings.retry, onRetry)

@@ -1,9 +1,13 @@
 package com.odyssey.fitnessapp.ui.progress
 
+import com.odyssey.fitnessapp.ui.theme.Palette
 import com.odyssey.fitnessapp.ui.theme.Space
 import com.odyssey.fitnessapp.ui.theme.TabularNumbers
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -166,14 +172,13 @@ fun MeasurementsScreen(
             Loading(Modifier.padding(padding))
             return@Scaffold
         }
-        val predefined = all.filter { !it.type.custom }
-        val own = all.filter { it.type.custom }
+        val (measured, toMeasure) = all.partition { it.points.isNotEmpty() }
         LazyColumn(
             contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.xs, bottom = Space.section),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             item(key = "log") {
-                if (all.none { it.points.isNotEmpty() }) {
+                if (measured.isEmpty()) {
                     EmptyState(
                         Strings.noMeasurements,
                         title = Strings.noMeasurementsTitle,
@@ -185,29 +190,34 @@ fun MeasurementsScreen(
                     PrimaryButton(
                         Strings.logMeasurements,
                         onLog,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = Space.sm),
+                        modifier = Modifier.fillMaxWidth(),
                         icon = AppIcons.Add,
                     )
                 }
             }
-            itemsIndexed(predefined, key = { _, s -> s.type.id }) { index, s ->
-                SeriesRow(s, MeasurementDisplay.of(s.type.unit, unit), today, index == 0, index == predefined.lastIndex) {
-                    onOpenType(s.type.id)
+            if (measured.isNotEmpty()) {
+                item(key = "measured-header") {
+                    SectionHeader(Strings.measured, Modifier.padding(top = Space.md, bottom = Space.xs))
+                }
+                itemsIndexed(measured, key = { _, s -> s.type.id }) { index, s ->
+                    SeriesRow(s, MeasurementDisplay.of(s.type.unit, unit), today, index == 0, index == measured.lastIndex) {
+                        onOpenType(s.type.id)
+                    }
                 }
             }
-            item(key = "custom-header") {
-                SectionHeader(Strings.myMeasurements, Modifier.padding(top = Space.md, bottom = Space.xs))
-            }
-            itemsIndexed(own, key = { _, s -> s.type.id }) { index, s ->
-                SeriesRow(s, MeasurementDisplay.of(s.type.unit, unit), today, index == 0, index == own.lastIndex) {
-                    onOpenType(s.type.id)
+            if (toMeasure.isNotEmpty()) {
+                item(key = "to-measure") {
+                    Column {
+                        SectionHeader(Strings.toMeasure, Modifier.padding(top = Space.md))
+                        TypeChips(toMeasure.map { it.type }, onOpenType)
+                    }
                 }
             }
             item(key = "custom-add") {
                 SecondaryButton(
                     Strings.newMeasurementType,
                     { creating = true },
-                    Modifier.fillMaxWidth().padding(top = if (own.isEmpty()) Space.xxs else Space.sm),
+                    Modifier.fillMaxWidth().padding(top = Space.md),
                     icon = AppIcons.Add,
                 )
             }
@@ -228,9 +238,26 @@ fun MeasurementsScreen(
 }
 
 /**
- * A measured type: its name over the day, the latest value over the change. One never measured
- * keeps to a single quiet line, so the values stand out in the long list.
+ * The types without a value yet, as chips that wrap: just the names, under a header that says what
+ * they have in common. A tap opens the type's page, where the first value is added. The chips'
+ * 48dp touch areas already space the lines, so no vertical gap is added.
  */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TypeChips(types: List<MeasurementTypeItem>, onOpen: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.fillMaxWidth()) {
+        types.forEach { type ->
+            AssistChip(
+                onClick = { onOpen(type.id) },
+                label = { Text(type.label()) },
+                border = AssistChipDefaults.assistChipBorder(enabled = true, borderColor = Palette.Stone),
+                colors = AssistChipDefaults.assistChipColors(labelColor = Palette.Mist),
+            )
+        }
+    }
+}
+
+/** A measured type: its name over the day, the latest value over the change. */
 @Composable
 private fun SeriesRow(
     series: MeasurementSeries,
@@ -240,23 +267,17 @@ private fun SeriesRow(
     last: Boolean,
     onClick: () -> Unit,
 ) {
-    val latest = series.points.lastOrNull()
+    val latest = series.points.last()
     GroupedRow(first, last, onClick = onClick) {
         Column(Modifier.weight(1f)) {
             Text(series.type.label(), style = MaterialTheme.typography.bodyLarge)
-            if (latest != null) {
-                Text(
-                    latest.day.dayLabel(today),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                latest.day.dayLabel(today),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        if (latest != null) {
-            ValueAndChange(latest, series.points.getOrNull(series.points.lastIndex - 1), display)
-        } else {
-            Text(Strings.notMeasuredYet, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        ValueAndChange(latest, series.points.getOrNull(series.points.lastIndex - 1), display)
         Icon(
             AppIcons.ChevronRight,
             contentDescription = null,
@@ -423,6 +444,7 @@ fun MeasurementTypeScreen(viewModel: MeasurementsViewModel, typeId: String, onBa
     var renaming by remember { mutableStateOf(false) }
     var deletingType by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<MeasurementPoint?>(null) }
+    var adding by remember { mutableStateOf(false) }
     val today = viewModel.today()
 
     // Deleted (here or on another device): nothing left to show.
@@ -449,14 +471,20 @@ fun MeasurementTypeScreen(viewModel: MeasurementsViewModel, typeId: String, onBa
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             if (series.points.isEmpty()) {
-                item { EmptyState(Strings.noMeasurements, title = Strings.noMeasurementsTitle, art = AppIcons.Ruler) }
+                item {
+                    EmptyState(
+                        Strings.noMeasurements,
+                        title = Strings.noMeasurementsTitle,
+                        actionLabel = Strings.logFirstValue,
+                        onAction = { adding = true },
+                        art = AppIcons.Ruler,
+                    )
+                }
             } else {
                 item {
                     OdysseyCard(Modifier.fillMaxWidth()) {
                         TrendChart(
                             points = series.points.map { TrendPoint(it.day, display.fromE4(it.valueE4)) },
-                            start = series.points.first().day,
-                            end = maxOf(today, series.points.last().day),
                             unitLabel = display.label,
                             title = series.type.label(),
                             emptyText = Strings.noMeasurements,
@@ -475,6 +503,20 @@ fun MeasurementTypeScreen(viewModel: MeasurementsViewModel, typeId: String, onBa
         }
     }
 
+    if (adding) {
+        ValueDialog(
+            type = series.type,
+            display = display,
+            title = today.dayLabel(today),
+            initialE4 = null,
+            onSave = { e4 ->
+                viewModel.saveDay(today, mapOf(typeId to e4))
+                adding = false
+            },
+            onDelete = null,
+            onDismiss = { adding = false },
+        )
+    }
     editing?.let { point ->
         ValueDialog(
             type = series.type,
@@ -517,17 +559,18 @@ fun MeasurementTypeScreen(viewModel: MeasurementsViewModel, typeId: String, onBa
     }
 }
 
+/** One day's value: a new one ([initialE4] and [onDelete] null) or an existing one. */
 @Composable
 private fun ValueDialog(
     type: MeasurementTypeItem,
     display: MeasurementDisplay,
     title: String,
-    initialE4: Long,
+    initialE4: Long?,
     onSave: (Long) -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
-    var text by remember { mutableStateOf(formatHundredths(display.fromE4(initialE4))) }
+    var text by remember { mutableStateOf(initialE4?.let { formatHundredths(display.fromE4(it)) }.orEmpty()) }
     var confirmingDelete by remember { mutableStateOf(false) }
     val parsed = parse(text, type, display)
     AlertDialog(
@@ -540,8 +583,9 @@ private fun ValueDialog(
                     value = text,
                     onValueChange = { text = it.take(9) },
                     suffix = { Text(display.label) },
-                    isError = parsed !is Parsed.Value,
-                    supportingText = if (parsed !is Parsed.Value) ({ Text(rangeError(type, display)) }) else null,
+                    // An empty field is being typed, not wrong: saving just waits.
+                    isError = parsed == Parsed.Invalid,
+                    supportingText = if (parsed == Parsed.Invalid) ({ Text(rangeError(type, display)) }) else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = type.label() },
@@ -553,11 +597,11 @@ private fun ValueDialog(
                 onSave = { (parsed as? Parsed.Value)?.let { onSave(it.e4) } },
                 onDismiss = onDismiss,
                 saveEnabled = parsed is Parsed.Value,
-                onDelete = { confirmingDelete = true },
+                onDelete = if (onDelete != null) ({ confirmingDelete = true }) else null,
             )
         },
     )
-    if (confirmingDelete) {
+    if (confirmingDelete && initialE4 != null && onDelete != null) {
         ConfirmDialog(
             title = Strings.deleteMeasurementTitle,
             text = "$title: ${display.format(initialE4)}",

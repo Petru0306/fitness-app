@@ -1,7 +1,10 @@
 package com.odyssey.fitnessapp.ui.progress
 
+import com.odyssey.fitnessapp.ui.theme.Palette
+import com.odyssey.fitnessapp.ui.theme.Radius
 import com.odyssey.fitnessapp.ui.theme.Space
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,31 +15,31 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,9 +50,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -66,9 +71,17 @@ import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.ConfirmDialog
 import com.odyssey.fitnessapp.ui.components.DayStepper
+import com.odyssey.fitnessapp.ui.components.EditDialogButtons
 import com.odyssey.fitnessapp.ui.components.EmptyState
-import com.odyssey.fitnessapp.ui.components.OdysseyFilterChip
+import com.odyssey.fitnessapp.ui.components.FieldCaption
 import com.odyssey.fitnessapp.ui.components.GroupHeader
+import com.odyssey.fitnessapp.ui.components.GroupedRow
+import com.odyssey.fitnessapp.ui.components.Loading
+import com.odyssey.fitnessapp.ui.components.OdysseyFilterChip
+import com.odyssey.fitnessapp.ui.components.OdysseySegmented
+import com.odyssey.fitnessapp.ui.components.PrimaryButton
+import com.odyssey.fitnessapp.ui.components.SectionLabel
+import com.odyssey.fitnessapp.ui.components.StatusStrip
 import com.odyssey.fitnessapp.ui.components.dayLabel
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.delete
@@ -227,7 +240,7 @@ fun PhotosScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (comparing) Strings.compareHint else Strings.photos) },
+                title = { Text(if (comparing) Strings.compare else Strings.photos) },
                 navigationIcon = {
                     if (comparing) {
                         IconButton(onClick = { comparing = false; selected = emptyList() }) {
@@ -244,116 +257,121 @@ fun PhotosScreen(
                 },
             )
         },
-        floatingActionButton = {
+        bottomBar = {
+            // While comparing, the screen's one action is at the bottom, waiting for the second photo.
             if (comparing) {
-                if (selected.size == 2) {
-                    Button(onClick = {
+                PrimaryButton(
+                    Strings.compare,
+                    {
                         val (a, b) = selected
                         comparing = false
                         selected = emptyList()
                         onCompare(a, b)
-                    }) { Text(Strings.compare) }
-                }
-            } else {
-                Box {
-                    FloatingActionButton(onClick = { addMenu = true }) { Icon(AppIcons.Add, contentDescription = Strings.add) }
-                    DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(Strings.takePhoto) },
-                            leadingIcon = { Icon(AppIcons.PhotoCamera, contentDescription = null) },
-                            onClick = {
-                                addMenu = false
-                                cameraAccess({ camera.launch() }, { cameraDenied = true })
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(Strings.pickPhoto) },
-                            leadingIcon = { Icon(AppIcons.Image, contentDescription = null) },
-                            onClick = { addMenu = false; gallery.launch() },
-                        )
-                    }
-                }
+                    },
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.screen, vertical = Space.sm),
+                    enabled = selected.size == 2,
+                    icon = AppIcons.Compare,
+                )
             }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (viewModel.saving || viewModel.failed) {
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        if (viewModel.saving) Strings.photoProcessing else Strings.photoFailed,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs),
-                    )
-                }
+            if (viewModel.saving) {
+                StatusStrip(Strings.photoProcessing, AppIcons.Image)
+            } else if (viewModel.failed) {
+                StatusStrip(Strings.photoFailed, AppIcons.Warning, warning = true)
             }
-            val all = photos.orEmpty()
-            if (photos != null && all.isEmpty()) {
-                EmptyState(Strings.noPhotos, title = Strings.noPhotosTitle, art = AppIcons.PhotoCamera)
+            val all = photos
+            if (all == null) {
+                Loading()
                 return@Column
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Space.xs),
-                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.md, vertical = Space.xs),
-            ) {
-                OdysseyFilterChip(selected = poseFilter == null, onClick = { poseFilter = null }, label = Strings.allPoses)
-                Pose.entries.forEach { pose ->
-                    OdysseyFilterChip(selected = poseFilter == pose, onClick = { poseFilter = pose }, label = Strings.poseName(pose.wire))
-                }
+            if (all.isEmpty()) {
+                EmptyState(
+                    Strings.noPhotos,
+                    title = Strings.noPhotosTitle,
+                    actionLabel = Strings.addPhoto,
+                    onAction = { addMenu = true },
+                    art = AppIcons.PhotoCamera,
+                )
+                return@Column
             }
             val visible = all.filter { poseFilter == null || it.pose == poseFilter }
+            val wholeLine: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+            // On the screen keyline like every list: the button, the angles, then the days with their photos.
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(start = 2.dp, end = 2.dp, bottom = 88.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.xs, bottom = Space.section),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                verticalArrangement = Arrangement.spacedBy(Space.xs),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                visible.groupBy { it.takenOn }.forEach { (day, onDay) ->
-                    item(key = "day-$day", span = { GridItemSpan(maxLineSpan) }) {
-                        // A group of the grid: the grid's own 2dp inset brings it to the screen keyline.
-                        GroupHeader(
-                            day.dayLabel(today),
-                            padding = PaddingValues(start = Space.screen - 2.dp, end = Space.screen, top = Space.sm, bottom = Space.xxs),
+                item(key = "add", span = wholeLine) {
+                    if (comparing) {
+                        Text(
+                            Strings.compareHint,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    } else {
+                        PrimaryButton(Strings.addPhoto, { addMenu = true }, loading = viewModel.saving, icon = AppIcons.Add)
+                    }
+                }
+                item(key = "poses", span = wholeLine) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        OdysseyFilterChip(selected = poseFilter == null, onClick = { poseFilter = null }, label = Strings.allPoses)
+                        Pose.entries.forEach { pose ->
+                            OdysseyFilterChip(selected = poseFilter == pose, onClick = { poseFilter = pose }, label = Strings.poseName(pose.wire))
+                        }
+                    }
+                }
+                if (visible.isEmpty()) {
+                    item(key = "none", span = wholeLine) { EmptyState(Strings.noPhotosForPose, art = AppIcons.PhotoCamera) }
+                }
+                visible.groupBy { it.takenOn }.forEach { (day, onDay) ->
+                    item(key = "day-$day", span = wholeLine) {
+                        GroupHeader(day.dayLabel(today), padding = PaddingValues(top = Space.xs))
                     }
                     items(onDay, key = { it.id }) { photo ->
                         val isSelected = photo.id in selected
-                        Box(
-                            Modifier.aspectRatio(3f / 4f)
-                                .clickable {
-                                    if (!comparing) {
-                                        onOpen(photo.id)
-                                    } else {
-                                        selected = when {
-                                            isSelected -> selected - photo.id
-                                            selected.size < 2 -> selected + photo.id
-                                            else -> listOf(selected.last(), photo.id)
-                                        }
+                        PhotoTile(
+                            photo = photo,
+                            load = viewModel::thumbnail,
+                            selected = isSelected.takeIf { comparing },
+                            onClick = {
+                                if (!comparing) {
+                                    onOpen(photo.id)
+                                } else {
+                                    selected = when {
+                                        isSelected -> selected - photo.id
+                                        selected.size < 2 -> selected + photo.id
+                                        else -> listOf(selected.last(), photo.id)
                                     }
                                 }
-                                .then(if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary) else Modifier),
-                        ) {
-                            PhotoImage(photo.id, viewModel::thumbnail, ContentScale.Crop, Modifier.fillMaxSize())
-                            // A scrim keeps the label readable on any picture.
-                            Surface(
-                                color = Color.Black.copy(alpha = 0.55f),
-                                contentColor = Color.White,
-                                shape = RoundedCornerShape(4.dp),
-                                modifier = Modifier.align(Alignment.BottomStart).padding(Space.xxs),
-                            ) {
-                                Text(
-                                    Strings.poseName(photo.pose.wire) + if (photo.uploadPending) " · " + Strings.photoNotUploaded else "",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = Space.xxs, vertical = 2.dp),
-                                )
-                            }
-                        }
+                            },
+                        )
                     }
                 }
             }
         }
     }
 
+    if (addMenu) {
+        AddPhotoSheet(
+            onCamera = {
+                addMenu = false
+                cameraAccess({ camera.launch() }, { cameraDenied = true })
+            },
+            onGallery = {
+                addMenu = false
+                gallery.launch()
+            },
+            onDismiss = { addMenu = false },
+        )
+    }
     if (cameraDenied) {
         ConfirmDialog(
             title = Strings.cameraDeniedTitle,
@@ -378,6 +396,70 @@ fun PhotosScreen(
     }
 }
 
+/**
+ * One photo of the grid, named by its angle. [selected] is null outside comparing; while comparing,
+ * a chosen photo gets a bronze edge and a check, so the choice isn't told by colour alone.
+ */
+@Composable
+private fun PhotoTile(photo: ProgressPhotoItem, load: suspend (String) -> PhotoLoad, selected: Boolean?, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(Radius.md)
+    Box(
+        Modifier.aspectRatio(3f / 4f)
+            .clip(shape)
+            .background(Palette.Hull)
+            .then(
+                if (selected == null) Modifier.clickable(onClick = onClick)
+                else Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() }),
+            ),
+    ) {
+        PhotoImage(photo.id, load, ContentScale.Crop, Modifier.fillMaxSize())
+        // A scrim keeps the label readable on any picture.
+        Surface(
+            color = Palette.Abyss.copy(alpha = 0.7f),
+            contentColor = Palette.Marble,
+            shape = RoundedCornerShape(Radius.sm),
+            modifier = Modifier.align(Alignment.BottomStart).padding(Space.xxs),
+        ) {
+            Text(
+                Strings.poseName(photo.pose.wire) + if (photo.uploadPending) " · " + Strings.photoNotUploaded else "",
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = Space.xs, vertical = 2.dp),
+            )
+        }
+        if (selected == true) {
+            Box(Modifier.matchParentSize().border(3.dp, Palette.Bronze, shape))
+            Icon(
+                AppIcons.Check,
+                contentDescription = null,
+                tint = Palette.BronzeInk,
+                modifier = Modifier.align(Alignment.TopEnd).padding(Space.xs).size(24.dp)
+                    .background(Palette.Bronze, CircleShape).padding(Space.xxs),
+            )
+        }
+    }
+}
+
+/** Where a new photo comes from: the camera or the gallery. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddPhotoSheet(onCamera: () -> Unit, onGallery: () -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
+        Column(Modifier.padding(start = Space.screen, end = Space.screen, bottom = Space.section)) {
+            SectionLabel(Strings.addPhoto, Modifier.padding(bottom = Space.xs))
+            SourceRow(AppIcons.PhotoCamera, Strings.takePhoto, first = true, last = false, onClick = onCamera)
+            SourceRow(AppIcons.Image, Strings.pickPhoto, first = false, last = true, onClick = onGallery)
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(icon: ImageVector, label: String, first: Boolean, last: Boolean, onClick: () -> Unit) {
+    GroupedRow(first, last, onClick = onClick) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = Space.sm))
+    }
+}
+
 @Composable
 private fun PhotoDetailsDialog(
     initialDay: LocalDate,
@@ -394,19 +476,18 @@ private fun PhotoDetailsDialog(
         text = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(Strings.day, modifier = Modifier.weight(1f))
+                    FieldCaption(Strings.day, Modifier.weight(1f))
                     DayStepper(day, today, onChange = { day = it })
                 }
-                Text(Strings.pose, modifier = Modifier.padding(top = Space.xs, bottom = Space.xxs))
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    Pose.entries.forEach { option ->
-                        OdysseyFilterChip(selected = pose == option, onClick = { pose = option }, label = Strings.poseName(option.wire))
-                    }
-                }
+                FieldCaption(Strings.pose, Modifier.padding(top = Space.xs, bottom = Space.xxs))
+                OdysseySegmented(
+                    options = Pose.entries.map { Strings.poseName(it.wire) },
+                    selectedIndex = pose.ordinal,
+                    onSelect = { pose = Pose.entries[it] },
+                )
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(day, pose) }) { Text(Strings.save) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.cancel) } },
+        confirmButton = { EditDialogButtons(onSave = { onSave(day, pose) }, onDismiss = onDismiss) },
     )
 }
 
