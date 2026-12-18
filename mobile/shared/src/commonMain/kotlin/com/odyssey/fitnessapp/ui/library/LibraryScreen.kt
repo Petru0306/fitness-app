@@ -148,7 +148,7 @@ fun LibraryContent(
                             // button, which the text points to (one bronze action on the screen).
                             NoExerciseResults(query = query, filtered = filtered, onClearFilters = onClearFilters)
                         } else {
-                            if (filtered || query.isNotBlank()) ResultCount(sections)
+                            if (filtered || query.isNotBlank()) ResultCount(sections, onClearFilters = onClearFilters)
                             // Room at the end so the "Exercițiu nou" button (56 + its 16 margin) never covers
                             // the last exercise: it scrolls clear with a section's breathing room to spare.
                             ExerciseList(
@@ -156,6 +156,8 @@ fun LibraryContent(
                                 onExerciseClick,
                                 contentPadding = PaddingValues(bottom = Space.xxl * 2),
                                 state = listState,
+                                showGroupHeaders = group == null,
+                                equipmentFiltered = equipment != null,
                             )
                         }
                     }

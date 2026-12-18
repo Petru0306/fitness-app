@@ -26,7 +26,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import com.odyssey.fitnessapp.ui.components.OdysseyFilterChip
+import com.odyssey.fitnessapp.ui.components.StatusStrip
 import com.odyssey.fitnessapp.ui.components.searchFieldColors
 import com.odyssey.fitnessapp.ui.components.GroupHeader
 import com.odyssey.fitnessapp.ui.components.SectionLabel
@@ -257,19 +262,19 @@ fun FoodSearchScreen(
                 // The same search box as in Exercises: Hull fill, hairline edge, bronze while typing.
                 shape = RoundedCornerShape(Radius.md),
                 colors = searchFieldColors(),
+                // As for exercises: results come while typing, the search key only hides the keyboard.
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Space.screen, vertical = Space.xs)
                     .onFocusChanged { searchFocused = it.isFocused },
             )
             when (val s = state) {
                 SearchState.Searching -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                is SearchState.Done -> if (s.result.offline || !s.result.complete) {
-                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            if (s.result.offline) Strings.searchOffline else Strings.searchPartial,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs),
-                        )
-                    }
+                // The same strip as the sync banner: offline is calm Aegean, a silent server ochre.
+                is SearchState.Done -> when {
+                    s.result.offline -> StatusStrip(Strings.searchOffline, AppIcons.CloudOff)
+                    !s.result.complete -> StatusStrip(Strings.searchPartial, AppIcons.Warning, warning = true)
+                    else -> Unit
                 }
                 SearchState.Idle -> Unit
             }
@@ -280,7 +285,19 @@ fun FoodSearchScreen(
                 item(key = "top") { Spacer(Modifier.height(Space.xxs)) }
                 when (val s = state) {
                     is SearchState.Done -> {
-                        if (s.result.foods.isEmpty()) item { EmptyState(Strings.noFoodResults) }
+                        if (s.result.foods.isEmpty()) {
+                            // Why, and the way on: creating it (the capture card, the screen's other
+                            // bronze action, is folded away while searching).
+                            item(key = "no-results") {
+                                EmptyState(
+                                    Strings.noFoodResultsFor(query),
+                                    title = Strings.noFoodResultsTitle,
+                                    actionLabel = Strings.newFood,
+                                    onAction = onNewFood,
+                                    art = AppIcons.Search,
+                                )
+                            }
+                        }
                         items(s.result.foods, key = { "r-" + it.id }) { food ->
                             FoodRow(food, onClick = { picked = Picked(food, food.servingGramsX100 ?: DEFAULT_GRAMS) })
                         }
@@ -330,14 +347,10 @@ private fun MealChipRow(meal: Meal, onPick: (Meal) -> Unit) {
     val haptics = rememberHaptics()
     Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.horizontalScroll(rememberScrollState())) {
         Meal.entries.forEach { m ->
-            FilterChip(
+            OdysseyFilterChip(
                 selected = m == meal,
                 onClick = { if (m != meal) haptics.tick(); onPick(m) },
-                label = { Text(Strings.mealName(m)) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Palette.BronzeShadow,
-                    selectedLabelColor = Palette.BronzeLight,
-                ),
+                label = Strings.mealName(m),
             )
         }
     }
@@ -414,7 +427,7 @@ private fun LazyListScope.section(title: String, visible: Boolean) {
 private fun FoodRow(food: FoodItem, grams: Long? = null, onClick: () -> Unit, onEdit: (() -> Unit)? = null) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = Space.md, end = Space.xxs, top = Space.xs, bottom = Space.xs),
+        modifier = Modifier.fillMaxWidth().clickable(onClickLabel = Strings.add, onClick = onClick).padding(start = Space.md, end = Space.xxs, top = Space.xs, bottom = Space.xs),
     ) {
         Column(Modifier.weight(1f).padding(end = Space.xs)) {
             Text(food.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)

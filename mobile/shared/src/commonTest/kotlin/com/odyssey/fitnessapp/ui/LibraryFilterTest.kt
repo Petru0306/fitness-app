@@ -3,6 +3,7 @@ package com.odyssey.fitnessapp.ui
 import com.odyssey.fitnessapp.data.repository.LibraryExercise
 import com.odyssey.fitnessapp.data.repository.MuscleGroupSection
 import com.odyssey.fitnessapp.ui.components.MuscleGroupChip
+import com.odyssey.fitnessapp.ui.components.exerciseSubtitle
 import com.odyssey.fitnessapp.ui.components.filterByEquipment
 import com.odyssey.fitnessapp.ui.components.filterByMuscleGroup
 import com.odyssey.fitnessapp.ui.components.muscleGroupChips
@@ -38,6 +39,16 @@ class LibraryFilterTest {
         val result = library.filterByMuscleGroup("legs").filterByEquipment("dumbbell")
         assertEquals(listOf("lunge"), result.flatMap { s -> s.exercises.map { it.id } })
         assertTrue(library.filterByMuscleGroup("chest").filterByEquipment("kettlebell").isEmpty())
+    }
+
+    @Test
+    fun theSubtitleNamesTheMusclesOnceTheEquipmentIsFiltered() {
+        val legs = library[2]
+        val squat = LibraryExercise("squat", "Squat", custom = false, equipment = "barbell", primaryMuscles = listOf("quadriceps"))
+        assertEquals(Strings.equipment("barbell"), exerciseSubtitle(squat, legs, equipmentFiltered = false))
+        assertEquals(Strings.muscle("quadriceps"), exerciseSubtitle(squat, legs, equipmentFiltered = true), "every row would say Bară")
+        assertEquals(Strings.muscleGroup("legs"), exerciseSubtitle(squat.copy(primaryMuscles = emptyList()), legs, equipmentFiltered = true))
+        assertEquals(Strings.custom, exerciseSubtitle(squat.copy(custom = true), legs, equipmentFiltered = true))
     }
 
     @Test

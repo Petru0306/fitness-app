@@ -6,6 +6,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,32 +68,47 @@ fun ConfirmDialog(
 /**
  * Shows only when there is something to say (offline, failure, rejected changes): a slim strip
  * under the title, Aegean for "offline" (nothing is wrong, the data is on the phone), ochre for a
- * failure, with a retry when one makes sense.
+ * failure or refused changes, with a retry when one makes sense. The one sync banner of the app
+ * (Exercises tab, Nutrition): an icon in front — a crossed-out cloud, or a warning sign — so it reads
+ * at a glance; the text says the same, so the icon stays silent for a screen reader.
  */
 @Composable
 fun SyncBanner(status: SyncStatus, onRetry: (() -> Unit)? = null) {
     val failed = status is SyncStatus.Failed
-    val message = when (status) {
-        SyncStatus.Offline -> Strings.offline
-        is SyncStatus.Failed -> Strings.syncFailed
-        is SyncStatus.UpToDate -> status.rejected.takeIf { it.isNotEmpty() }?.let { Strings.rejectedChanges(it.size) }
+    val (message, icon) = when (status) {
+        SyncStatus.Offline -> Strings.offline to AppIcons.CloudOff
+        is SyncStatus.Failed -> Strings.syncFailed to AppIcons.Warning
+        is SyncStatus.UpToDate -> status.rejected.takeIf { it.isNotEmpty() }?.let { Strings.rejectedChanges(it.size) to AppIcons.Warning }
         SyncStatus.Idle, SyncStatus.Running -> null
     } ?: return
+    StatusStrip(message, icon, warning = failed || status is SyncStatus.UpToDate, onRetry = onRetry?.takeIf { failed })
+}
+
+/**
+ * The full-width strip of every "how fresh is this data" message (sync, a food search done offline
+ * or from cache): Aegean when nothing is wrong (offline, the data on the phone), ochre for a
+ * problem, an icon in front, and a retry at the end when given.
+ */
+@Composable
+fun StatusStrip(message: String, icon: ImageVector, warning: Boolean = false, onRetry: (() -> Unit)? = null) {
+    val content = if (warning) Odyssey.warning else MaterialTheme.colorScheme.onSecondaryContainer
     Surface(
-        color = if (failed) Odyssey.warningContainer else MaterialTheme.colorScheme.secondaryContainer,
-        modifier = Modifier.fillMaxWidth(),
+        color = if (warning) Odyssey.warningContainer else MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
             modifier = Modifier.padding(start = Space.md, end = Space.xs, top = Space.xxs, bottom = Space.xxs),
         ) {
+            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
             Text(
                 message,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (failed) Odyssey.warning else MaterialTheme.colorScheme.onSecondaryContainer,
+                color = content,
                 modifier = Modifier.weight(1f).padding(vertical = Space.xs),
             )
-            if (failed && onRetry != null) GhostButton(Strings.retry, onRetry)
+            if (onRetry != null) GhostButton(Strings.retry, onRetry)
         }
     }
 }

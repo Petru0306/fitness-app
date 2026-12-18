@@ -64,8 +64,18 @@ import com.odyssey.fitnessapp.domain.WeightUnit
 import com.odyssey.fitnessapp.domain.formatHundredths
 import com.odyssey.fitnessapp.domain.parseHundredths
 import com.odyssey.fitnessapp.ui.Strings
+import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.BackButton
+import com.odyssey.fitnessapp.ui.components.FieldCaption
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import com.odyssey.fitnessapp.ui.components.OdysseyFilterChip
+import com.odyssey.fitnessapp.ui.theme.TabularNumbers
+import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import com.odyssey.fitnessapp.ui.components.SectionLabel
 import com.odyssey.fitnessapp.ui.components.PrimaryButton
 import com.odyssey.fitnessapp.ui.components.SecondaryButton
@@ -341,16 +351,29 @@ private fun ColumnScope.StepContent(step: GoalStep, state: PlannerState, vm: Goa
                     vm.answer { it.copy(decideForMe = true, goal = null) }
                 }
             }
-            OutlinedTextField(
-                value = a.description,
-                onValueChange = { text -> vm.answer { it.copy(description = text.take(GoalQuestionnaireRules.MAX_DESCRIPTION)) } },
-                label = { Text(if (a.decideForMe) Strings.descriptionRequired else Strings.descriptionOptional) },
-                placeholder = { Text(Strings.descriptionPlaceholder) },
-                minLines = 3,
-                maxLines = 6,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // Caption above (required or optional said there), the example as placeholder, the
+            // count of characters under it so the limit is never a surprise.
+            val descriptionLabel = if (a.decideForMe) Strings.descriptionRequired else Strings.descriptionOptional
+            Column(Modifier.padding(top = Space.xs)) {
+                FieldCaption(descriptionLabel, Modifier.padding(bottom = Space.xxs))
+                OutlinedTextField(
+                    value = a.description,
+                    onValueChange = { text -> vm.answer { it.copy(description = text.take(GoalQuestionnaireRules.MAX_DESCRIPTION)) } },
+                    placeholder = { Text(Strings.descriptionPlaceholder) },
+                    supportingText = {
+                        Text(
+                            Strings.descriptionCount(a.description.length, GoalQuestionnaireRules.MAX_DESCRIPTION),
+                            style = MaterialTheme.typography.bodySmall.merge(TabularNumbers),
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                    minLines = 3,
+                    maxLines = 6,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = descriptionLabel },
+                )
+            }
             val coach = state.coach
             Note(
                 when {
@@ -362,10 +385,19 @@ private fun ColumnScope.StepContent(step: GoalStep, state: PlannerState, vm: Goa
         }
         GoalStep.BODY -> {
             Question(Strings.qBody)
-            Chips(listOf(Sex.MALE to Strings.sexMale, Sex.FEMALE to Strings.sexFemale), a.sex) { sex -> vm.answer { it.copy(sex = sex) } }
-            NumberField(Strings.ageYears, state.fields.age, vm::editAge, decimal = false)
-            NumberField(if (state.unit == WeightUnit.LBS) Strings.heightIn else Strings.heightCm, state.fields.height, vm::editHeight)
-            NumberField(Strings.weightIn(state.unit.label), state.fields.weight, vm::editWeight)
+            Column {
+                FieldCaption(Strings.sexCaption, Modifier.padding(bottom = Space.xxs))
+                Chips(listOf(Sex.MALE to Strings.sexMale, Sex.FEMALE to Strings.sexFemale), a.sex) { sex -> vm.answer { it.copy(sex = sex) } }
+            }
+            PlannerNumberField(Strings.ageYears, state.fields.age, vm::editAge, decimal = false)
+            // Height and weight side by side: short numbers, one line of reading, same width each.
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                PlannerNumberField(
+                    if (state.unit == WeightUnit.LBS) Strings.heightIn else Strings.heightCm,
+                    state.fields.height, vm::editHeight, Modifier.weight(1f),
+                )
+                PlannerNumberField(Strings.weightIn(state.unit.label), state.fields.weight, vm::editWeight, Modifier.weight(1f))
+            }
             if (state.weightFromLog) Note(Strings.weightFromLog)
             Note(Strings.bodyNote)
         }
@@ -389,11 +421,16 @@ private fun ColumnScope.StepContent(step: GoalStep, state: PlannerState, vm: Goa
         }
         GoalStep.TRAINING -> {
             Question(Strings.qTraining)
-            SectionHeader(Strings.sessionsPerWeek)
-            Chips((0..7).map { it to it.toString() }, a.sessionsPerWeek) { n -> vm.answer { it.copy(sessionsPerWeek = n) } }
-            SectionHeader(Strings.minutesPerSession)
-            Chips(GoalQuestionnaireRules.MINUTE_CHOICES.map { it to it.toString() }, a.minutesPerSession) { m ->
-                vm.answer { it.copy(minutesPerSession = m) }
+            // Each question's caption sits right above its chips (the caption of a value, not a section).
+            Column {
+                FieldCaption(Strings.sessionsPerWeek, Modifier.padding(bottom = Space.xxs))
+                Chips((0..7).map { it to it.toString() }, a.sessionsPerWeek) { n -> vm.answer { it.copy(sessionsPerWeek = n) } }
+            }
+            Column(Modifier.padding(top = Space.xs)) {
+                FieldCaption(Strings.minutesPerSession, Modifier.padding(bottom = Space.xxs))
+                Chips(GoalQuestionnaireRules.MINUTE_CHOICES.map { it to it.toString() }, a.minutesPerSession) { m ->
+                    vm.answer { it.copy(minutesPerSession = m) }
+                }
             }
             if (state.trainingFromHistory) Note(Strings.trainingFromHistory)
         }
@@ -412,7 +449,7 @@ private fun ColumnScope.StepContent(step: GoalStep, state: PlannerState, vm: Goa
                     }
                     ChoiceCard(title, hint, selected = a.pace == pace) { vm.answer { it.copy(pace = pace) } }
                 }
-            NumberField(Strings.targetWeight(state.unit.label), state.fields.target, vm::editTarget)
+            PlannerNumberField(Strings.targetWeight(state.unit.label), state.fields.target, vm::editTarget)
         }
         GoalStep.EATING -> {
             Question(Strings.qEating)
@@ -439,6 +476,10 @@ private fun Note(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/**
+ * One answer of a single-choice question: bronze fill, edge and title when chosen, with a check at
+ * the end so the choice doesn't rest on colour alone; announced as a selected radio button.
+ */
 @Composable
 private fun ChoiceCard(title: String, hint: String, selected: Boolean, onClick: () -> Unit) {
     val haptics = rememberHaptics()
@@ -446,14 +487,29 @@ private fun ChoiceCard(title: String, hint: String, selected: Boolean, onClick: 
         onClick = { haptics.tick(); onClick() },
         hero = selected,
         color = if (selected) Palette.BronzeShadow else Palette.Plank,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().semantics {
+            this.selected = selected
+            role = Role.RadioButton
+        },
     ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        )
-        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
+                Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (selected) {
+                Icon(
+                    AppIcons.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = Space.sm),
+                )
+            }
+        }
     }
 }
 
@@ -462,25 +518,31 @@ private fun ChoiceCard(title: String, hint: String, selected: Boolean, onClick: 
 private fun <T> Chips(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         options.forEach { (value, label) ->
-            FilterChip(
-                selected = value == selected,
-                onClick = { onSelect(value) },
-                label = { Text(label) },
-            )
+            OdysseyFilterChip(selected = value == selected, onClick = { onSelect(value) }, label = label)
         }
     }
 }
 
+/** A number with its caption above (unit in the caption), as in every form of the app. */
 @Composable
-private fun NumberField(label: String, value: String, onChange: (String) -> Unit, decimal: Boolean = true) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-    )
+private fun PlannerNumberField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    decimal: Boolean = true,
+) {
+    Column(modifier) {
+        FieldCaption(label, Modifier.padding(bottom = Space.xxs))
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
+            keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+        )
+    }
 }
 
 // ---------------------------------------------------------------- result

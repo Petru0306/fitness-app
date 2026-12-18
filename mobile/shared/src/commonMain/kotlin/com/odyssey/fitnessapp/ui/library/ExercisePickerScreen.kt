@@ -82,7 +82,7 @@ fun ExercisePickerScreen(
                     onCreate = if (muscleGroups.isNotEmpty()) { name -> creating = name } else null,
                 )
                 else -> {
-                    if (filtered || query.isNotBlank()) ResultCount(s)
+                    if (filtered || query.isNotBlank()) ResultCount(s, onClearFilters = viewModel::clearFilters)
                     // A tap picks; the info button opens the exercise's page to check it first.
                     ExerciseList(
                         s,
@@ -91,6 +91,8 @@ fun ExercisePickerScreen(
                         contentPadding = PaddingValues(bottom = Space.lg),
                         state = listState,
                         clickLabel = Strings.pickExerciseAction,
+                        showGroupHeaders = group == null,
+                        equipmentFiltered = equipment != null,
                     )
                 }
             }

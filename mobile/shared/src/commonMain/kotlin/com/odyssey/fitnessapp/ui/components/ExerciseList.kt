@@ -29,8 +29,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalDensity
+import com.odyssey.fitnessapp.ui.theme.LocalReducedMotion
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Box
@@ -56,7 +62,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -86,6 +91,18 @@ fun List<MuscleGroupSection>.equipmentKeys(): List<String> {
     return present.sortedWith(compareBy({ Strings.equipmentOrder.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it }))
 }
 
+/**
+ * The grey line under an exercise's name: "Personalizat" for one's own; otherwise its equipment
+ * ("Bară"), or — when the list is already filtered to one equipment, which every row would repeat —
+ * the muscles it works ("Biceps, Antebrațe"), falling back to its group.
+ */
+fun exerciseSubtitle(exercise: LibraryExercise, section: MuscleGroupSection, equipmentFiltered: Boolean): String? = when {
+    exercise.custom -> Strings.custom
+    equipmentFiltered -> exercise.primaryMuscles.takeIf { it.isNotEmpty() }?.joinToString(", ", transform = Strings::muscle)
+        ?: Strings.muscleGroup(section.muscleGroupName)
+    else -> exercise.equipment?.let(Strings::equipment)
+}
+
 /** A muscle-group chip: the section id and its (English key) name, translated when shown. */
 data class MuscleGroupChip(val id: String, val name: String)
 
@@ -104,7 +121,8 @@ fun List<MuscleGroupSection>.filterByMuscleGroup(muscleGroupId: String?): List<M
  *   shows the choice when set, in its selected state;
  * - after a hairline, the muscle groups — the list is grouped by them, so they're the chips one
  *   taps: "Toate", then one per group; tapping the selected one goes back to "Toate".
- * Chips are 32dp tall but get the 48dp touch area from Material.
+ * Chips are 32dp tall but get the 48dp touch area from Material; selected ones are bronze
+ * ([OdysseyFilterChip]). A selected chip that sits cut off at an edge slides fully into view.
  */
 @Composable
 fun LibraryFilters(
@@ -118,6 +136,15 @@ fun LibraryFilters(
 ) {
     if (muscleGroups.isEmpty() && equipmentKeys.isEmpty()) return
     val state = rememberLazyListState()
+    val reducedMotion = LocalReducedMotion.current
+    val context = with(LocalDensity.current) { Space.xl.roundToPx() }
+    // Item indexes: [equipment, divider,] "Toate", then the groups.
+    val firstGroupIndex = if (equipmentKeys.isNotEmpty()) 2 else 0
+    val selectedIndex = selectedGroup?.let { id -> muscleGroups.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.plus(firstGroupIndex + 1) }
+    LaunchedEffect(selectedIndex) {
+        val index = selectedIndex ?: return@LaunchedEffect
+        state.bringIntoView(index, context, animate = !reducedMotion)
+    }
     LazyRow(
         state = state,
         horizontalArrangement = Arrangement.spacedBy(Space.xs),
@@ -135,15 +162,38 @@ fun LibraryFilters(
             }
         }
         item(key = "all-groups") {
-            FilterChip(selected = selectedGroup == null, onClick = { onSelectGroup(null) }, label = { Text(Strings.allMuscleGroups) })
+            OdysseyFilterChip(selected = selectedGroup == null, onClick = { onSelectGroup(null) }, label = Strings.allMuscleGroups)
         }
         items(muscleGroups, key = { it.id }) { group ->
-            FilterChip(
+            OdysseyFilterChip(
                 selected = selectedGroup == group.id,
                 onClick = { onSelectGroup(if (selectedGroup == group.id) null else group.id) },
-                label = { Text(Strings.muscleGroup(group.name)) },
+                label = Strings.muscleGroup(group.name),
             )
         }
+    }
+}
+
+/**
+ * Scrolls a row just enough for item [index] to be whole, with [contextPx] of the next one showing
+ * (so it's clear the row goes on); nothing moves when it's already fully visible.
+ */
+private suspend fun LazyListState.bringIntoView(index: Int, contextPx: Int, animate: Boolean) {
+    val info = layoutInfo
+    val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+    val viewStart = info.viewportStartOffset + info.beforeContentPadding
+    val viewEnd = info.viewportEndOffset - info.afterContentPadding
+    val by = when {
+        item == null -> null
+        item.offset < viewStart -> (item.offset - viewStart - contextPx).toFloat()
+        item.offset + item.size > viewEnd -> (item.offset + item.size - viewEnd + contextPx).toFloat()
+        else -> return
+    }
+    when {
+        by == null && animate -> animateScrollToItem(index)
+        by == null -> scrollToItem(index)
+        animate -> animateScrollBy(by)
+        else -> scrollBy(by)
     }
 }
 
@@ -152,11 +202,13 @@ private fun EquipmentChip(keys: List<String>, selected: String?, onSelect: (Stri
     var open by remember { mutableStateOf(false) }
     val selectedName = selected?.let(Strings::equipment)
     Box {
-        FilterChip(
+        // The label is the choice ("Bară ▾"), so no check in front; bronze while it filters.
+        OdysseyFilterChip(
             selected = selected != null,
             onClick = { open = true },
-            label = { Text(selectedName ?: Strings.equipmentFilter) },
-            trailingIcon = { Icon(AppIcons.ArrowDown, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+            label = selectedName ?: Strings.equipmentFilter,
+            showCheck = false,
+            trailingIcon = AppIcons.ArrowDown,
             modifier = Modifier.semantics { contentDescription = Strings.equipmentFilterLabel(selectedName) },
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -181,19 +233,24 @@ private fun EquipmentChip(keys: List<String>, selected: String?, onSelect: (Stri
 
 /**
  * Under the filters while searching or filtering: how many exercises match, so a change is felt
- * before scrolling (and announced politely to a screen reader).
+ * before scrolling (announced politely to a screen reader), and at the end "Șterge filtrele" — the
+ * quick way back to the whole library, there only while something narrows it. The text button's
+ * own inset is pulled out (offset) so its word ends on the screen keyline.
  */
 @Composable
-fun ResultCount(sections: List<MuscleGroupSection>, modifier: Modifier = Modifier) {
-    Text(
-        Strings.exerciseCount(sections.sumOf { it.exercises.size }),
-        style = MaterialTheme.typography.bodySmall.merge(TabularNumbers),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = Space.screen, vertical = Space.xxs)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-    )
+fun ResultCount(sections: List<MuscleGroupSection>, onClearFilters: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Space.screen, end = Space.screen),
+    ) {
+        Text(
+            Strings.exerciseCount(sections.sumOf { it.exercises.size }),
+            style = MaterialTheme.typography.bodySmall.merge(TabularNumbers),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        TextButton(onClick = onClearFilters, modifier = Modifier.offset(x = Space.sm)) { Text(Strings.clearFilters) }
+    }
 }
 
 /**
@@ -308,6 +365,16 @@ fun ExerciseList(
     state: LazyListState = rememberLazyListState(),
     /** What a tap on a row does, said to a screen reader ("Alege" in the picker, "Deschide" in the tab). */
     clickLabel: String = Strings.openExerciseAction,
+    /**
+     * False when one muscle group is filtered: its header would only repeat the chip and the result
+     * count above ("Biceps · 10" under "10 exerciții"), so the rows start right away.
+     */
+    showGroupHeaders: Boolean = true,
+    /**
+     * True when an equipment filter is on: every row would say the same equipment, so the subtitle
+     * names the muscles worked instead.
+     */
+    equipmentFiltered: Boolean = false,
 ) {
     if (sections.isEmpty()) {
         EmptyState(Strings.noResults, modifier)
@@ -315,13 +382,15 @@ fun ExerciseList(
     }
     LazyColumn(modifier.fillMaxSize(), state = state, contentPadding = contentPadding) {
         sections.forEach { section ->
-            stickyHeader(key = "header-${section.muscleGroupId}") {
-                // The group and how many it holds ("Piept · 42"), pinned while its rows scroll under it.
-                GroupHeader(
-                    "${Strings.muscleGroup(section.muscleGroupName)} · ${section.exercises.size}",
-                    sticky = true,
-                    padding = PaddingValues(horizontal = Space.screen, vertical = Space.xs),
-                )
+            if (showGroupHeaders) {
+                stickyHeader(key = "header-${section.muscleGroupId}") {
+                    // The group and how many it holds ("Piept · 42"), pinned while its rows scroll under it.
+                    GroupHeader(
+                        "${Strings.muscleGroup(section.muscleGroupName)} · ${section.exercises.size}",
+                        sticky = true,
+                        padding = PaddingValues(horizontal = Space.screen, vertical = Space.xs),
+                    )
+                }
             }
             items(section.exercises, key = { it.id }) { exercise ->
                 // At least 64dp tall (a 48dp thumbnail + Space.xs above and below), the whole row one target;
@@ -336,9 +405,9 @@ fun ExerciseList(
                     ExerciseThumbnail(exercise.thumbnailUrl, size = ThumbnailSize, label = exercise.name)
                     Column(Modifier.weight(1f)) {
                         Text(exercise.name, style = MaterialTheme.typography.bodyLarge)
-                        val subtitle = if (exercise.custom) Strings.custom else exercise.equipment?.let(Strings::equipment)
-                        subtitle?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        // A plain fact in grey (not the Aegean of links), see [exerciseSubtitle].
+                        exerciseSubtitle(exercise, section, equipmentFiltered)?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     if (onInfoClick != null) {

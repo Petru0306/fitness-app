@@ -42,6 +42,13 @@ import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.ConfirmDialog
+import com.odyssey.fitnessapp.ui.components.FieldCaption
+import com.odyssey.fitnessapp.ui.components.PrimaryButton
+import com.odyssey.fitnessapp.ui.components.SectionHeader
+import com.odyssey.fitnessapp.ui.theme.TabularNumbers
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -168,40 +175,46 @@ fun CustomFoodScreen(viewModel: CustomFoodViewModel, onDone: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Space.sm),
             modifier = Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(Space.md),
         ) {
-            OutlinedTextField(
-                value = form.name,
-                onValueChange = { v -> viewModel.edit { it.copy(name = v) } },
-                label = { Text(Strings.foodName) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = form.brand,
-                onValueChange = { v -> viewModel.edit { it.copy(brand = v) } },
-                label = { Text(Strings.brand) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(Strings.per100g, style = MaterialTheme.typography.titleSmall)
+            // Every field with its caption above; the groups (values per 100 g, serving) under section labels.
+            CaptionedField(Strings.foodName) { name ->
+                OutlinedTextField(
+                    value = form.name,
+                    onValueChange = { v -> viewModel.edit { it.copy(name = v) } },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = name },
+                )
+            }
+            CaptionedField(Strings.brand) { name ->
+                OutlinedTextField(
+                    value = form.brand,
+                    onValueChange = { v -> viewModel.edit { it.copy(brand = v) } },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = name },
+                )
+            }
+            SectionHeader(Strings.per100g, Modifier.padding(top = Space.sm))
             NumberField(Strings.goalKcal, form.kcal) { v -> viewModel.edit { it.copy(kcal = v) } }
             Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 NumberField(Strings.protein, form.protein, Modifier.weight(1f)) { v -> viewModel.edit { it.copy(protein = v) } }
                 NumberField(Strings.carbs, form.carbs, Modifier.weight(1f)) { v -> viewModel.edit { it.copy(carbs = v) } }
                 NumberField(Strings.fat, form.fat, Modifier.weight(1f)) { v -> viewModel.edit { it.copy(fat = v) } }
             }
-            Text(Strings.serving, style = MaterialTheme.typography.titleSmall)
+            SectionHeader(Strings.serving, Modifier.padding(top = Space.sm))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                NumberField(Strings.servingGrams, form.servingGrams, Modifier.weight(1f)) { v -> viewModel.edit { it.copy(servingGrams = v) } }
-                OutlinedTextField(
-                    value = form.servingLabel,
-                    onValueChange = { v -> viewModel.edit { it.copy(servingLabel = v) } },
-                    label = { Text(Strings.servingLabel) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
+                NumberField(Strings.servingGramsShort, form.servingGrams, Modifier.weight(1f)) { v -> viewModel.edit { it.copy(servingGrams = v) } }
+                CaptionedField(Strings.servingLabelCaption, Modifier.weight(1.4f)) { name ->
+                    OutlinedTextField(
+                        value = form.servingLabel,
+                        onValueChange = { v -> viewModel.edit { it.copy(servingLabel = v) } },
+                        placeholder = { Text(Strings.servingLabelPlaceholder) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = name },
+                    )
+                }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-            Button(onClick = { viewModel.save(onDone) }, modifier = Modifier.fillMaxWidth()) { Text(Strings.save) }
+            PrimaryButton(Strings.save, { viewModel.save(onDone) }, modifier = Modifier.fillMaxWidth().padding(top = Space.sm))
         }
     }
 
@@ -219,14 +232,26 @@ fun CustomFoodScreen(viewModel: CustomFoodViewModel, onDone: () -> Unit) {
     }
 }
 
+/** A caption above its field (no floating labels); the field gets the caption as its spoken name. */
+@Composable
+internal fun CaptionedField(caption: String, modifier: Modifier = Modifier.fillMaxWidth(), field: @Composable (String) -> Unit) {
+    Column(modifier) {
+        FieldCaption(caption, Modifier.padding(bottom = Space.xxs))
+        field(caption)
+    }
+}
+
+/** A decimal number with its caption above, tabular figures. */
 @Composable
 internal fun NumberField(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        singleLine = true,
-        modifier = modifier,
-    )
+    CaptionedField(label, modifier) { name ->
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = name },
+        )
+    }
 }

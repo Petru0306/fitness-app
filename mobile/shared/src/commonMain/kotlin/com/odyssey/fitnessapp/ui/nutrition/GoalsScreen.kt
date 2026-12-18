@@ -38,6 +38,9 @@ import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import com.odyssey.fitnessapp.ui.components.PrimaryButton
 import com.odyssey.fitnessapp.ui.components.SectionHeader
 import com.odyssey.fitnessapp.ui.theme.Space
+import com.odyssey.fitnessapp.ui.theme.TabularNumbers
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -139,14 +142,17 @@ fun GoalsScreen(viewModel: GoalsViewModel, onDone: () -> Unit, onOpenPlanner: ()
     }
 }
 
+/** A whole number with its caption above (as every field of the app), tabular figures. */
 @Composable
 private fun IntField(label: String, value: String, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { v -> onChange(v.filter(Char::isDigit).take(5)) },
-        label = { Text(label) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    CaptionedField(label) { name ->
+        OutlinedTextField(
+            value = value,
+            onValueChange = { v -> onChange(v.filter(Char::isDigit).take(5)) },
+            textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = name },
+        )
+    }
 }

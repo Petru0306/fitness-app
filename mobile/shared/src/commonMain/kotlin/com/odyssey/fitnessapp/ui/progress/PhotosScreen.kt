@@ -67,6 +67,7 @@ import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.ConfirmDialog
 import com.odyssey.fitnessapp.ui.components.DayStepper
 import com.odyssey.fitnessapp.ui.components.EmptyState
+import com.odyssey.fitnessapp.ui.components.OdysseyFilterChip
 import com.odyssey.fitnessapp.ui.components.GroupHeader
 import com.odyssey.fitnessapp.ui.components.dayLabel
 import io.github.vinceglb.filekit.PlatformFile
@@ -294,9 +295,9 @@ fun PhotosScreen(
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
                 modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.md, vertical = Space.xs),
             ) {
-                FilterChip(selected = poseFilter == null, onClick = { poseFilter = null }, label = { Text(Strings.allPoses) })
+                OdysseyFilterChip(selected = poseFilter == null, onClick = { poseFilter = null }, label = Strings.allPoses)
                 Pose.entries.forEach { pose ->
-                    FilterChip(selected = poseFilter == pose, onClick = { poseFilter = pose }, label = { Text(Strings.poseName(pose.wire)) })
+                    OdysseyFilterChip(selected = poseFilter == pose, onClick = { poseFilter = pose }, label = Strings.poseName(pose.wire))
                 }
             }
             val visible = all.filter { poseFilter == null || it.pose == poseFilter }
@@ -399,7 +400,7 @@ private fun PhotoDetailsDialog(
                 Text(Strings.pose, modifier = Modifier.padding(top = Space.xs, bottom = Space.xxs))
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     Pose.entries.forEach { option ->
-                        FilterChip(selected = pose == option, onClick = { pose = option }, label = { Text(Strings.poseName(option.wire)) })
+                        OdysseyFilterChip(selected = pose == option, onClick = { pose = option }, label = Strings.poseName(option.wire))
                     }
                 }
             }

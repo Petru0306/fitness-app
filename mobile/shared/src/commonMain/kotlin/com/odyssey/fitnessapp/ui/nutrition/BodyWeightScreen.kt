@@ -2,6 +2,7 @@ package com.odyssey.fitnessapp.ui.nutrition
 
 import com.odyssey.fitnessapp.ui.theme.Space
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import com.odyssey.fitnessapp.ui.components.OdysseyFilterChip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -130,7 +131,7 @@ fun BodyWeightScreen(viewModel: BodyWeightViewModel, onBack: () -> Unit) {
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                         WeightRange.entries.forEach { r ->
-                            FilterChip(selected = range == r, onClick = { range = r }, label = { Text(r.label()) })
+                            OdysseyFilterChip(selected = range == r, onClick = { range = r }, label = r.label())
                         }
                     }
                 }

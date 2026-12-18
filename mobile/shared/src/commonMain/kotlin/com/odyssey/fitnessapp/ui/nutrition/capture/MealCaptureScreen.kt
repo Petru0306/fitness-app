@@ -98,6 +98,7 @@ import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.GhostButton
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import com.odyssey.fitnessapp.ui.components.OdysseyFilterChip
 import com.odyssey.fitnessapp.ui.components.SectionLabel
 import com.odyssey.fitnessapp.ui.components.PrimaryButton
 import com.odyssey.fitnessapp.ui.components.SecondaryButton
@@ -671,14 +672,10 @@ private fun MealChips(meal: Meal, onPick: (Meal) -> Unit) {
     val haptics = rememberHaptics()
     Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.horizontalScroll(rememberScrollState())) {
         Meal.entries.forEach { m ->
-            FilterChip(
+            OdysseyFilterChip(
                 selected = m == meal,
                 onClick = { if (m != meal) haptics.tick(); onPick(m) },
-                label = { Text(Strings.mealName(m)) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Palette.BronzeShadow,
-                    selectedLabelColor = Palette.BronzeLight,
-                ),
+                label = Strings.mealName(m),
             )
         }
     }

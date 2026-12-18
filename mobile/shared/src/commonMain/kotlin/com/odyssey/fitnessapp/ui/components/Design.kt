@@ -32,6 +32,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -355,6 +357,54 @@ fun SecondaryButton(
 @Composable
 fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     TextButton(onClick = onClick, enabled = enabled, modifier = modifier) { Text(text) }
+}
+
+// ---------------------------------------------------------------- filters
+
+/**
+ * Every filter / single-choice chip in the app. Unselected: a Stone outline on the background,
+ * Mist text. Selected: the bronze of the theme — a dim bronze fill, bronze edge and bronze text, plus
+ * a check in front, so the choice is not told by colour alone ([showCheck] false for a chip whose
+ * label already is the choice, like "Bară ▾"). Material gives it a 48dp touch area.
+ */
+@Composable
+fun OdysseyFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    showCheck: Boolean = true,
+    trailingIcon: ImageVector? = null,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        leadingIcon = if (selected && showCheck) {
+            { Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+        } else {
+            null
+        },
+        trailingIcon = trailingIcon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) } },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = Color.Transparent,
+            labelColor = Palette.Mist,
+            iconColor = Palette.Mist,
+            selectedContainerColor = Palette.BronzeShadow,
+            selectedLabelColor = Palette.Bronze,
+            selectedLeadingIconColor = Palette.Bronze,
+            selectedTrailingIconColor = Palette.Bronze,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = Palette.Stone,
+            selectedBorderColor = Palette.Bronze,
+            borderWidth = 1.dp,
+            selectedBorderWidth = 1.dp,
+        ),
+        modifier = modifier,
+    )
 }
 
 // ---------------------------------------------------------------- states
