@@ -77,7 +77,9 @@ fun OnboardingScreen(onDone: () -> Unit) {
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs), horizontalArrangement = Arrangement.End) {
+            // "Sari peste" ends on the same Space.lg edge as the band and the button below: the
+            // text button's own 12dp inset + Space.sm here = Space.lg.
+            Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm), horizontalArrangement = Arrangement.End) {
                 if (!last) GhostButton(Strings.skip, onDone)
                 else Spacer(Modifier.height(Space.xxl))
             }

@@ -11,6 +11,8 @@ import com.odyssey.fitnessapp.data.repository.RoutineRepository
 import com.odyssey.fitnessapp.data.sync.SyncCoordinator
 import com.odyssey.fitnessapp.domain.Recommendation
 import com.odyssey.fitnessapp.domain.TrainingGuidance
+import com.odyssey.fitnessapp.ui.Strings
+import com.odyssey.fitnessapp.ui.components.UndoState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,6 +87,14 @@ data class EditorExercise(
 fun List<EditorExercise>.withSupersetToggled(index: Int): List<EditorExercise> =
     if (index !in 0 until lastIndex) this
     else mapIndexed { i, e -> if (i == index) e.copy(linkedToNext = !e.linkedToNext) else e }
+
+/**
+ * The list with a removed card back at [index] (at the end if the list got shorter meanwhile).
+ * Superset links live on the cards, so a pair it was part of is joined again.
+ */
+fun List<EditorExercise>.withRestored(removed: EditorExercise, index: Int): List<EditorExercise> =
+    if (any { it.id == removed.id }) this
+    else toMutableList().apply { add(index.coerceIn(0, size), removed) }
 
 data class RoutineEditorState(
     val loading: Boolean = true,
@@ -181,8 +191,15 @@ class RoutineEditorViewModel(
         if (exercises == it.exercises) it else it.copy(problem = null, exercises = exercises)
     }
 
-    fun remove(index: Int) = _state.update {
-        it.copy(problem = null, exercises = it.exercises.filterIndexed { i, _ -> i != index })
+    val undo = UndoState(viewModelScope)
+
+    /** Takes the card out; undo puts it back in its place, with everything typed on it. */
+    fun remove(index: Int) {
+        val removed = _state.value.exercises.getOrNull(index) ?: return
+        _state.update { s -> s.copy(problem = null, exercises = s.exercises.filterNot { it.id == removed.id }) }
+        undo.offer(Strings.undoRemovedExercise(removed.name)) {
+            _state.update { it.copy(problem = null, exercises = it.exercises.withRestored(removed, index)) }
+        }
     }
 
     fun save(onSaved: () -> Unit) {

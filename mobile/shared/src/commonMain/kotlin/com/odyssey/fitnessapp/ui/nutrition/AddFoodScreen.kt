@@ -1,11 +1,8 @@
 package com.odyssey.fitnessapp.ui.nutrition
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.width
@@ -37,7 +34,6 @@ import com.odyssey.fitnessapp.ui.components.rememberHaptics
 import com.odyssey.fitnessapp.ui.nutrition.capture.CaptureStart
 import com.odyssey.fitnessapp.ui.nutrition.capture.ViewfinderCorners
 import com.odyssey.fitnessapp.ui.nutrition.capture.scanSweep
-import com.odyssey.fitnessapp.ui.theme.Motion
 import com.odyssey.fitnessapp.ui.theme.Palette
 import com.odyssey.fitnessapp.ui.theme.Radius
 import com.odyssey.fitnessapp.ui.theme.Space
@@ -175,7 +171,7 @@ private data class Picked(val food: FoodItem, val gramsX100: Long)
  * description in words, a barcode, and last the classic search (with recent and own foods). As
  * soon as the search field is used, the capture options fold away to make room for results.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FoodSearchScreen(
     viewModel: FoodSearchViewModel,
@@ -214,15 +210,29 @@ fun FoodSearchScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
-            AnimatedVisibility(
-                visible = !searching,
-                enter = expandVertically(tween(Motion.SLOW, easing = Motion.Settle)) + fadeIn(tween(Motion.SLOW)),
-                exit = shrinkVertically(tween(Motion.MEDIUM, easing = Motion.Leave)) + fadeOut(tween(Motion.FAST)),
-            ) {
+        // One list for the whole screen: the capture options scroll away with the foods, and the
+        // search field pins under the app bar. (Before, only the part under the field scrolled — a
+        // window a third of the screen tall — so a small scroll hid "RECENTE" while the rest of the
+        // screen stood still, and it looked as if the label was never there.)
+        val listState = rememberLazyListState()
+        // Opening or closing the search starts from the top: the field (searching) or the options.
+        LaunchedEffect(searching) { listState.scrollToItem(0) }
+        // The recents arrive after the first frame and may reorder; the list keeps its first visible
+        // item, which could leave the screen opened mid-list. While the user hasn't scrolled away
+        // from the top, keep it at the top.
+        val recentKeys = recent.map { it.food.id }
+        LaunchedEffect(recentKeys, myFoods.size) {
+            if (!searching && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
+        }
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(bottom = Space.md),
+            modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
+        ) {
+            if (!searching) item(key = "capture") {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(Space.sm),
-                    modifier = Modifier.padding(horizontal = Space.md).padding(bottom = Space.xs),
+                    modifier = Modifier.animateItem().padding(horizontal = Space.md).padding(bottom = Space.xs),
                 ) {
                     MealChipRow(meal, viewModel::setMeal)
                     CaptureHeroCard(onClick = { onCapture(CaptureStart.CAMERA, meal) })
@@ -245,77 +255,76 @@ fun FoodSearchScreen(
                     SectionLabel(Strings.orSearch, Modifier.padding(top = Space.xs))
                 }
             }
-            OutlinedTextField(
-                value = query,
-                onValueChange = viewModel::setQuery,
-                placeholder = { Text(Strings.searchFood) },
-                leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (searching) {
-                        IconButton(onClick = { viewModel.setQuery(""); focus.clearFocus() }) {
-                            Icon(AppIcons.Close, contentDescription = Strings.close)
-                        }
-                    }
-                },
-                singleLine = true,
-                // The same search box as in Exercises: Hull fill, hairline edge, bronze while typing.
-                shape = RoundedCornerShape(Radius.md),
-                colors = searchFieldColors(),
-                // As for exercises: results come while typing, the search key only hides the keyboard.
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.screen, vertical = Space.xs)
-                    .onFocusChanged { searchFocused = it.isFocused },
-            )
-            when (val s = state) {
-                SearchState.Searching -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                // The same strip as the sync banner: offline is calm Aegean, a silent server ochre.
-                is SearchState.Done -> when {
-                    s.result.offline -> StatusStrip(Strings.searchOffline, AppIcons.CloudOff)
-                    !s.result.complete -> StatusStrip(Strings.searchPartial, AppIcons.Warning, warning = true)
-                    else -> Unit
-                }
-                SearchState.Idle -> Unit
-            }
-            LazyColumn(contentPadding = PaddingValues(bottom = Space.md), modifier = Modifier.fillMaxSize()) {
-                // A fixed first item anchors the list at the top. Without it, the list kept its first
-                // visible key while the recents arrived and reordered, so it opened mid-way
-                // ("Recente" and the first foods scrolled out of sight).
-                item(key = "top") { Spacer(Modifier.height(Space.xxs)) }
-                when (val s = state) {
-                    is SearchState.Done -> {
-                        if (s.result.foods.isEmpty()) {
-                            // Why, and the way on: creating it (the capture card, the screen's other
-                            // bronze action, is folded away while searching).
-                            item(key = "no-results") {
-                                EmptyState(
-                                    Strings.noFoodResultsFor(query),
-                                    title = Strings.noFoodResultsTitle,
-                                    actionLabel = Strings.newFood,
-                                    onAction = onNewFood,
-                                    art = AppIcons.Search,
-                                )
+            stickyHeader(key = "search") {
+                // The screen's own background behind it, so the foods scroll under the field, not through it.
+                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = viewModel::setQuery,
+                        placeholder = { Text(Strings.searchFood) },
+                        leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searching) {
+                                IconButton(onClick = { viewModel.setQuery(""); focus.clearFocus() }) {
+                                    Icon(AppIcons.Close, contentDescription = Strings.close)
+                                }
                             }
+                        },
+                        singleLine = true,
+                        // The same search box as in Exercises: Hull fill, hairline edge, bronze while typing.
+                        shape = RoundedCornerShape(Radius.md),
+                        colors = searchFieldColors(),
+                        // As for exercises: results come while typing, the search key only hides the keyboard.
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.screen, vertical = Space.xs)
+                            .onFocusChanged { searchFocused = it.isFocused },
+                    )
+                    when (val s = state) {
+                        SearchState.Searching -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        // The same strip as the sync banner: offline is calm Aegean, a silent server ochre.
+                        is SearchState.Done -> when {
+                            s.result.offline -> StatusStrip(Strings.searchOffline, AppIcons.CloudOff)
+                            !s.result.complete -> StatusStrip(Strings.searchPartial, AppIcons.Warning, warning = true)
+                            else -> Unit
                         }
-                        items(s.result.foods, key = { "r-" + it.id }) { food ->
-                            FoodRow(food, onClick = { picked = Picked(food, food.servingGramsX100 ?: DEFAULT_GRAMS) })
-                        }
+                        SearchState.Idle -> Unit
                     }
-                    SearchState.Searching -> Unit
-                    SearchState.Idle -> {
-                        if (recent.isEmpty() && myFoods.isEmpty() && searching) item { EmptyState(Strings.searchHint) }
-                        section(Strings.recentFoods, recent.isNotEmpty())
-                        items(recent, key = { "recent-" + it.food.id }) { r ->
-                            FoodRow(r.food, grams = r.lastGramsX100, onClick = { picked = Picked(r.food, r.lastGramsX100) })
-                        }
-                        section(Strings.myFoods, myFoods.isNotEmpty())
-                        items(myFoods, key = { "mine-" + it.id }) { food ->
-                            FoodRow(
-                                food,
-                                onClick = { picked = Picked(food, food.servingGramsX100 ?: DEFAULT_GRAMS) },
-                                onEdit = { onEditFood(food.id) },
+                }
+            }
+            when (val s = state) {
+                is SearchState.Done -> {
+                    if (s.result.foods.isEmpty()) {
+                        // Why, and the way on: creating it (the capture card, the screen's other
+                        // bronze action, is folded away while searching).
+                        item(key = "no-results") {
+                            EmptyState(
+                                Strings.noFoodResultsFor(query),
+                                title = Strings.noFoodResultsTitle,
+                                actionLabel = Strings.newFood,
+                                onAction = onNewFood,
+                                art = AppIcons.Search,
                             )
                         }
+                    }
+                    items(s.result.foods, key = { "r-" + it.id }) { food ->
+                        FoodRow(food, onClick = { picked = Picked(food, food.servingGramsX100 ?: DEFAULT_GRAMS) })
+                    }
+                }
+                SearchState.Searching -> Unit
+                SearchState.Idle -> {
+                    if (recent.isEmpty() && myFoods.isEmpty() && searching) item(key = "hint") { EmptyState(Strings.searchHint) }
+                    section(Strings.recentFoods, recent.isNotEmpty())
+                    items(recent, key = { "recent-" + it.food.id }) { r ->
+                        FoodRow(r.food, grams = r.lastGramsX100, onClick = { picked = Picked(r.food, r.lastGramsX100) })
+                    }
+                    section(Strings.myFoods, myFoods.isNotEmpty())
+                    items(myFoods, key = { "mine-" + it.id }) { food ->
+                        FoodRow(
+                            food,
+                            onClick = { picked = Picked(food, food.servingGramsX100 ?: DEFAULT_GRAMS) },
+                            onEdit = { onEditFood(food.id) },
+                        )
                     }
                 }
             }

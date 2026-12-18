@@ -94,6 +94,67 @@ class WorkoutRepositoryTest {
     }
 
     @Test
+    fun undoingASetDeletionPutsItBackUnderItsNumber() = runTest {
+        val (database, workouts) = setUp()
+        val id = workouts.start(null)
+        workouts.logSet(id, "ex-bench", 60_000, 10, true)
+        val middle = workouts.logSet(id, "ex-bench", 100_000, 5, false)
+        workouts.logSet(id, "ex-bench", 100_000, 4, false)
+        suspend fun bench() = workouts.observeActive().first()!!.exercises.first { it.exerciseId == "ex-bench" }.sets
+        fun stamp() = database.db.workoutSessionQueries.selectById(id).executeAsOne().modified_at
+        val before = bench()
+
+        val deleted = workouts.deleteSet(middle)!!
+        val deletedStamp = stamp()
+        assertNull(workouts.deleteSet(middle))
+        workouts.restoreSet(deleted)
+        assertEquals(before, bench())
+        assertTrue(stamp() > deletedStamp)
+
+        workouts.restoreSet(deleted) // twice changes nothing
+        assertEquals(before, bench())
+
+        // A set logged before the undo stays after the restored one.
+        val again = workouts.deleteSet(middle)!!
+        val extra = workouts.logSet(id, "ex-bench", 90_000, 8, false)
+        workouts.restoreSet(again)
+        assertEquals(before.map { it.id } + extra, bench().map { it.id })
+        assertEquals(listOf(1, 2, 3, 4), bench().map { it.setNumber })
+    }
+
+    @Test
+    fun undoingAnExerciseRemovalPutsItBackInItsPlaceWithItsSets() = runTest {
+        val (_, workouts) = setUp()
+        val id = workouts.start(null)
+        workouts.logSet(id, "ex-bench", 100_000, 5, false)
+        workouts.logSet(id, "ex-fly", 20_000, 12, false)
+        workouts.logSet(id, "ex-fly", 20_000, 10, false)
+        workouts.addExercise(id, "ex-dip") // no sets yet
+        val before = workouts.observeActive().first()!!.exercises
+
+        for (exercise in listOf("ex-fly", "ex-dip")) {
+            val removed = workouts.removeExercise(id, exercise)
+            assertFalse(workouts.observeActive().first()!!.exercises.any { it.exerciseId == exercise })
+            workouts.restoreExercise(removed)
+            assertEquals(before, workouts.observeActive().first()!!.exercises)
+        }
+    }
+
+    @Test
+    fun anUndoAfterTheWorkoutIsGoneDoesNothing() = runTest {
+        val (database, workouts) = setUp()
+        val id = workouts.start(null)
+        val set = workouts.logSet(id, "ex-bench", 100_000, 5, false)
+        val deleted = workouts.deleteSet(set)!!
+        workouts.delete(id)
+
+        workouts.restoreSet(deleted)
+
+        assertNull(database.db.workoutSessionQueries.selectSetById(set).executeAsOneOrNull())
+        assertEquals("delete", database.db.outboxQueries.selectOne("session", id).executeAsOne().operation)
+    }
+
+    @Test
     fun everyChangeQueuesTheSessionWithAStrictlyLaterStamp() = runTest {
         val (database, workouts) = setUp()
         val id = workouts.start(null)

@@ -2,6 +2,7 @@ package com.odyssey.fitnessapp.ui
 
 import com.odyssey.fitnessapp.domain.Recommendation
 import com.odyssey.fitnessapp.ui.routine.EditorExercise
+import com.odyssey.fitnessapp.ui.routine.withRestored
 import com.odyssey.fitnessapp.ui.routine.withSupersetToggled
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -75,5 +76,16 @@ class RoutineEditorCardTest {
         assertFalse(joined.withSupersetToggled(0)[0].linkedToNext, "toggling again separates them")
         assertSame(list, list.withSupersetToggled(1), "the last card has no next one")
         assertSame(list, list.withSupersetToggled(5))
+    }
+
+    @Test
+    fun aRemovedCardComesBackInItsPlaceWithItsValuesAndSupersetLink() {
+        val list = listOf(card("3", "5", "8", id = "a"), card("4", "6", "7", rest = "90", id = "b"), card("3", "5", "8", id = "c"))
+            .withSupersetToggled(0)
+        list.forEachIndexed { index, removed ->
+            assertEquals(list, (list - removed).withRestored(removed, index))
+        }
+        assertEquals(listOf("a", "c"), list.take(1).withRestored(list[2], 2).map { it.id }, "the list got shorter meanwhile")
+        assertSame(list, list.withRestored(list[1], 1), "already there")
     }
 }

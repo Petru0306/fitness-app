@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.ExerciseGuideContent
-import com.odyssey.fitnessapp.ui.components.FieldCaption
+import com.odyssey.fitnessapp.ui.components.exerciseOverline
 import androidx.compose.foundation.layout.Column
 import com.odyssey.fitnessapp.ui.components.RecommendationCard
 import com.odyssey.fitnessapp.ui.components.Loading
@@ -46,7 +46,10 @@ fun ExerciseInfoSheet(viewModel: ExerciseDetailViewModel, onDismiss: () -> Unit,
                 // Stacked (a lazy item lays its children over one another otherwise).
                 Column {
                     Text(d.name, style = MaterialTheme.typography.titleLarge)
-                    d.muscleGroupName?.let { FieldCaption(Strings.muscleGroup(it)) }
+                    // The same line as under the name on the exercise's page: "Spate · Strongman".
+                    exerciseOverline(d.muscleGroupName, d.guide?.category)?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             item(key = "guide") {

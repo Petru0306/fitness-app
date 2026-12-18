@@ -84,6 +84,8 @@ import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.SyncBanner
+import com.odyssey.fitnessapp.ui.components.UndoSnackbar
+import com.odyssey.fitnessapp.ui.components.UndoState
 import com.odyssey.fitnessapp.ui.components.dayLabel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -147,9 +149,16 @@ class NutritionViewModel(
         }
     }
 
+    val undo = UndoState(viewModelScope)
+
+    /** Deletes at once; the undo bar can bring the entry back, on its own day. */
     fun delete(entry: LoggedFood) {
         viewModelScope.launch {
-            nutrition.delete(entry.id)
+            val deleted = nutrition.delete(entry.id) ?: return@launch
+            undo.offer(Strings.undoDeleted(displayFoodName(entry.name))) {
+                nutrition.restore(deleted)
+                sync.requestSync()
+            }
             sync.requestSync()
         }
     }
@@ -199,6 +208,7 @@ fun NutritionScreen(
                 },
             )
         },
+        snackbarHost = { UndoSnackbar(viewModel.undo) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             SyncBanner(syncStatus, onRetry = viewModel::refresh)

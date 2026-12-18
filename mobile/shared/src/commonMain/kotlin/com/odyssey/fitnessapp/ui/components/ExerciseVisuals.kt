@@ -12,8 +12,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +20,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Spacer
+import com.odyssey.fitnessapp.ui.theme.TabularNumbers
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -63,6 +64,8 @@ private const val FRAME_ASPECT = 3f / 2f
 private const val HOLD_MILLIS = 900L
 private const val FADE_MILLIS = 450
 private const val SLOW_LOAD_MILLIS = 6_000L
+/** About 70 characters of body text: the longest comfortable line on a tablet. */
+private val READABLE_WIDTH = 560.dp
 
 /** How far one picture of the exercise got. */
 private enum class FrameLoad { LOADING, READY, FAILED }
@@ -244,24 +247,38 @@ fun PrefetchImages(urls: List<String>) {
     }
 }
 
-/** Animation, tags, muscles and steps of a library exercise: shared by its page and the workout sheet. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * The line under an exercise's name: what it works and what kind of training it is —
+ * "Spate · Strongman". Null when neither is known (an exercise of your own without a group).
+ */
+fun exerciseOverline(muscleGroupName: String?, category: String?): String? =
+    listOfNotNull(muscleGroupName?.let(Strings::muscleGroup), category?.let(Strings::category))
+        .joinToString(" · ")
+        .ifEmpty { null }
+
+/**
+ * The exercise's facts, each with its name — "Echipament: Altele", "Nivel: Intermediar" — instead
+ * of a row of look-alike tags that mixed kinds. The category is not here: it is in [exerciseOverline].
+ */
+fun exerciseFacts(guide: ExerciseGuide): List<Pair<String, String>> = listOfNotNull(
+    guide.equipment?.let { Strings.guideEquipment to Strings.equipment(it) },
+    guide.level?.let { Strings.guideLevel to Strings.level(it) },
+    guide.mechanic?.let { Strings.guideMechanic to Strings.mechanic(it) },
+    guide.force?.let { Strings.guideForce to Strings.force(it) },
+)
+
+/** Animation, facts, muscles and steps of a library exercise: shared by its page and the workout sheet. */
 @Composable
 fun ExerciseGuideContent(name: String, guide: ExerciseGuide, modifier: Modifier = Modifier) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.sm), modifier = modifier.fillMaxWidth()) {
         ExerciseAnimation(guide.frameUrls, contentDescription = name, thumbnailUrl = guide.thumbnailUrl)
 
-        val tags = listOfNotNull(
-            guide.equipment?.let(Strings::equipment),
-            guide.level?.let(Strings::level),
-            guide.category?.let(Strings::category),
-            guide.mechanic?.let(Strings::mechanic),
-            guide.force?.let(Strings::force),
-        )
-        if (tags.isNotEmpty()) {
-            // Facts about the exercise, not filters: quiet tags with no border and no touch feedback.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                tags.forEach { InfoTag(it) }
+        // A small two-column table of named facts, in the same caption-over-value form as the
+        // muscles under it — one way of labelling things on the whole page.
+        exerciseFacts(guide).chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.md), modifier = Modifier.fillMaxWidth()) {
+                pair.forEach { (label, value) -> LabeledLine(label, value, Modifier.weight(1f)) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
 
@@ -275,16 +292,21 @@ fun ExerciseGuideContent(name: String, guide: ExerciseGuide, modifier: Modifier 
         if (guide.instructions.isNotEmpty()) {
             // A section of the page, labelled like the others on it ("RECORDURI PERSONALE", "ISTORIC RECENT").
             SectionHeader(Strings.howTo, Modifier.padding(top = Space.xs))
-            guide.instructions.forEachIndexed { index, step ->
-                Row {
-                    Text(
-                        "${index + 1}.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.width(28.dp),
-                    )
-                    Text(step, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            // Reading text: body size with a roomy line height, a clear gap between steps (more than
+            // between the lines of one step), and on wide screens a cap on the line length.
+            val step = MaterialTheme.typography.bodyMedium.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight)
+            Column(verticalArrangement = Arrangement.spacedBy(Space.md), modifier = Modifier.widthIn(max = READABLE_WIDTH)) {
+                guide.instructions.forEachIndexed { index, text ->
+                    Row {
+                        Text(
+                            "${index + 1}.",
+                            style = step.merge(TabularNumbers),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.width(28.dp),
+                        )
+                        Text(text, style = step, modifier = Modifier.weight(1f))
+                    }
                 }
             }
             Text(Strings.instructionsInEnglish, style = MaterialTheme.typography.bodySmall,
@@ -355,8 +377,8 @@ fun RecommendationCard(profile: ExerciseProfile, modifier: Modifier = Modifier) 
 }
 
 @Composable
-private fun LabeledLine(label: String, value: String) {
-    Column {
+private fun LabeledLine(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
         FieldCaption(label)
         Text(value, style = MaterialTheme.typography.bodyLarge)
     }

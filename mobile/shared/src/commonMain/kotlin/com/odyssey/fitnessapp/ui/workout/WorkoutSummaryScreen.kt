@@ -141,7 +141,7 @@ fun WorkoutSummaryScreen(viewModel: WorkoutSummaryViewModel, onDone: () -> Unit)
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.md),
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.screen),
                 verticalArrangement = Arrangement.spacedBy(Space.md),
             ) {
                 Spacer(Modifier.height(Space.lg))
@@ -190,7 +190,11 @@ fun WorkoutSummaryScreen(viewModel: WorkoutSummaryViewModel, onDone: () -> Unit)
                 }
                 Spacer(Modifier.height(Space.md))
             }
-            PrimaryButton(Strings.backToPort, onDone, modifier = Modifier.fillMaxWidth().padding(Space.md))
+            PrimaryButton(
+                Strings.backToPort,
+                onDone,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.screen, vertical = Space.md),
+            )
         }
     }
 }
@@ -264,9 +268,12 @@ private fun CountUp(target: Long): Long {
 
 @Composable
 private fun Records(records: List<SessionRecord>, unit: WeightUnit) {
+    // The same section label whether or not there are records (it used to switch to a bronze line
+    // of its own above the card); the laurel and "kleos" are the hero card's overline, the one place
+    // bronze capitals belong.
     Column {
+        SectionHeader(Strings.newRecords)
         if (records.isEmpty()) {
-            SectionHeader(Strings.newRecords)
             Text(
                 Strings.noRecordsYet,
                 style = MaterialTheme.typography.bodyMedium,
@@ -274,15 +281,15 @@ private fun Records(records: List<SessionRecord>, unit: WeightUnit) {
             )
             return@Column
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.xs)) {
-            LaurelWreath(Modifier.size(width = 24.dp, height = 22.dp), color = Palette.BronzeLight)
-            Spacer(Modifier.width(Space.xs))
-            Column {
-                Text(Strings.newKleos(records.size).uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.BronzeLight)
-                Text(Strings.kleosMeaning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
         OdysseyCard(Modifier.fillMaxWidth(), hero = true) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.sm)) {
+                LaurelWreath(Modifier.size(width = 24.dp, height = 22.dp), color = Palette.BronzeLight)
+                Spacer(Modifier.width(Space.xs))
+                Column {
+                    Text(Strings.newKleos(records.size).uppercase(), style = MaterialTheme.typography.labelSmall, color = Palette.BronzeLight)
+                    Text(Strings.kleosMeaning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             records.forEachIndexed { index, record ->
                 if (index > 0) HorizontalDivider(Modifier.padding(vertical = Space.sm), color = Odyssey.hairline)
                 Row(verticalAlignment = Alignment.CenterVertically) {

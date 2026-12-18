@@ -87,6 +87,17 @@ data class SessionRecord(
     val previousMilli: Long,
 )
 
+/** A deleted set, kept only as long as the deletion can be undone. */
+class DeletedSet internal constructor(internal val row: Workout_set)
+
+/** An exercise taken out of a workout, with its sets and its place on the screen, for undo. */
+class RemovedExercise internal constructor(
+    internal val sessionId: String,
+    internal val exerciseId: String,
+    internal val position: Int?,
+    internal val sets: List<Workout_set>,
+)
+
 class WorkoutLimitException(message: String) : IllegalArgumentException(message)
 
 /**
@@ -278,12 +289,33 @@ class WorkoutRepository(
         }
     }
 
-    suspend fun removeExercise(sessionId: String, exerciseId: String) = withContext(database.io) {
-        db.transaction {
-            val hadSets = db.workoutSessionQueries.selectSetsForExercise(sessionId, exerciseId).executeAsList().isNotEmpty()
+    /** Takes the exercise and its sets out of the workout. Returns them, for [restoreExercise]. */
+    suspend fun removeExercise(sessionId: String, exerciseId: String): RemovedExercise = withContext(database.io) {
+        db.transactionWithResult {
+            val sets = db.workoutSessionQueries.selectSetsForExercise(sessionId, exerciseId).executeAsList()
+            val position = db.workoutSessionQueries.selectSessionExercises(sessionId).executeAsList()
+                .firstOrNull { it.exercise_id == exerciseId }?.position
             db.workoutSessionQueries.deleteSetsForExercise(sessionId, exerciseId)
             db.workoutSessionQueries.deleteSessionExercise(sessionId, exerciseId)
-            if (hadSets) touch(sessionId)
+            if (sets.isNotEmpty()) touch(sessionId)
+            RemovedExercise(sessionId, exerciseId, position, sets)
+        }
+    }
+
+    /** Undoes a [removeExercise]: back in its place, with its sets. Sets logged since then follow them. */
+    suspend fun restoreExercise(removed: RemovedExercise) = withContext(database.io) {
+        val sessionId = removed.sessionId
+        db.transaction {
+            if (db.workoutSessionQueries.selectById(sessionId).executeAsOneOrNull() == null) return@transaction
+            if (removed.position != null) {
+                db.workoutSessionQueries.deleteSessionExercise(sessionId, removed.exerciseId)
+                db.workoutSessionQueries.insertSessionExercise(sessionId, removed.exerciseId, removed.position)
+            }
+            if (removed.sets.isEmpty()) return@transaction
+            db.workoutSessionQueries.selectSetsForExercise(sessionId, removed.exerciseId).executeAsList()
+                .forEach { db.workoutSessionQueries.renumberSet(it.set_number + removed.sets.size, it.id) }
+            removed.sets.forEach { insert(it, it.set_number) }
+            touch(sessionId)
         }
     }
 
@@ -316,18 +348,41 @@ class WorkoutRepository(
         }
     }
 
-    /** Removes a set and renumbers the exercise's remaining sets (1, 2, 3 ...). */
-    suspend fun deleteSet(setId: String) = withContext(database.io) {
-        db.transaction {
-            val set = db.workoutSessionQueries.selectSetById(setId).executeAsOneOrNull() ?: return@transaction
+    /**
+     * Removes a set and renumbers the exercise's remaining sets (1, 2, 3 ...). Returns what was
+     * deleted, for [restoreSet]; null if the set was already gone.
+     */
+    suspend fun deleteSet(setId: String): DeletedSet? = withContext(database.io) {
+        db.transactionWithResult {
+            val set = db.workoutSessionQueries.selectSetById(setId).executeAsOneOrNull() ?: return@transactionWithResult null
             db.workoutSessionQueries.deleteSet(setId)
             db.workoutSessionQueries.selectSetsForExercise(set.session_id, set.exercise_id).executeAsList()
                 .forEachIndexed { index, remaining ->
                     if (remaining.set_number != index + 1) db.workoutSessionQueries.renumberSet(index + 1, remaining.id)
                 }
             touch(set.session_id)
+            DeletedSet(set)
         }
     }
+
+    /** Undoes a [deleteSet]: the same set under its number; the ones after it move down again. */
+    suspend fun restoreSet(deleted: DeletedSet) = withContext(database.io) {
+        val set = deleted.row
+        db.transaction {
+            if (db.workoutSessionQueries.selectById(set.session_id).executeAsOneOrNull() == null) return@transaction
+            if (db.workoutSessionQueries.selectSetById(set.id).executeAsOneOrNull() != null) return@transaction
+            val others = db.workoutSessionQueries.selectSetsForExercise(set.session_id, set.exercise_id).executeAsList()
+            val number = set.set_number.coerceAtMost(others.size + 1)
+            others.filter { it.set_number >= number }
+                .forEach { db.workoutSessionQueries.renumberSet(it.set_number + 1, it.id) }
+            insert(set, number)
+            touch(set.session_id)
+        }
+    }
+
+    private fun insert(set: Workout_set, number: Int) = db.workoutSessionQueries.insertSet(
+        set.id, set.session_id, set.exercise_id, number, set.weight_grams, set.reps, set.warmup,
+    )
 
     /** Ends the workout. One without any sets is discarded instead: there is nothing to keep. */
     suspend fun finish(sessionId: String): Boolean = withContext(database.io) {

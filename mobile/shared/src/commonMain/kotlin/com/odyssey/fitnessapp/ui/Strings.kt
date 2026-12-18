@@ -191,6 +191,10 @@ object Strings {
     const val save = "Salvează"
     const val cancel = "Anulează"
     const val delete = "Șterge"
+    /** The undo bar after a one-tap deletion; its action is [cancel]. */
+    fun undoDeleted(name: String) = "Ai șters $name"
+    fun undoDeletedSet(weight: String, reps: Int) = "Ai șters seria $weight × $reps"
+    fun undoRemovedExercise(name: String) = "Ai scos $name"
     const val edit = "Editează"
     const val add = "Adaugă"
     const val close = "Închide"
@@ -879,6 +883,11 @@ object Strings {
     const val exerciseInfo = "Despre exercițiu"
     const val howTo = "Cum se execută"
     const val instructionsInEnglish = "Pașii sunt în engleză, din biblioteca free-exercise-db."
+    // The exercise's facts, each with its name (the values alone mixed kinds: "Altele · Intermediar").
+    const val guideEquipment = "Echipament"
+    const val guideLevel = "Nivel"
+    const val guideMechanic = "Mișcare"
+    const val guideForce = "Efort"
     const val primaryMuscles = "Mușchi principali"
     const val secondaryMuscles = "Mușchi secundari"
     const val recordsAndHistory = "Recorduri și istoric"

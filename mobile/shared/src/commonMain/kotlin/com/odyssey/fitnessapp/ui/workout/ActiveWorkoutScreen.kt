@@ -100,6 +100,7 @@ import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import com.odyssey.fitnessapp.ui.components.PrefetchImages
 import com.odyssey.fitnessapp.ui.components.SecondaryButton
+import com.odyssey.fitnessapp.ui.components.UndoSnackbar
 import com.odyssey.fitnessapp.ui.components.clock
 import com.odyssey.fitnessapp.ui.components.rememberHaptics
 import com.odyssey.fitnessapp.ui.components.shortDate
@@ -220,6 +221,8 @@ fun ActiveWorkoutScreen(
                 )
             }
         },
+        // Above the rest timer, whose controls stay free.
+        snackbarHost = { UndoSnackbar(viewModel.undo) },
     ) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
@@ -253,7 +256,7 @@ fun ActiveWorkoutScreen(
                         viewModel.logSet(workout, exercise)
                     },
                     onSetClick = { editing = it },
-                    onRemove = { viewModel.removeExercise(workout.id, exercise.exerciseId) },
+                    onRemove = { viewModel.removeExercise(workout.id, exercise) },
                     onInfo = { infoFor = exercise.exerciseId },
                     modifier = Modifier.animateItem(),
                 )

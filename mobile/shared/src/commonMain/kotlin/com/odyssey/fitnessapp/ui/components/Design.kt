@@ -17,7 +17,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -416,10 +419,30 @@ fun OdysseyFilterChip(
 }
 
 /**
+ * Widths of segments whose labels need [natural] px, sharing [total] px: each gets its label's
+ * width plus an equal share of what is left, so every label has the same air on both sides
+ * ("Mic dejun" no longer touches its edges while "Cină" floats in space). When even the labels
+ * don't fit, each is scaled down in proportion (the label then shrinks its text). Sums to [total].
+ */
+internal fun segmentWidths(natural: List<Int>, total: Int): List<Int> {
+    if (natural.isEmpty()) return emptyList()
+    val sum = natural.sum()
+    val widths = if (sum <= total) {
+        val extra = (total - sum) / natural.size
+        natural.map { it + extra }
+    } else {
+        natural.map { (it.toLong() * total / sum.coerceAtLeast(1)).toInt() }
+    }
+    // Rounding leftovers go to the last segment, so the row ends exactly on the outline.
+    return widths.toMutableList().also { it[it.lastIndex] += total - widths.sum() }
+}
+
+/**
  * A single choice among a few short options, all on one line across the full width (unit, meal):
- * equal segments in a Stone outline, the chosen one in the chip's bronze (dim fill, bronze edge,
- * bronze semibold text). No check mark, so four labels fit a dialog; a label that still doesn't fit
- * (large system font) shrinks a step at a time instead of wrapping. 48dp tall; announced as radios.
+ * segments in a Stone outline, as wide as their label plus an equal share of the spare room
+ * ([segmentWidths]); the chosen one in the chip's bronze (dim fill, bronze edge, bronze semibold
+ * text). No check mark, so four labels fit a dialog; a label that still doesn't fit (large system
+ * font) shrinks a step at a time instead of wrapping. 48dp tall; announced as radios.
  */
 @Composable
 fun OdysseySegmented(
@@ -430,47 +453,60 @@ fun OdysseySegmented(
 ) {
     val outer = RoundedCornerShape(Radius.sm)
     val label = MaterialTheme.typography.labelLarge
-    Row(
-        modifier
+    Layout(
+        modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
             .clip(outer)
             .border(1.dp, Palette.Stone, outer)
             .selectableGroup(),
-    ) {
-        options.forEachIndexed { index, option ->
-            val selected = index == selectedIndex
-            if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Palette.Stone))
-            val shape = RoundedCornerShape(
-                topStart = if (index == 0) Radius.sm else 0.dp,
-                bottomStart = if (index == 0) Radius.sm else 0.dp,
-                topEnd = if (index == options.lastIndex) Radius.sm else 0.dp,
-                bottomEnd = if (index == options.lastIndex) Radius.sm else 0.dp,
-            )
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .then(
-                        if (selected) Modifier.background(Palette.BronzeShadow, shape).border(1.dp, Palette.Bronze, shape)
-                        else Modifier,
-                    )
-                    .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(index) })
-                    .padding(horizontal = Space.xxs),
-            ) {
-                BasicText(
-                    option,
-                    style = label.copy(
-                        color = if (selected) Palette.Bronze else Palette.Mist,
-                        fontWeight = if (selected) FontWeight.SemiBold else label.fontWeight,
-                        textAlign = TextAlign.Center,
-                    ),
-                    maxLines = 1,
-                    softWrap = false,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = label.fontSize, stepSize = 0.5.sp),
+        content = { SegmentItems(options, selectedIndex, onSelect, label) },
+    ) { measurables, constraints ->
+        val height = constraints.maxHeight
+        val widths = segmentWidths(measurables.map { it.maxIntrinsicWidth(height) }, constraints.maxWidth)
+        val placeables = measurables.mapIndexed { i, m -> m.measure(Constraints.fixed(widths[i], height)) }
+        layout(constraints.maxWidth, height) {
+            var x = 0
+            placeables.forEach { it.place(x, 0); x += it.width }
+        }
+    }
+}
+
+@Composable
+private fun SegmentItems(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit, label: TextStyle) {
+    options.forEachIndexed { index, option ->
+        val selected = index == selectedIndex
+        val shape = RoundedCornerShape(
+            topStart = if (index == 0) Radius.sm else 0.dp,
+            bottomStart = if (index == 0) Radius.sm else 0.dp,
+            topEnd = if (index == options.lastIndex) Radius.sm else 0.dp,
+            bottomEnd = if (index == options.lastIndex) Radius.sm else 0.dp,
+        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxHeight()
+                // The hairline between segments, on each one's left edge (none before the first).
+                .drawBehind {
+                    if (index > 0) drawLine(Palette.Stone, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
+                }
+                .then(
+                    if (selected) Modifier.background(Palette.BronzeShadow, shape).border(1.dp, Palette.Bronze, shape)
+                    else Modifier,
                 )
-            }
+                .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(index) })
+                // The least air a label gets; the spare width is shared out equally on top of it.
+                .padding(horizontal = Space.xs),
+        ) {
+            BasicText(
+                option,
+                // One weight for every state: a bolder selected label would be wider and shift the
+                // widths on each tap. The choice shows in the fill, the edge and the bronze.
+                style = label.copy(color = if (selected) Palette.Bronze else Palette.Mist, textAlign = TextAlign.Center),
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = label.fontSize, stepSize = 0.5.sp),
+            )
         }
     }
 }

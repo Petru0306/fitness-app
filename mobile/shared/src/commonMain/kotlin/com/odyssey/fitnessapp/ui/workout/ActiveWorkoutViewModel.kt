@@ -19,6 +19,7 @@ import com.odyssey.fitnessapp.domain.WeightUnit
 import com.odyssey.fitnessapp.domain.formatHundredths
 import com.odyssey.fitnessapp.domain.parseHundredths
 import com.odyssey.fitnessapp.ui.Strings
+import com.odyssey.fitnessapp.ui.components.UndoState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -188,18 +189,30 @@ class ActiveWorkoutViewModel(
         }
     }
 
+    val undo = UndoState(viewModelScope)
+
     fun deleteSet(set: LoggedSet) {
-        viewModelScope.launch { workouts.deleteSet(set.id) }
+        viewModelScope.launch {
+            val deleted = workouts.deleteSet(set.id) ?: return@launch
+            undo.offer(Strings.undoDeletedSet(unit.value.format(set.weightMilli), set.reps)) { workouts.restoreSet(deleted) }
+        }
     }
 
     fun addExercise(workoutId: String, exerciseId: String) {
         viewModelScope.launch { workouts.addExercise(workoutId, exerciseId) }
     }
 
-    fun removeExercise(workoutId: String, exerciseId: String) {
+    /** Takes the exercise out with its sets; undo brings back both, and what was being typed for it. */
+    fun removeExercise(workoutId: String, exercise: WorkoutExercise) {
+        val id = exercise.exerciseId
         viewModelScope.launch {
-            workouts.removeExercise(workoutId, exerciseId)
-            _inputs.update { it - exerciseId }
+            val removed = workouts.removeExercise(workoutId, id)
+            val typed = _inputs.value[id]
+            _inputs.update { it - id }
+            undo.offer(Strings.undoRemovedExercise(exercise.name)) {
+                workouts.restoreExercise(removed)
+                if (typed != null) _inputs.update { it + (id to typed) }
+            }
         }
     }
 

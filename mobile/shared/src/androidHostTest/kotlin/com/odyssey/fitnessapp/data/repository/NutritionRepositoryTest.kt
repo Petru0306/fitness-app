@@ -123,6 +123,32 @@ class NutritionRepositoryTest {
     }
 
     @Test
+    fun undoingADeletionBringsTheSameEntryBackAndWinsOverTheDeletion() = runTest {
+        val f = setUp()
+        val id = f.nutrition.log(day, Meal.LUNCH, chicken, 203_50)
+        val before = f.database.db.foodLogQueries.selectById(id).executeAsOne()
+
+        val deleted = f.nutrition.delete(id)!!
+        val deletedAt = f.database.db.outboxQueries.selectOne("food_entry", id).executeAsOne().deleted_at!!
+        assertNull(f.nutrition.delete(id), "already gone: nothing more to undo")
+        // The deletion may have reached the server before the undo.
+        f.database.db.outboxQueries.remove("food_entry", id)
+        f.nutrition.restore(deleted)
+
+        val after = f.database.db.foodLogQueries.selectById(id).executeAsOne()
+        assertEquals(before, after.copy(modified_at = before.modified_at))
+        assertTrue(after.modified_at > deletedAt, "the same instant on the clock: the undo must still be newer")
+        val queued = f.database.db.outboxQueries.selectOne("food_entry", id).executeAsOne()
+        assertEquals("upsert", queued.operation)
+        assertNull(queued.deleted_at)
+
+        // Once only: a later edit isn't overwritten by a repeated undo.
+        f.nutrition.update(id, Meal.DINNER, 100_00)
+        f.nutrition.restore(deleted)
+        assertEquals(100_00, f.database.db.foodLogQueries.selectById(id).executeAsOne().quantity_grams_x100)
+    }
+
+    @Test
     fun recentFoodsAreDistinctNewestFirstWithTheLastQuantity() = runTest {
         val f = setUp()
         f.nutrition.log(day, Meal.BREAKFAST, yogurt, 150_00)

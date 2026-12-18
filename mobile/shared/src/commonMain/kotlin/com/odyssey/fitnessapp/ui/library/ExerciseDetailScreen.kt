@@ -16,7 +16,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.Alignment
 import com.odyssey.fitnessapp.ui.components.SectionHeader
-import com.odyssey.fitnessapp.ui.components.FieldCaption
+import com.odyssey.fitnessapp.ui.components.exerciseOverline
+import androidx.compose.ui.text.style.TextOverflow
 import com.odyssey.fitnessapp.ui.theme.Odyssey
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -81,7 +82,19 @@ fun ExerciseDetailScreen(viewModel: ExerciseDetailViewModel, onBack: () -> Unit)
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text(detail?.name ?: "") }, navigationIcon = { BackButton(onBack) })
+            TopAppBar(
+                // The name with what it works and its kind right under it ("Spate · Strongman"):
+                // the group used to float alone over the picture, without saying what it was.
+                title = {
+                    Column {
+                        Text(detail?.name ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        detail?.let { exerciseOverline(it.muscleGroupName, it.guide?.category) }?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                },
+                navigationIcon = { BackButton(onBack) },
+            )
         },
     ) { padding ->
         val d = detail
@@ -89,15 +102,14 @@ fun ExerciseDetailScreen(viewModel: ExerciseDetailViewModel, onBack: () -> Unit)
             Loading(Modifier.padding(padding))
             return@Scaffold
         }
-        // One column on the screen keyline: the muscle group as the page's overline, the guide, the
-        // recommendation, then two labelled sections — records and recent history — each one card
-        // of rows split by hairlines (like the settings and navigation lists elsewhere).
+        // One column on the screen keyline: the guide, the recommendation, then two labelled
+        // sections — records and recent history — each one card of rows split by hairlines (like the
+        // settings and navigation lists elsewhere). The muscle group is under the name, in the bar.
         LazyColumn(
             contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.xs, bottom = Space.section),
             verticalArrangement = Arrangement.spacedBy(Space.sm),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
-            d.muscleGroupName?.let { item { FieldCaption(Strings.muscleGroup(it)) } }
             d.guide?.let { guide -> item(key = "guide") { ExerciseGuideContent(d.name, guide) } }
             item(key = "recommendation") { RecommendationCard(d.profile) }
             item(key = "records-header") { SectionHeader(Strings.records, Modifier.padding(top = Space.sm)) }

@@ -47,6 +47,9 @@ data class DayLog(
 /** A food logged recently, with how much was eaten last time (to log it again in one tap). */
 data class RecentFood(val food: FoodItem, val lastGramsX100: Long)
 
+/** A deleted journal entry, kept only as long as the deletion can be undone. */
+class DeletedFoodEntry internal constructor(internal val row: Food_entry, internal val deletedAt: Long)
+
 class NutritionRepository(
     private val database: LocalDatabase,
     private val api: FitnessApi,
@@ -159,11 +162,28 @@ class NutritionRepository(
         }
     }
 
-    suspend fun delete(entryId: String) = withContext(database.io) {
-        val now = clock.nowMicros()
-        db.transaction {
+    /** Returns what was deleted, for [restore]; null if the entry was already gone. */
+    suspend fun delete(entryId: String): DeletedFoodEntry? = withContext(database.io) {
+        db.transactionWithResult {
+            val entry = db.foodLogQueries.selectById(entryId).executeAsOneOrNull() ?: return@transactionWithResult null
+            val stamp = clock.nextStamp(entry.modified_at)
             db.foodLogQueries.deleteById(entryId)
-            db.outboxQueries.enqueue(EntityType.FOOD_ENTRY.wire, entryId, Operation.DELETE, now, now)
+            db.outboxQueries.enqueue(EntityType.FOOD_ENTRY.wire, entryId, Operation.DELETE, stamp, stamp)
+            DeletedFoodEntry(entry, stamp)
+        }
+    }
+
+    /**
+     * Undoes a [delete]: the same entry, on its day, under its id. Stamped later than the deletion,
+     * so it wins on the server too if the deletion was already sent.
+     */
+    suspend fun restore(deleted: DeletedFoodEntry) = withContext(database.io) {
+        val entry = deleted.row
+        db.transaction {
+            if (db.foodLogQueries.selectById(entry.id).executeAsOneOrNull() != null) return@transaction
+            val stamp = clock.nextStamp(deleted.deletedAt)
+            db.foodLogQueries.upsert(entry.copy(modified_at = stamp))
+            db.outboxQueries.enqueue(EntityType.FOOD_ENTRY.wire, entry.id, Operation.UPSERT, null, stamp)
         }
     }
 

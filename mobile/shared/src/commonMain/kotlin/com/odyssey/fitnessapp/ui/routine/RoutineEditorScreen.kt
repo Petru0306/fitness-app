@@ -64,6 +64,7 @@ import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import com.odyssey.fitnessapp.ui.components.SecondaryButton
 import com.odyssey.fitnessapp.ui.components.SectionHeader
+import com.odyssey.fitnessapp.ui.components.UndoSnackbar
 import com.odyssey.fitnessapp.ui.components.exerciseTitleFirstLineOffset
 import com.odyssey.fitnessapp.ui.theme.Odyssey
 import com.odyssey.fitnessapp.ui.theme.Palette
@@ -108,6 +109,7 @@ fun RoutineEditorScreen(
                 },
             )
         },
+        snackbarHost = { UndoSnackbar(viewModel.undo) },
     ) { padding ->
         if (state.loading) {
             Loading(Modifier.padding(padding))
