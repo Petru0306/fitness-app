@@ -64,6 +64,13 @@ fun formatHundredths(hundredths: Long): String {
     }
 }
 
+/** A difference: 120 -> "+1.2", -50 -> "−0.5", 0 -> "0". */
+fun formatSignedHundredths(hundredths: Long): String = when {
+    hundredths > 0 -> "+" + formatHundredths(hundredths)
+    hundredths < 0 -> "−" + formatHundredths(-hundredths)
+    else -> "0"
+}
+
 /**
  * Parses a typed weight ("82.5", "82,5", "100") into hundredths of the unit. Null when it is not
  * a non-negative number with at most 2 decimals (the API's precision in the user's unit).

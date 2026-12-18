@@ -681,6 +681,8 @@ object Strings {
     // Body weight
     const val bodyWeight = "Greutate corporală"
     const val logWeight = "Adaugă greutatea"
+    const val editBodyWeight = "Editează greutatea"
+    const val noEntriesInRange = "Nicio înregistrare în perioada aleasă."
     const val noBodyWeight = "Înregistrează-ți greutatea ca să vezi evoluția."
     const val bodyWeightInvalid = "Greutate între 20 și 500 kg (maxim 2 zecimale)."
     const val day = "Ziua"

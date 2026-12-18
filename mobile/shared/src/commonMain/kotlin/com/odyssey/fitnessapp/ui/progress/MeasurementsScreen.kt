@@ -1,12 +1,8 @@
 package com.odyssey.fitnessapp.ui.progress
 
 import com.odyssey.fitnessapp.ui.theme.Space
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.layout.heightIn
+import com.odyssey.fitnessapp.ui.theme.TabularNumbers
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,18 +10,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -59,8 +56,15 @@ import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.ConfirmDialog
 import com.odyssey.fitnessapp.ui.components.DayStepper
+import com.odyssey.fitnessapp.ui.components.EditDialogButtons
 import com.odyssey.fitnessapp.ui.components.EmptyState
-import com.odyssey.fitnessapp.ui.components.GroupHeader
+import com.odyssey.fitnessapp.ui.components.FieldCaption
+import com.odyssey.fitnessapp.ui.components.GroupedRow
+import com.odyssey.fitnessapp.ui.components.Loading
+import com.odyssey.fitnessapp.ui.components.OdysseySegmented
+import com.odyssey.fitnessapp.ui.components.PrimaryButton
+import com.odyssey.fitnessapp.ui.components.SecondaryButton
+import com.odyssey.fitnessapp.ui.components.SectionHeader
 import com.odyssey.fitnessapp.ui.components.TrendChart
 import com.odyssey.fitnessapp.ui.components.TrendPoint
 import com.odyssey.fitnessapp.ui.components.dayLabel
@@ -156,30 +160,56 @@ fun MeasurementsScreen(
 
     Scaffold(
         topBar = { TopAppBar(title = { Text(Strings.measurements) }, navigationIcon = { BackButton(onBack) }) },
-        floatingActionButton = {
-            FloatingActionButton(onClick = onLog) { Icon(AppIcons.Add, contentDescription = Strings.logMeasurements) }
-        },
     ) { padding ->
-        val all = series.orEmpty()
-        LazyColumn(contentPadding = PaddingValues(bottom = 88.dp), modifier = Modifier.fillMaxSize().padding(padding)) {
-            if (series != null && all.none { it.points.isNotEmpty() }) {
-                item { EmptyState(Strings.noMeasurements, title = Strings.noMeasurementsTitle, art = AppIcons.Ruler) }
+        val all = series
+        if (all == null) {
+            Loading(Modifier.padding(padding))
+            return@Scaffold
+        }
+        val predefined = all.filter { !it.type.custom }
+        val own = all.filter { it.type.custom }
+        LazyColumn(
+            contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.xs, bottom = Space.section),
+            modifier = Modifier.fillMaxSize().padding(padding),
+        ) {
+            item(key = "log") {
+                if (all.none { it.points.isNotEmpty() }) {
+                    EmptyState(
+                        Strings.noMeasurements,
+                        title = Strings.noMeasurementsTitle,
+                        actionLabel = Strings.logMeasurements,
+                        onAction = onLog,
+                        art = AppIcons.Ruler,
+                    )
+                } else {
+                    PrimaryButton(
+                        Strings.logMeasurements,
+                        onLog,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = Space.sm),
+                        icon = AppIcons.Add,
+                    )
+                }
             }
-            items(all.filter { !it.type.custom }, key = { it.type.id }) { s ->
-                SeriesRow(s, MeasurementDisplay.of(s.type.unit, unit), today) { onOpenType(s.type.id) }
+            itemsIndexed(predefined, key = { _, s -> s.type.id }) { index, s ->
+                SeriesRow(s, MeasurementDisplay.of(s.type.unit, unit), today, index == 0, index == predefined.lastIndex) {
+                    onOpenType(s.type.id)
+                }
             }
-            item(key = "custom-header") { GroupHeader(Strings.myMeasurements) }
-            items(all.filter { it.type.custom }, key = { it.type.id }) { s ->
-                SeriesRow(s, MeasurementDisplay.of(s.type.unit, unit), today) { onOpenType(s.type.id) }
+            item(key = "custom-header") {
+                SectionHeader(Strings.myMeasurements, Modifier.padding(top = Space.md, bottom = Space.xs))
+            }
+            itemsIndexed(own, key = { _, s -> s.type.id }) { index, s ->
+                SeriesRow(s, MeasurementDisplay.of(s.type.unit, unit), today, index == 0, index == own.lastIndex) {
+                    onOpenType(s.type.id)
+                }
             }
             item(key = "custom-add") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable { creating = true }.padding(Space.md),
-                ) {
-                    Icon(AppIcons.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(Strings.newMeasurementType, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = Space.md))
-                }
+                SecondaryButton(
+                    Strings.newMeasurementType,
+                    { creating = true },
+                    Modifier.fillMaxWidth().padding(top = if (own.isEmpty()) Space.xxs else Space.sm),
+                    icon = AppIcons.Add,
+                )
             }
         }
     }
@@ -197,33 +227,56 @@ fun MeasurementsScreen(
     }
 }
 
+/**
+ * A measured type: its name over the day, the latest value over the change. One never measured
+ * keeps to a single quiet line, so the values stand out in the long list.
+ */
 @Composable
-private fun SeriesRow(series: MeasurementSeries, display: MeasurementDisplay, today: LocalDate, onClick: () -> Unit) {
+private fun SeriesRow(
+    series: MeasurementSeries,
+    display: MeasurementDisplay,
+    today: LocalDate,
+    first: Boolean,
+    last: Boolean,
+    onClick: () -> Unit,
+) {
     val latest = series.points.lastOrNull()
-    val previous = series.points.getOrNull(series.points.lastIndex - 1)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.md, vertical = Space.sm),
-    ) {
+    GroupedRow(first, last, onClick = onClick) {
         Column(Modifier.weight(1f)) {
             Text(series.type.label(), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                latest?.day?.dayLabel(today) ?: Strings.notMeasuredYet,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (latest != null) {
+                Text(
+                    latest.day.dayLabel(today),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (latest != null) {
-            Column(horizontalAlignment = Alignment.End) {
-                Text(display.format(latest.valueE4), style = MaterialTheme.typography.bodyLarge)
-                if (previous != null) {
-                    Text(
-                        display.formatChange(latest.valueE4 - previous.valueE4),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            ValueAndChange(latest, series.points.getOrNull(series.points.lastIndex - 1), display)
+        } else {
+            Text(Strings.notMeasuredYet, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(
+            AppIcons.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = Space.xs),
+        )
+    }
+}
+
+/** At the end of a row: the value, with its change from the one before under it. */
+@Composable
+private fun ValueAndChange(point: MeasurementPoint, previous: MeasurementPoint?, display: MeasurementDisplay) {
+    Column(horizontalAlignment = Alignment.End) {
+        Text(display.format(point.valueE4), style = MaterialTheme.typography.titleSmall.merge(TabularNumbers))
+        if (previous != null) {
+            Text(
+                display.formatChange(point.valueE4 - previous.valueE4),
+                style = MaterialTheme.typography.bodySmall.merge(TabularNumbers),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -273,39 +326,91 @@ fun MeasurementEntryScreen(viewModel: MeasurementsViewModel, onDone: () -> Unit)
         },
     ) { padding ->
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(Space.xs),
+            contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.xs, bottom = Space.section),
             modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
         ) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(Strings.day, modifier = Modifier.weight(1f))
-                    DayStepper(day, today, onChange = { day = it })
+            item(key = "day") {
+                Column(Modifier.padding(bottom = Space.sm)) {
+                    OdysseyCard(
+                        Modifier.fillMaxWidth(),
+                        // The stepper's buttons bring their own inset on the right.
+                        contentPadding = PaddingValues(start = Space.md, end = Space.xxs, top = Space.xxs, bottom = Space.xxs),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(Strings.day, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            DayStepper(day, today, onChange = { day = it })
+                        }
+                    }
+                    Text(
+                        Strings.measurementsHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = Space.sm),
+                    )
                 }
-                Text(
-                    Strings.measurementsHint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
-            items(all, key = { it.type.id }) { s ->
+            itemsIndexed(all, key = { _, s -> s.type.id }) { index, s ->
                 val display = MeasurementDisplay.of(s.type.unit, unit)
-                val invalid = parsed[s.type.id] == Parsed.Invalid
-                OutlinedTextField(
-                    value = textOf(s, display),
-                    onValueChange = { texts[s.type.id] = it.take(9) },
-                    label = { Text(s.type.label()) },
-                    suffix = { Text(display.label) },
-                    isError = invalid,
-                    supportingText = if (invalid) ({ Text(rangeError(s.type, display)) }) else null,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth(),
+                EntryRow(
+                    type = s.type,
+                    display = display,
+                    text = textOf(s, display),
+                    onTextChange = { texts[s.type.id] = it.take(9) },
+                    invalid = parsed[s.type.id] == Parsed.Invalid,
+                    before = s.points.lastOrNull { it.day < day },
+                    first = index == 0,
+                    last = index == all.lastIndex,
                 )
             }
         }
     }
 }
+
+/**
+ * One line of the form: the name on the left — with the value from last time under it, or what is
+ * wrong with the one typed — and a short field on the right. The keyboard's "next" walks down the list.
+ */
+@Composable
+private fun EntryRow(
+    type: MeasurementTypeItem,
+    display: MeasurementDisplay,
+    text: String,
+    onTextChange: (String) -> Unit,
+    invalid: Boolean,
+    before: MeasurementPoint?,
+    first: Boolean,
+    last: Boolean,
+) {
+    GroupedRow(first, last) {
+        Column(Modifier.weight(1f).padding(end = Space.sm)) {
+            Text(type.label(), style = MaterialTheme.typography.bodyLarge)
+            val note = if (invalid) rangeError(type, display) else before?.let { "${Strings.lastTime}: ${display.format(it.valueE4)}" }
+            if (note != null) {
+                Text(
+                    note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (invalid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        OutlinedTextField(
+            value = text,
+            onValueChange = onTextChange,
+            suffix = { Text(display.label) },
+            isError = invalid,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Decimal,
+                imeAction = if (last) ImeAction.Done else ImeAction.Next,
+            ),
+            modifier = Modifier.width(EntryFieldWidth).semantics { contentDescription = "${type.label()}, ${display.label}" },
+        )
+    }
+}
+
+/** Room for "123.45 cm". */
+private val EntryFieldWidth = 136.dp
 
 // ------------------------------------------------------------------ one type
 
@@ -340,14 +445,14 @@ fun MeasurementTypeScreen(viewModel: MeasurementsViewModel, typeId: String, onBa
         },
     ) { padding ->
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.xs, bottom = Space.section),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             if (series.points.isEmpty()) {
                 item { EmptyState(Strings.noMeasurements, title = Strings.noMeasurementsTitle, art = AppIcons.Ruler) }
             } else {
                 item {
-                    OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
+                    OdysseyCard(Modifier.fillMaxWidth()) {
                         TrendChart(
                             points = series.points.map { TrendPoint(it.day, display.fromE4(it.valueE4)) },
                             start = series.points.first().day,
@@ -355,22 +460,16 @@ fun MeasurementTypeScreen(viewModel: MeasurementsViewModel, typeId: String, onBa
                             unitLabel = display.label,
                             title = series.type.label(),
                             emptyText = Strings.noMeasurements,
-                            modifier = Modifier.padding(Space.md),
                         )
                     }
                 }
-                item {
-                    Text(Strings.entries, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Space.md, bottom = Space.xxs))
-                }
-                items(series.points.asReversed(), key = { it.day.toString() }) { point ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().clickable { editing = point }.padding(vertical = Space.sm),
-                    ) {
+                item { SectionHeader(Strings.entries, Modifier.padding(top = Space.md, bottom = Space.xs)) }
+                val points = series.points
+                itemsIndexed(points.asReversed(), key = { _, it -> it.day.toString() }) { index, point ->
+                    GroupedRow(first = index == 0, last = index == points.lastIndex, onClick = { editing = point }) {
                         Text(point.day.dayLabel(today), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Text(display.format(point.valueE4), style = MaterialTheme.typography.bodyLarge)
+                        ValueAndChange(point, points.getOrNull(points.lastIndex - index - 1), display)
                     }
-                    HorizontalDivider()
                 }
             }
         }
@@ -435,27 +534,27 @@ private fun ValueDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it.take(9) },
-                label = { Text(type.label()) },
-                suffix = { Text(display.label) },
-                isError = parsed !is Parsed.Value,
-                supportingText = if (parsed !is Parsed.Value) ({ Text(rangeError(type, display)) }) else null,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            )
+            Column {
+                FieldCaption(type.label(), Modifier.padding(bottom = Space.xxs))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(9) },
+                    suffix = { Text(display.label) },
+                    isError = parsed !is Parsed.Value,
+                    supportingText = if (parsed !is Parsed.Value) ({ Text(rangeError(type, display)) }) else null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = type.label() },
+                )
+            }
         },
         confirmButton = {
-            TextButton(onClick = { (parsed as? Parsed.Value)?.let { onSave(it.e4) } }, enabled = parsed is Parsed.Value) {
-                Text(Strings.save)
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = { confirmingDelete = true }) { Text(Strings.delete, color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = onDismiss) { Text(Strings.cancel) }
-            }
+            EditDialogButtons(
+                onSave = { (parsed as? Parsed.Value)?.let { onSave(it.e4) } },
+                onDismiss = onDismiss,
+                saveEnabled = parsed is Parsed.Value,
+                onDelete = { confirmingDelete = true },
+            )
         },
     )
     if (confirmingDelete) {
@@ -485,28 +584,24 @@ private fun TypeDialog(
         title = { Text(if (initial == null) Strings.newMeasurementType else Strings.editMeasurementType) },
         text = {
             Column {
+                FieldCaption(Strings.measurementName, Modifier.padding(bottom = Space.xxs))
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(MAX_NAME_INPUT) },
-                    label = { Text(Strings.measurementName) },
                     isError = name.isNotEmpty() && !valid,
                     supportingText = if (name.isNotEmpty() && !valid) ({ Text(Strings.measurementNameInvalid) }) else null,
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = Strings.measurementName },
                 )
                 if (initial == null) {
-                    MeasurementUnit.entries.forEach { option ->
-                        // The row is the touch target, so the radio carries no padding and lines up with the field above.
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Space.sm),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .selectable(selected = unit == option, role = Role.RadioButton, onClick = { unit = option }),
-                        ) {
-                            RadioButton(selected = unit == option, onClick = null)
-                            Text(if (option == MeasurementUnit.LENGTH) Strings.measurementUnitLength else Strings.measurementUnitPercent)
-                        }
-                    }
+                    OdysseySegmented(
+                        options = MeasurementUnit.entries.map {
+                            if (it == MeasurementUnit.LENGTH) Strings.measurementUnitLength else Strings.measurementUnitPercent
+                        },
+                        selectedIndex = unit.ordinal,
+                        onSelect = { unit = MeasurementUnit.entries[it] },
+                        modifier = Modifier.padding(top = Space.sm),
+                    )
                 } else {
                     Text(
                         Strings.measurementUnitFixed,
@@ -517,8 +612,7 @@ private fun TypeDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(name, unit) }, enabled = valid) { Text(Strings.save) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.cancel) } },
+        confirmButton = { EditDialogButtons(onSave = { onSave(name, unit) }, onDismiss = onDismiss, saveEnabled = valid) },
     )
 }
 

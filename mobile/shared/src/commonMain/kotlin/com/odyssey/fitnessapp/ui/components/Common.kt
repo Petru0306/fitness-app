@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -63,6 +65,24 @@ fun ConfirmDialog(
             }
         },
     )
+}
+
+/**
+ * The buttons of every dialog that edits a value, in one row: cancel and save together on the
+ * right, and "Șterge" — only when there is something to delete — alone on the far left, in the
+ * error colour, so it isn't hit on the way to "Salvează". Goes in AlertDialog's confirmButton.
+ */
+@Composable
+fun EditDialogButtons(onSave: () -> Unit, onDismiss: () -> Unit, saveEnabled: Boolean = true, onDelete: (() -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        if (onDelete != null) {
+            TextButton(onClick = onDelete) { Text(Strings.delete, color = MaterialTheme.colorScheme.error) }
+        }
+        Spacer(Modifier.weight(1f))
+        TextButton(onClick = onDismiss) { Text(Strings.cancel) }
+        Spacer(Modifier.width(Space.xs))
+        TextButton(onClick = onSave, enabled = saveEnabled) { Text(Strings.save) }
+    }
 }
 
 /**

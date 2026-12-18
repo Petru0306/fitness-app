@@ -348,6 +348,15 @@ internal fun sunArcRemark(eatenX100: Long, goalKcal: Int): String? {
 }
 
 /**
+ * How visible the course behind the sun is, for an arc of [length] px. While it is no longer than
+ * the sun's [halo] (plus its round [cap]) only a stub would stick out under the sun, like the stick
+ * of a pin: hidden. Then it fades in over another halo's length, and is whole by about a tenth of
+ * the target.
+ */
+internal fun sunTrailAlpha(length: Float, halo: Float, cap: Float): Float =
+    if (halo <= 0f) 0f else ((length - halo - cap) / halo).coerceIn(0f, 1f)
+
+/**
  * The day's calories as the sun's course: it rises on the left and sets at the right end of the arc
  * when you reach the target. It never leaves the arc: past the target it stays set, and the course
  * and the sun turn red, with a soft glow around the sun. The numbers sit under it.
@@ -373,10 +382,17 @@ internal fun SunArc(eatenX100: Long, goalKcal: Int, modifier: Modifier = Modifie
             val topLeft = Offset(c.x - r, c.y - r)
             // Full course: 180° over the top. The target is the whole arc; the sun stops at its end.
             drawArc(track, 180f, 180f, false, topLeft, box, style = Stroke(stroke, cap = StrokeCap.Round))
-            drawArc(path, 180f, 180f * fraction, false, topLeft, box, style = Stroke(stroke, cap = StrokeCap.Round))
+            val halo = 16.dp.toPx()
+            // The course travelled, from the very start of the track to under the sun's centre.
+            val trail = sunTrailAlpha(PI.toFloat() * r * fraction, halo, cap = stroke / 2f)
+            if (trail > 0f) {
+                drawArc(
+                    path.copy(alpha = trail), 180f, 180f * fraction, false, topLeft, box,
+                    style = Stroke(stroke, cap = StrokeCap.Round),
+                )
+            }
             val angle = (180f + 180f * fraction) * (PI.toFloat() / 180f)
             val at = Offset(c.x + r * cos(angle), c.y + r * sin(angle))
-            val halo = 16.dp.toPx()
             if (overness > 0f) {
                 // Over the target: a soft red glow, fading to nothing, a little wider than the halo.
                 val glow = halo * (1f + 0.5f * overness)

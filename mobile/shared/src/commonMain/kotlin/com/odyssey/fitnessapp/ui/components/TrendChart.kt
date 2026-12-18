@@ -4,7 +4,9 @@ import com.odyssey.fitnessapp.ui.theme.Space
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,7 +31,9 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.odyssey.fitnessapp.domain.formatHundredths
+import com.odyssey.fitnessapp.domain.formatSignedHundredths
 import com.odyssey.fitnessapp.ui.Strings
+import com.odyssey.fitnessapp.ui.theme.TabularNumbers
 import kotlinx.datetime.LocalDate
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -67,7 +71,7 @@ fun TrendChart(
             EmptyState(emptyText)
             return@Column
         }
-        Text(format(point.hundredths), style = MaterialTheme.typography.headlineSmall)
+        Text(format(point.hundredths), style = MaterialTheme.typography.headlineSmall.merge(TabularNumbers))
         val first = points.first()
         val delta = point.hundredths - first.hundredths
         Text(
@@ -75,7 +79,7 @@ fun TrendChart(
                 append(point.day.shortDate())
                 if (point != first) {
                     append(" · ")
-                    append(Strings.change((if (delta > 0) "+" else if (delta < 0) "−" else "") + formatHundredths(abs(delta)) + " " + unitLabel))
+                    append(Strings.change(formatSignedHundredths(delta) + " " + unitLabel))
                 }
             },
             style = MaterialTheme.typography.bodySmall,
@@ -133,6 +137,15 @@ fun TrendChart(
             // 2 px surface ring around an 8 px marker keeps it legible on top of the line.
             drawCircle(surface, radius = 6.dp.toPx(), center = Offset(sx, sy))
             drawCircle(lineColor, radius = 4.dp.toPx(), center = Offset(sx, sy))
+        }
+        // The ends of the time axis, under the plot (which starts 44dp in, after the value labels).
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().padding(start = 44.dp, top = Space.xxs),
+        ) {
+            listOf(start, end).distinct().forEach {
+                Text(it.shortDate(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

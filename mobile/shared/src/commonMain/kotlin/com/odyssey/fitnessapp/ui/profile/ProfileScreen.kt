@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.MeanderBand
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
+import com.odyssey.fitnessapp.ui.components.OdysseySegmented
 import com.odyssey.fitnessapp.ui.components.SecondaryButton
 import com.odyssey.fitnessapp.ui.components.SectionHeader
 import com.odyssey.fitnessapp.ui.theme.Odyssey
@@ -27,9 +28,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -140,24 +138,13 @@ fun ProfileScreen(viewModel: ProfileViewModel, health: HealthRepository, onOpenH
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(Space.sm))
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        WeightUnit.entries.forEachIndexed { index, unit ->
-                            SegmentedButton(
-                                selected = profile?.weightUnit == unit,
-                                onClick = { if (profile?.weightUnit != unit) viewModel.setUnit(unit) },
-                                enabled = !changingUnit,
-                                shape = SegmentedButtonDefaults.itemShape(index, WeightUnit.entries.size),
-                                colors = SegmentedButtonDefaults.colors(
-                                    activeContainerColor = Palette.BronzeShadow,
-                                    activeContentColor = Palette.BronzeLight,
-                                    activeBorderColor = Palette.BronzeDeep,
-                                    inactiveContainerColor = Palette.Plank,
-                                    inactiveContentColor = Palette.Mist,
-                                    inactiveBorderColor = Palette.Stone,
-                                ),
-                            ) { Text(unit.label) }
-                        }
-                    }
+                    val current = profile?.weightUnit
+                    OdysseySegmented(
+                        options = WeightUnit.entries.map { it.label },
+                        selectedIndex = current?.ordinal ?: -1,
+                        onSelect = { index -> WeightUnit.entries[index].let { if (it != current) viewModel.setUnit(it) } },
+                        enabled = !changingUnit,
+                    )
                     unitError?.let {
                         Spacer(Modifier.height(Space.xs))
                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

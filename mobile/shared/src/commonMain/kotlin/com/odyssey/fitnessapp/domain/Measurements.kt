@@ -40,14 +40,8 @@ enum class MeasurementDisplay(val label: String) {
         formatHundredths(fromE4(valueE4)) + if (withUnit) " $label" else ""
 
     /** A difference between two values ("+1.2", "−0.5", "0"), in this unit. */
-    fun formatChange(deltaE4: Long): String {
-        val hundredths = if (deltaE4 < 0) -fromE4(-deltaE4) else fromE4(deltaE4)
-        return when {
-            hundredths > 0 -> "+" + formatHundredths(hundredths)
-            hundredths < 0 -> "−" + formatHundredths(-hundredths)
-            else -> "0"
-        }
-    }
+    fun formatChange(deltaE4: Long): String =
+        formatSignedHundredths(if (deltaE4 < 0) -fromE4(-deltaE4) else fromE4(deltaE4))
 
     companion object {
         fun of(unit: MeasurementUnit, weightUnit: WeightUnit): MeasurementDisplay = when (unit) {

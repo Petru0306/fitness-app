@@ -6,9 +6,12 @@ import com.odyssey.fitnessapp.ui.nutrition.displayFoodName
 import com.odyssey.fitnessapp.ui.nutrition.foodRowDetails
 import com.odyssey.fitnessapp.ui.nutrition.quickAmounts
 import com.odyssey.fitnessapp.ui.nutrition.sunArcRemark
+import com.odyssey.fitnessapp.ui.nutrition.sunTrailAlpha
+import kotlin.math.PI
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** How foods read in Add food, the quantity sheet and the day's sun: names, rows, shortcuts. */
 class FoodFormatTest {
@@ -92,5 +95,17 @@ class FoodFormatTest {
         assertEquals(Strings.caloriesLeft("1800"), sunArcRemark(1000_00, 2800))
         assertEquals(Strings.caloriesLeft("0"), sunArcRemark(2800_00, 2800))
         assertEquals(Strings.caloriesOver("200"), sunArcRemark(3000_00, 2800))
+    }
+
+    @Test
+    fun theSunsTrailShowsOnlyOnceItIsLongerThanTheSun() {
+        // A phone's arc in dp: radius about 145, halo 16, half a stroke 4.
+        fun alpha(percent: Int) = sunTrailAlpha(PI.toFloat() * 145f * percent / 100f, halo = 16f, cap = 4f)
+        assertEquals(0f, alpha(0))
+        assertEquals(0f, alpha(4), "112 of 2800 kcal: no stick under the sun")
+        assertTrue(alpha(6) > 0f && alpha(6) < 1f, "fades in")
+        assertEquals(1f, alpha(10))
+        assertEquals(1f, alpha(20))
+        assertEquals(1f, alpha(100))
     }
 }

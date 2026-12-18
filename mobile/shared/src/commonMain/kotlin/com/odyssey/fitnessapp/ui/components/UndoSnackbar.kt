@@ -1,6 +1,8 @@
 package com.odyssey.fitnessapp.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,9 +17,11 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -118,29 +125,57 @@ fun UndoSnackbar(state: UndoState) {
         if (current != null) {
             UndoBar(
                 message = current.message,
+                timeLeft = rememberTimeLeft(current, timeout),
                 onUndo = { state.undo(current) },
+                // Narrower than the cards and clear of the bottom bar: it lies over the page, not in it.
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
-                    .padding(horizontal = Space.screen, vertical = Space.sm),
+                    .padding(horizontal = Space.lg, vertical = Space.md),
             )
         }
     }
 }
 
-/** One step lighter than a card, with an edge and a shadow: it floats over cards of Plank. */
+/** The longest wait worth counting down; accessibility settings can ask for minutes, or no limit. */
+private const val MAX_COUNTDOWN_MILLIS = 30_000L
+
+/** 1 → 0 over the time the offer has left; null without a countdown (reduced motion, very long waits). */
 @Composable
-private fun UndoBar(message: String, onUndo: () -> Unit, modifier: Modifier = Modifier) {
+private fun rememberTimeLeft(offer: UndoOffer, timeout: Long): (() -> Float)? {
+    if (LocalReducedMotion.current || timeout > MAX_COUNTDOWN_MILLIS) return null
+    val left = remember(offer) { Animatable((1f - offer.ageMillis.toFloat() / timeout).coerceIn(0f, 1f)) }
+    LaunchedEffect(left) {
+        left.animateTo(0f, tween((left.value * timeout).toInt(), easing = LinearEasing))
+    }
+    return { left.value }
+}
+
+/**
+ * Unlike any card: Stone (two steps lighter than Plank) with a Fog edge, tighter corners, a deep
+ * shadow, and a thin line along the bottom running out with the time left. The action is
+ * BronzeLight, since Bronze falls under 4.5:1 on Stone.
+ */
+@Composable
+private fun UndoBar(message: String, timeLeft: (() -> Float)?, onUndo: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
-        color = Palette.Rope,
+        color = Palette.Stone,
         contentColor = Palette.Marble,
-        shape = RoundedCornerShape(Radius.md),
-        border = BorderStroke(1.dp, Palette.Stone),
-        shadowElevation = 6.dp,
+        shape = RoundedCornerShape(Radius.sm),
+        border = BorderStroke(1.dp, Palette.Fog),
+        shadowElevation = 12.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = Space.md, end = Space.xxs, top = Space.xxs, bottom = Space.xxs),
+            modifier = Modifier
+                .drawBehind {
+                    val height = 3.dp.toPx()
+                    // Read while drawing: the countdown redraws the line without recomposing the bar.
+                    timeLeft?.let {
+                        drawRect(Palette.BronzeLight, Offset(0f, size.height - height), Size(size.width * it(), height))
+                    }
+                }
+                .padding(start = Space.md, end = Space.xxs, top = Space.xxs, bottom = Space.xxs),
         ) {
             Text(
                 message,
@@ -152,7 +187,11 @@ private fun UndoBar(message: String, onUndo: () -> Unit, modifier: Modifier = Mo
                     .padding(vertical = Space.xs)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
-            GhostButton(Strings.cancel, onUndo, Modifier.padding(start = Space.xs))
+            TextButton(
+                onClick = onUndo,
+                colors = ButtonDefaults.textButtonColors(contentColor = Palette.BronzeLight),
+                modifier = Modifier.padding(start = Space.xs),
+            ) { Text(Strings.cancel) }
         }
     }
 }

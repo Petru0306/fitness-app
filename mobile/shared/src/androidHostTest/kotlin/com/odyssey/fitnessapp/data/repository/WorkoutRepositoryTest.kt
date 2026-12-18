@@ -141,6 +141,33 @@ class WorkoutRepositoryTest {
     }
 
     @Test
+    fun anExerciseTakenOutOfARoutineWorkoutStaysOut() = runTest {
+        val (_, workouts, routines) = setUp()
+        val routineId = routines.pushDay()
+        val id = workouts.start(routineId)
+        workouts.logSet(id, "ex-fly", 20_000, 12, false)
+        suspend fun shown() = workouts.observeActive().first()!!.exercises
+        val before = shown()
+
+        val removed = workouts.removeExercise(id, "ex-fly")
+        assertEquals(listOf("ex-bench", "ex-dip"), shown().map { it.exerciseId }, "not back, empty, at the end")
+        workouts.restoreExercise(removed)
+        assertEquals(before, shown(), "undo: in its place, with its sets and target")
+
+        // Added again by hand: at the end, with no sets, still following the routine's target.
+        workouts.removeExercise(id, "ex-fly")
+        workouts.addExercise(id, "ex-fly")
+        assertEquals(listOf("ex-bench", "ex-dip", "ex-fly"), shown().map { it.exerciseId })
+        assertTrue(shown().last().sets.isEmpty())
+        assertEquals(before[1].target, shown().last().target)
+
+        // Even the last one: the routine's list doesn't come back once the workout is empty.
+        listOf("ex-bench", "ex-dip", "ex-fly").forEach { workouts.removeExercise(id, it) }
+        assertEquals(emptyList(), shown())
+        assertEquals(3, routines.load(routineId)!!.exercises.size, "the routine itself is untouched")
+    }
+
+    @Test
     fun anUndoAfterTheWorkoutIsGoneDoesNothing() = runTest {
         val (database, workouts) = setUp()
         val id = workouts.start(null)

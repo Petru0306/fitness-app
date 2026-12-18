@@ -12,6 +12,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,7 +60,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -155,6 +159,51 @@ fun OdysseyCard(
             content = body,
         )
     }
+}
+
+/**
+ * One row of a list drawn as a single card: rows stacked without gaps share its outline, with
+ * rounded corners only on the [first] and [last] and a hairline between them. For lists too long
+ * to sit inside one [OdysseyCard], since each row stays an item of its LazyColumn. At least 56dp tall.
+ */
+@Composable
+fun GroupedRow(
+    first: Boolean,
+    last: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val top = if (first) Radius.lg else 0.dp
+    val bottom = if (last) Radius.lg else 0.dp
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(top, top, bottom, bottom))
+            .background(Palette.Plank)
+            .drawBehind {
+                // The card's whole outline, reaching past the cut sides, of which this row shows its part.
+                val line = 1.dp.toPx()
+                val radius = Radius.lg.toPx()
+                val from = if (first) line / 2 else -2 * radius
+                val to = if (last) size.height - line / 2 else size.height + 2 * radius
+                drawRoundRect(
+                    Odyssey.hairline,
+                    topLeft = Offset(line / 2, from),
+                    size = Size(size.width - line, to - from),
+                    cornerRadius = CornerRadius(radius - line / 2),
+                    style = Stroke(line),
+                )
+                if (!first) {
+                    drawLine(Odyssey.hairline, Offset(Space.md.toPx(), 0f), Offset(size.width - Space.md.toPx(), 0f), line)
+                }
+            }
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = Space.md, vertical = Space.sm),
+        content = content,
+    )
 }
 
 // ---------------------------------------------------------------- labels
@@ -442,7 +491,8 @@ internal fun segmentWidths(natural: List<Int>, total: Int): List<Int> {
  * segments in a Stone outline, as wide as their label plus an equal share of the spare room
  * ([segmentWidths]); the chosen one in the chip's bronze (dim fill, bronze edge, bronze semibold
  * text). No check mark, so four labels fit a dialog; a label that still doesn't fit (large system
- * font) shrinks a step at a time instead of wrapping. 48dp tall; announced as radios.
+ * font) shrinks a step at a time instead of wrapping. 48dp tall; announced as radios. Not
+ * [enabled] while a choice is being saved: taps are ignored and the labels dim.
  */
 @Composable
 fun OdysseySegmented(
@@ -450,6 +500,7 @@ fun OdysseySegmented(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val outer = RoundedCornerShape(Radius.sm)
     val label = MaterialTheme.typography.labelLarge
@@ -460,7 +511,7 @@ fun OdysseySegmented(
             .clip(outer)
             .border(1.dp, Palette.Stone, outer)
             .selectableGroup(),
-        content = { SegmentItems(options, selectedIndex, onSelect, label) },
+        content = { SegmentItems(options, selectedIndex, onSelect, label, enabled) },
     ) { measurables, constraints ->
         val height = constraints.maxHeight
         val widths = segmentWidths(measurables.map { it.maxIntrinsicWidth(height) }, constraints.maxWidth)
@@ -473,7 +524,7 @@ fun OdysseySegmented(
 }
 
 @Composable
-private fun SegmentItems(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit, label: TextStyle) {
+private fun SegmentItems(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit, label: TextStyle, enabled: Boolean) {
     options.forEachIndexed { index, option ->
         val selected = index == selectedIndex
         val shape = RoundedCornerShape(
@@ -494,7 +545,7 @@ private fun SegmentItems(options: List<String>, selectedIndex: Int, onSelect: (I
                     if (selected) Modifier.background(Palette.BronzeShadow, shape).border(1.dp, Palette.Bronze, shape)
                     else Modifier,
                 )
-                .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(index) })
+                .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(index) })
                 // The least air a label gets; the spare width is shared out equally on top of it.
                 .padding(horizontal = Space.xs),
         ) {
@@ -502,7 +553,10 @@ private fun SegmentItems(options: List<String>, selectedIndex: Int, onSelect: (I
                 option,
                 // One weight for every state: a bolder selected label would be wider and shift the
                 // widths on each tap. The choice shows in the fill, the edge and the bronze.
-                style = label.copy(color = if (selected) Palette.Bronze else Palette.Mist, textAlign = TextAlign.Center),
+                style = label.copy(
+                    color = (if (selected) Palette.Bronze else Palette.Mist).copy(alpha = if (enabled) 1f else 0.5f),
+                    textAlign = TextAlign.Center,
+                ),
                 maxLines = 1,
                 softWrap = false,
                 autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = label.fontSize, stepSize = 0.5.sp),

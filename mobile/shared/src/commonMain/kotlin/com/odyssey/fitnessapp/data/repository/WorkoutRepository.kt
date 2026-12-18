@@ -158,9 +158,12 @@ class WorkoutRepository(
 
             // Screen order: the device's own order, then the routine's, then anything else with sets
             // (e.g. a workout recorded on another device).
+            // Exercises taken out of this workout stay out, although the routine still lists them.
+            val (shown, takenOut) = order.partition { it.position >= 0 }
+            val takenOutIds = takenOut.map { it.exercise_id }.toSet()
             val ordered = LinkedHashSet<String>()
-            order.forEach { ordered += it.exercise_id }
-            routineExercises.forEach { ordered += it.exercise_id }
+            shown.forEach { ordered += it.exercise_id }
+            routineExercises.forEach { if (it.exercise_id !in takenOutIds) ordered += it.exercise_id }
             setsByExercise.keys.sortedBy { names[it]?.lowercase() ?: it }.forEach { ordered += it }
 
             Workout(
@@ -283,20 +286,33 @@ class WorkoutRepository(
 
     /** Adds an exercise to the workout's screen; it is synced once it has sets. */
     suspend fun addExercise(sessionId: String, exerciseId: String) = withContext(database.io) {
-        db.transaction {
-            val position = db.workoutSessionQueries.selectSessionExercises(sessionId).executeAsList().size
-            db.workoutSessionQueries.insertSessionExercise(sessionId, exerciseId, position)
-        }
+        db.transaction { placeLast(sessionId, exerciseId) }
     }
 
-    /** Takes the exercise and its sets out of the workout. Returns them, for [restoreExercise]. */
+    /** Puts the exercise at the end of the screen, unless it is already on it (one taken out comes back). */
+    private fun placeLast(sessionId: String, exerciseId: String) {
+        val rows = db.workoutSessionQueries.selectSessionExercises(sessionId).executeAsList()
+        if (rows.any { it.exercise_id == exerciseId && it.position >= 0 }) return
+        setPosition(sessionId, exerciseId, (rows.maxOfOrNull { it.position } ?: -1) + 1)
+    }
+
+    private fun setPosition(sessionId: String, exerciseId: String, position: Int) {
+        db.workoutSessionQueries.deleteSessionExercise(sessionId, exerciseId)
+        db.workoutSessionQueries.insertSessionExercise(sessionId, exerciseId, position)
+    }
+
+    /**
+     * Takes the exercise and its sets out of the workout (the routine itself is not changed): its row
+     * stays, marked [TAKEN_OUT], so the routine's list doesn't bring it back. Returns what was
+     * removed, for [restoreExercise].
+     */
     suspend fun removeExercise(sessionId: String, exerciseId: String): RemovedExercise = withContext(database.io) {
         db.transactionWithResult {
             val sets = db.workoutSessionQueries.selectSetsForExercise(sessionId, exerciseId).executeAsList()
             val position = db.workoutSessionQueries.selectSessionExercises(sessionId).executeAsList()
-                .firstOrNull { it.exercise_id == exerciseId }?.position
+                .firstOrNull { it.exercise_id == exerciseId }?.position?.takeIf { it >= 0 }
             db.workoutSessionQueries.deleteSetsForExercise(sessionId, exerciseId)
-            db.workoutSessionQueries.deleteSessionExercise(sessionId, exerciseId)
+            setPosition(sessionId, exerciseId, TAKEN_OUT)
             if (sets.isNotEmpty()) touch(sessionId)
             RemovedExercise(sessionId, exerciseId, position, sets)
         }
@@ -308,8 +324,10 @@ class WorkoutRepository(
         db.transaction {
             if (db.workoutSessionQueries.selectById(sessionId).executeAsOneOrNull() == null) return@transaction
             if (removed.position != null) {
+                setPosition(sessionId, removed.exerciseId, removed.position)
+            } else {
+                // It had no row of its own (a workout from another device): the routine places it again.
                 db.workoutSessionQueries.deleteSessionExercise(sessionId, removed.exerciseId)
-                db.workoutSessionQueries.insertSessionExercise(sessionId, removed.exerciseId, removed.position)
             }
             if (removed.sets.isEmpty()) return@transaction
             db.workoutSessionQueries.selectSetsForExercise(sessionId, removed.exerciseId).executeAsList()
@@ -331,8 +349,7 @@ class WorkoutRepository(
                     throw WorkoutLimitException("At most $MAX_SETS_PER_WORKOUT sets per workout")
                 }
                 val id = newId()
-                val position = db.workoutSessionQueries.selectSessionExercises(sessionId).executeAsList().size
-                db.workoutSessionQueries.insertSessionExercise(sessionId, exerciseId, position)
+                placeLast(sessionId, exerciseId)
                 db.workoutSessionQueries.insertSet(id, sessionId, exerciseId, existing.size + 1, weightMilli, reps, warmup)
                 touch(sessionId)
                 id
@@ -426,6 +443,9 @@ class WorkoutRepository(
     private fun Workout_set.toLoggedSet() = LoggedSet(id, set_number, weight_grams, reps, warmup)
 
     companion object {
+        /** session_exercise.position of an exercise the user took out of the workout. */
+        private const val TAKEN_OUT = -1
+
         /** Server limits (SyncSet / SyncSession): weightKg ≤ 1000, reps 1-1000, setNumber ≤ 100, ≤ 500 sets. */
         const val MAX_WEIGHT_MILLI = 1_000_000L
         const val MAX_REPS = 1000
