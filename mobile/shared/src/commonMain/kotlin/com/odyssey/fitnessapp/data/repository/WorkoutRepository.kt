@@ -14,6 +14,7 @@ import com.odyssey.fitnessapp.db.Workout_session
 import com.odyssey.fitnessapp.db.Workout_set
 import com.odyssey.fitnessapp.domain.ExerciseProfile
 import com.odyssey.fitnessapp.domain.Progression
+import com.odyssey.fitnessapp.domain.Rir
 import com.odyssey.fitnessapp.domain.SetResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +30,15 @@ import kotlinx.datetime.todayIn
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-data class LoggedSet(val id: String, val setNumber: Int, val weightMilli: Long, val reps: Int, val warmup: Boolean)
+/** [rir]: reps in reserve (see [com.odyssey.fitnessapp.domain.Rir]); null = not given. */
+data class LoggedSet(
+    val id: String,
+    val setNumber: Int,
+    val weightMilli: Long,
+    val reps: Int,
+    val warmup: Boolean,
+    val rir: Int? = null,
+)
 
 /**
  * The routine's plan for an exercise; null for exercises added freely during a workout.
@@ -337,9 +346,9 @@ class WorkoutRepository(
         }
     }
 
-    suspend fun logSet(sessionId: String, exerciseId: String, weightMilli: Long, reps: Int, warmup: Boolean): String =
+    suspend fun logSet(sessionId: String, exerciseId: String, weightMilli: Long, reps: Int, warmup: Boolean, rir: Int? = null): String =
         withContext(database.io) {
-            checkSet(weightMilli, reps)
+            checkSet(weightMilli, reps, rir)
             db.transactionWithResult {
                 val existing = db.workoutSessionQueries.selectSetsForExercise(sessionId, exerciseId).executeAsList()
                 if (existing.size >= MAX_SETS_PER_EXERCISE) {
@@ -350,17 +359,19 @@ class WorkoutRepository(
                 }
                 val id = newId()
                 placeLast(sessionId, exerciseId)
-                db.workoutSessionQueries.insertSet(id, sessionId, exerciseId, existing.size + 1, weightMilli, reps, warmup)
+                db.workoutSessionQueries.insertSet(id, sessionId, exerciseId, existing.size + 1, weightMilli, reps, warmup,
+                    rir.takeUnless { warmup })
                 touch(sessionId)
                 id
             }
         }
 
-    suspend fun updateSet(setId: String, weightMilli: Long, reps: Int, warmup: Boolean) = withContext(database.io) {
-        checkSet(weightMilli, reps)
+    /** Replaces the set's values, [rir] included (null clears it; a warm-up has none). */
+    suspend fun updateSet(setId: String, weightMilli: Long, reps: Int, warmup: Boolean, rir: Int?) = withContext(database.io) {
+        checkSet(weightMilli, reps, rir)
         db.transaction {
             val set = db.workoutSessionQueries.selectSetById(setId).executeAsOneOrNull() ?: return@transaction
-            db.workoutSessionQueries.updateSet(weightMilli, reps, warmup, setId)
+            db.workoutSessionQueries.updateSet(weightMilli, reps, warmup, rir.takeUnless { warmup }, setId)
             touch(set.session_id)
         }
     }
@@ -398,7 +409,7 @@ class WorkoutRepository(
     }
 
     private fun insert(set: Workout_set, number: Int) = db.workoutSessionQueries.insertSet(
-        set.id, set.session_id, set.exercise_id, number, set.weight_grams, set.reps, set.warmup,
+        set.id, set.session_id, set.exercise_id, number, set.weight_grams, set.reps, set.warmup, set.rir,
     )
 
     /** Ends the workout. One without any sets is discarded instead: there is nothing to keep. */
@@ -435,12 +446,13 @@ class WorkoutRepository(
         db.outboxQueries.enqueue(EntityType.SESSION.wire, sessionId, Operation.UPSERT, null, stamp)
     }
 
-    private fun checkSet(weightMilli: Long, reps: Int) {
+    private fun checkSet(weightMilli: Long, reps: Int, rir: Int?) {
         if (weightMilli !in 0..MAX_WEIGHT_MILLI) throw WorkoutLimitException("Weight must be 0-1000 kg")
         if (reps !in 1..MAX_REPS) throw WorkoutLimitException("Reps must be 1-$MAX_REPS")
+        if (rir != null && rir !in Rir.VALUES) throw WorkoutLimitException("RIR must be 0-${Rir.MAX}")
     }
 
-    private fun Workout_set.toLoggedSet() = LoggedSet(id, set_number, weight_grams, reps, warmup)
+    private fun Workout_set.toLoggedSet() = LoggedSet(id, set_number, weight_grams, reps, warmup, rir)
 
     companion object {
         /** session_exercise.position of an exercise the user took out of the workout. */

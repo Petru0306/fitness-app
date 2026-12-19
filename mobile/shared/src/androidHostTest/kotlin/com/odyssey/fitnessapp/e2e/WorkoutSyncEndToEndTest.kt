@@ -13,10 +13,18 @@ import com.odyssey.fitnessapp.data.repository.RecordType
 import com.odyssey.fitnessapp.data.repository.RoutineDraft
 import com.odyssey.fitnessapp.data.repository.RoutineExerciseDraft
 import com.odyssey.fitnessapp.data.repository.RoutineRepository
+import com.odyssey.fitnessapp.data.repository.TrainingProfileRepository
 import com.odyssey.fitnessapp.data.repository.WorkoutRepository
 import com.odyssey.fitnessapp.data.sync.SyncEngine
 import com.odyssey.fitnessapp.db.FitnessDatabase
+import com.odyssey.fitnessapp.domain.Experience
+import com.odyssey.fitnessapp.domain.GymType
+import com.odyssey.fitnessapp.domain.Sex
+import com.odyssey.fitnessapp.domain.TrainingFocus
+import com.odyssey.fitnessapp.domain.TrainingProfile
+import com.odyssey.fitnessapp.domain.TrainingProfileRules
 import com.odyssey.fitnessapp.domain.WeightUnit
+import kotlinx.datetime.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -45,6 +53,7 @@ class WorkoutSyncEndToEndTest {
         val exercises = ExerciseRepository(database, ExerciseMedia(baseUrl))
         val routines = RoutineRepository(database)
         val workouts = WorkoutRepository(database)
+        val trainingProfiles = TrainingProfileRepository(database)
         val profile = ProfileRepository(database, api)
     }
 
@@ -91,12 +100,18 @@ class WorkoutSyncEndToEndTest {
                 val session = phoneA.workouts.start(routineId)
                 val lbs225 = WeightUnit.LBS.toMilli(22_500)
                 phoneA.workouts.logSet(session, predefined.id, 40_000, 10, warmup = true)
-                phoneA.workouts.logSet(session, predefined.id, lbs225, 5, warmup = false)
+                phoneA.workouts.logSet(session, predefined.id, lbs225, 5, warmup = false, rir = 2)
                 val toDelete = phoneA.workouts.logSet(session, predefined.id, lbs225, 3, warmup = false)
                 phoneA.workouts.logSet(session, predefined.id, lbs225, 5, warmup = false)
                 phoneA.workouts.deleteSet(toDelete)
                 phoneA.workouts.logSet(session, custom, 20_000, 12, warmup = false)
                 assertTrue(phoneA.workouts.finish(session))
+                val answers = TrainingProfileRules.withGym(
+                    TrainingProfile(focus = TrainingFocus.STRENGTH, experience = Experience.ADVANCED, daysPerWeek = 4, sessionMinutes = 75,
+                        priorityMuscles = setOf("chest"), guided = false, sex = Sex.FEMALE, birthDate = LocalDate(1995, 4, 12), heightCm = 168.5),
+                    GymType.CROSSFIT,
+                )
+                phoneA.trainingProfiles.update { answers }
 
                 val report = phoneA.sync.sync()
                 assertEquals(emptyList(), report.rejected, "the server accepts everything the phone produces")
@@ -116,6 +131,8 @@ class WorkoutSyncEndToEndTest {
                 assertEquals(listOf(40_000L, lbs225, lbs225), bench.sets.map { it.weightMilli })
                 assertEquals(WeightUnit.LBS.fromMilli(lbs225), 22_500, "225 lbs comes back as 225 lbs")
                 assertEquals(listOf(true, false, false), bench.sets.map { it.warmup })
+                assertEquals(listOf(null, 2, null), bench.sets.map { it.rir })
+                assertEquals(answers, phoneB.trainingProfiles.current())
 
                 val records = phoneB.exercises.observeDetail(predefined.id).first()!!.records
                 assertEquals(lbs225, records.first { it.type == RecordType.MAX_WEIGHT }.valueMilli, "server computed the PR")

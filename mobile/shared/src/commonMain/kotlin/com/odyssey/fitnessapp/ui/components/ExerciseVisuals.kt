@@ -57,6 +57,8 @@ import com.odyssey.fitnessapp.data.repository.ExerciseGuide
 import com.odyssey.fitnessapp.domain.ExerciseProfile
 import com.odyssey.fitnessapp.domain.TrainingGuidance
 import com.odyssey.fitnessapp.ui.Strings
+import com.odyssey.fitnessapp.ui.theme.Odyssey
+import com.odyssey.fitnessapp.domain.BodyArea
 import kotlinx.coroutines.delay
 
 /** The library's photos are 3:2 (850 x 567). */
@@ -360,6 +362,17 @@ fun ExerciseTitle(name: String, onInfo: () -> Unit, modifier: Modifier = Modifie
 fun exerciseTitleFirstLineOffset(control: Dp = 48.dp): Dp {
     val line = with(LocalDensity.current) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
     return ((control - line) / 2 - Space.xs).coerceAtLeast(0.dp)
+}
+
+/** The exercise loads areas the user marked as sensitive: a word of caution, not a ban. */
+@Composable
+fun AreaWarning(areas: List<BodyArea>, modifier: Modifier = Modifier) {
+    Surface(color = Odyssey.warningContainer, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+            Text(Strings.areaWarningTitle(areas), style = MaterialTheme.typography.titleSmall, color = Odyssey.warning)
+            Text(Strings.areaWarningText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
 }
 
 /** The recommended sets × reps and rest for this kind of exercise (custom ones: from the muscle group). */

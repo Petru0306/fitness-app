@@ -14,7 +14,9 @@ CREATE TABLE workout_set (
     set_number INTEGER AS kotlin.Int NOT NULL,
     weight_grams INTEGER NOT NULL,
     reps INTEGER AS kotlin.Int NOT NULL,
-    warmup INTEGER AS kotlin.Boolean NOT NULL
+    warmup INTEGER AS kotlin.Boolean NOT NULL,
+    -- reps in reserve, 0-6 (6 = six or more); NULL = not given
+    rir INTEGER AS kotlin.Int
 );
 
 CREATE INDEX workout_set_session ON workout_set (session_id);
@@ -78,7 +80,7 @@ touch:
 UPDATE workout_session SET modified_at = ? WHERE id = ?;
 
 updateSet:
-UPDATE workout_set SET weight_grams = ?, reps = ?, warmup = ? WHERE id = ?;
+UPDATE workout_set SET weight_grams = ?, reps = ?, warmup = ?, rir = ? WHERE id = ?;
 
 renumberSet:
 UPDATE workout_set SET set_number = ? WHERE id = ?;
@@ -111,7 +113,7 @@ upsert:
 INSERT OR REPLACE INTO workout_session (id, routine_id, started_at, ended_at, modified_at) VALUES (?, ?, ?, ?, ?);
 
 insertSet:
-INSERT INTO workout_set (id, session_id, exercise_id, set_number, weight_grams, reps, warmup) VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO workout_set (id, session_id, exercise_id, set_number, weight_grams, reps, warmup, rir) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 deleteSets:
 DELETE FROM workout_set WHERE session_id = ?;

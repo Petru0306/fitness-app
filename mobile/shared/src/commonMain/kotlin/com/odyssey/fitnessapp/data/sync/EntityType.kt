@@ -10,7 +10,10 @@ enum class EntityType(val wire: String) {
     BODY_WEIGHT("body_weight"),
     MEASUREMENT_TYPE("measurement_type"),
     MEASUREMENT("measurement"),
-    PHOTO("photo");
+    PHOTO("photo"),
+
+    /** One per account; its id is the account's. Only ever edited, never deleted. */
+    TRAINING_PROFILE("training_profile");
 
     companion object {
         fun fromWire(value: String?): EntityType? = entries.firstOrNull { it.wire == value }

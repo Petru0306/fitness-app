@@ -46,7 +46,14 @@ sealed interface WorkoutExit {
 }
 
 /** The set being typed for an exercise; only stored once the user edits it (otherwise defaults apply). */
-data class SetInput(val weight: String, val reps: String, val warmup: Boolean, val error: String? = null)
+data class SetInput(
+    val weight: String,
+    val reps: String,
+    val warmup: Boolean,
+    val error: String? = null,
+    /** Reps in reserve, if given; a new set always starts without. */
+    val rir: Int? = null,
+)
 
 sealed interface ActiveWorkoutState {
     data object Loading : ActiveWorkoutState
@@ -152,7 +159,7 @@ class ActiveWorkoutViewModel(
         val parsed = parse(input)
         viewModelScope.launch {
             try {
-                workouts.logSet(workout.id, exercise.exerciseId, parsed.first, parsed.second, input.warmup)
+                workouts.logSet(workout.id, exercise.exerciseId, parsed.first, parsed.second, input.warmup, input.rir)
             } catch (e: WorkoutLimitException) {
                 _inputs.update { it + (exercise.exerciseId to input.copy(error = e.message)) }
                 return@launch
@@ -182,11 +189,16 @@ class ActiveWorkoutViewModel(
         input.validationError()?.let { return it }
         val parsed = parse(input)
         return try {
-            workouts.updateSet(set.id, parsed.first, parsed.second, input.warmup)
+            workouts.updateSet(set.id, parsed.first, parsed.second, input.warmup, input.rir)
             null
         } catch (e: WorkoutLimitException) {
             e.message
         }
+    }
+
+    /** Rates a set already logged (null takes the rating back); weight and reps stay. */
+    fun rateSet(set: LoggedSet, rir: Int?) {
+        viewModelScope.launch { workouts.updateSet(set.id, set.weightMilli, set.reps, set.warmup, rir) }
     }
 
     val undo = UndoState(viewModelScope)

@@ -75,7 +75,7 @@ public class ExerciseHistoryService {
 
     static List<SetSummaryResponse> toSummaries(List<WorkoutSet> sets, WeightUnit unit) {
         return sets.stream()
-                .map(s -> new SetSummaryResponse(s.getSetNumber(), unit.fromKg(s.getWeight()), s.getReps(), s.isWarmup()))
+                .map(s -> new SetSummaryResponse(s.getSetNumber(), unit.fromKg(s.getWeight()), s.getReps(), s.isWarmup(), s.getRir()))
                 .toList();
     }
 }

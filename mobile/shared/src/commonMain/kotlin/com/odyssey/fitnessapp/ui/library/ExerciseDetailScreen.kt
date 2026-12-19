@@ -34,11 +34,16 @@ import com.odyssey.fitnessapp.data.repository.ExerciseDetail
 import com.odyssey.fitnessapp.data.repository.ExerciseRepository
 import com.odyssey.fitnessapp.data.repository.Performance
 import com.odyssey.fitnessapp.data.repository.ProfileRepository
+import com.odyssey.fitnessapp.data.repository.TrainingProfileRepository
+import com.odyssey.fitnessapp.domain.AreaLoad
+import com.odyssey.fitnessapp.domain.BodyArea
+import kotlinx.coroutines.flow.combine
 import com.odyssey.fitnessapp.data.repository.WorkoutRepository
 import com.odyssey.fitnessapp.domain.WeightUnit
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.BackButton
 import com.odyssey.fitnessapp.ui.components.EmptyState
+import com.odyssey.fitnessapp.ui.components.AreaWarning
 import com.odyssey.fitnessapp.ui.components.ExerciseGuideContent
 import com.odyssey.fitnessapp.ui.components.RecommendationCard
 import com.odyssey.fitnessapp.ui.components.Loading
@@ -56,9 +61,17 @@ class ExerciseDetailViewModel(
     exercises: ExerciseRepository,
     workouts: WorkoutRepository,
     profile: ProfileRepository,
+    trainingProfiles: TrainingProfileRepository,
 ) : ViewModel() {
     val detail: StateFlow<ExerciseDetail?> = exercises.observeDetail(exerciseId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The areas the user wants to spare that this exercise loads. */
+    val strainedAreas: StateFlow<List<BodyArea>> =
+        combine(exercises.observeDetail(exerciseId), trainingProfiles.observeAreasToAvoid()) { detail, avoided ->
+            val guide = detail?.guide ?: return@combine emptyList()
+            AreaLoad.of(guide.primaryMuscles, guide.secondaryMuscles, guide.category).filter { it in avoided }.sorted()
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val unit: StateFlow<WeightUnit> = profile.observeWeightUnit()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WeightUnit.KG)
@@ -77,6 +90,7 @@ class ExerciseDetailViewModel(
 @Composable
 fun ExerciseDetailScreen(viewModel: ExerciseDetailViewModel, onBack: () -> Unit) {
     val detail by viewModel.detail.collectAsStateWithLifecycle()
+    val strained by viewModel.strainedAreas.collectAsStateWithLifecycle()
     val unit by viewModel.unit.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
 
@@ -111,6 +125,7 @@ fun ExerciseDetailScreen(viewModel: ExerciseDetailViewModel, onBack: () -> Unit)
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             d.guide?.let { guide -> item(key = "guide") { ExerciseGuideContent(d.name, guide) } }
+            if (strained.isNotEmpty()) item(key = "areas") { AreaWarning(strained) }
             item(key = "recommendation") { RecommendationCard(d.profile) }
             item(key = "records-header") { SectionHeader(Strings.records, Modifier.padding(top = Space.sm)) }
             item(key = "records") {

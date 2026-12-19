@@ -62,12 +62,17 @@ public class WorkoutSession extends SyncableEntity {
     }
 
     public WorkoutSet addSet(Exercise exercise, int setNumber, BigDecimal weight, int reps, boolean isWarmup) {
-        return addSet(new SetSpec(UUID.randomUUID(), exercise, setNumber, weight, reps, isWarmup));
+        return addSet(exercise, setNumber, weight, reps, isWarmup, null);
+    }
+
+    /** {@code rir}: reps in reserve, null when not given. */
+    public WorkoutSet addSet(Exercise exercise, int setNumber, BigDecimal weight, int reps, boolean isWarmup, Integer rir) {
+        return addSet(new SetSpec(UUID.randomUUID(), exercise, setNumber, weight, reps, isWarmup, rir));
     }
 
     private WorkoutSet addSet(SetSpec spec) {
         WorkoutSet workoutSet = new WorkoutSet(spec.id(), this, spec.exercise(), spec.setNumber(), spec.weightKg(),
-                spec.reps(), spec.warmup());
+                spec.reps(), spec.warmup(), spec.rir());
         workoutSets.add(workoutSet);
         touch();
         return workoutSet;
@@ -108,8 +113,9 @@ public class WorkoutSession extends SyncableEntity {
         return removed;
     }
 
-    /** A set as described by a client; weight in kg. */
-    public record SetSpec(UUID id, Exercise exercise, int setNumber, BigDecimal weightKg, int reps, boolean warmup) {
+    /** A set as described by a client; weight in kg, {@code rir} null when not given. */
+    public record SetSpec(UUID id, Exercise exercise, int setNumber, BigDecimal weightKg, int reps, boolean warmup,
+                          Integer rir) {
         public SetSpec {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(exercise, "exercise");

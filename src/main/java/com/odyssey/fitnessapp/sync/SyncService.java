@@ -58,6 +58,7 @@ import static com.odyssey.fitnessapp.sync.SyncEntityType.MEASUREMENT_TYPE;
 import static com.odyssey.fitnessapp.sync.SyncEntityType.PHOTO;
 import static com.odyssey.fitnessapp.sync.SyncEntityType.ROUTINE;
 import static com.odyssey.fitnessapp.sync.SyncEntityType.SESSION;
+import static com.odyssey.fitnessapp.sync.SyncEntityType.TRAINING_PROFILE;
 
 /**
  * Offline-first sync: clients push their pending changes and pull everything changed since
@@ -90,6 +91,7 @@ public class SyncService {
     private final SyncTombstoneRepository tombstoneRepository;
     private final NutritionSync nutritionSync;
     private final ProgressSync progressSync;
+    private final TrainingProfileSync trainingProfileSync;
 
     public SyncService(PlatformTransactionManager transactionManager,
                        Validator validator,
@@ -104,7 +106,8 @@ public class SyncService {
                        TombstoneService tombstoneService,
                        SyncTombstoneRepository tombstoneRepository,
                        NutritionSync nutritionSync,
-                       ProgressSync progressSync) {
+                       ProgressSync progressSync,
+                       TrainingProfileSync trainingProfileSync) {
         this.itemTransaction = new TransactionTemplate(transactionManager);
         // Each item commits or rolls back on its own: one bad item must not block the rest of the
         // outbox (or, if the push were all-or-nothing, block the device's sync forever).
@@ -122,6 +125,7 @@ public class SyncService {
         this.tombstoneRepository = tombstoneRepository;
         this.nutritionSync = nutritionSync;
         this.progressSync = progressSync;
+        this.trainingProfileSync = trainingProfileSync;
     }
 
     // ------------------------------------------------------------------ push
@@ -154,6 +158,9 @@ public class SyncService {
         }
         for (SyncPhoto item : request.photosOrEmpty()) {
             results.add(apply(PHOTO, item, () -> progressSync.upsertPhoto(user, item)));
+        }
+        for (SyncTrainingProfile item : request.trainingProfilesOrEmpty()) {
+            results.add(apply(TRAINING_PROFILE, item, () -> trainingProfileSync.upsert(user, item)));
         }
         for (SyncDeletion item : request.deletionsOrEmpty()) {
             SyncEntityType type = item == null ? null : SyncEntityType.fromWire(item.entityType());
@@ -294,7 +301,7 @@ public class SyncService {
         List<WorkoutSession.SetSpec> specs = dto.sets().stream()
                 .map(s -> new WorkoutSession.SetSpec(s.id(), visibleExercise(s.exerciseId(), user, exercises),
                         s.setNumber(), s.weightKg().setScale(WeightUnit.STORAGE_SCALE, RoundingMode.HALF_UP),
-                        s.reps(), s.warmup()))
+                        s.reps(), s.warmup(), s.rir()))
                 .toList();
 
         WorkoutSession session = existing.orElseGet(() -> new WorkoutSession(dto.id(), user, routine, startedAt));
@@ -328,6 +335,7 @@ public class SyncService {
         return switch (type) {
             case FOOD, FOOD_ENTRY, BODY_WEIGHT -> nutritionSync.delete(user, type, dto);
             case MEASUREMENT_TYPE, MEASUREMENT, PHOTO -> progressSync.delete(user, type, dto);
+            case TRAINING_PROFILE -> SyncItemResult.rejected(type, dto.id(), "The profile can only be edited");
             case SESSION -> {
                 Optional<WorkoutSession> existing = workoutSessionRepository.findById(dto.id());
                 if (existing.isEmpty()) {
@@ -421,7 +429,7 @@ public class SyncService {
                                 .sorted(Comparator.comparingInt(WorkoutSet::getSetNumber)
                                         .thenComparing(WorkoutSet::getId))
                                 .map(ws -> new SyncSet(ws.getId(), ws.getExercise().getId(), ws.getSetNumber(),
-                                        ws.getWeight(), ws.getReps(), ws.isWarmup()))
+                                        ws.getWeight(), ws.getReps(), ws.isWarmup(), ws.getRir()))
                                 .toList()))
                 .toList();
 
@@ -445,7 +453,8 @@ public class SyncService {
                 progressSync.typesChangedSince(userId, changedAfter),
                 progressSync.measurementsChangedSince(userId, changedAfter),
                 progressSync.photosChangedSince(userId, changedAfter),
-                deletions);
+                deletions,
+                trainingProfileSync.current(userId));
     }
 
     // ------------------------------------------------------------------ helpers
@@ -491,6 +500,7 @@ public class SyncService {
             case SyncMeasurementType t -> t.id();
             case SyncMeasurement m -> m.id();
             case SyncPhoto p -> p.id();
+            case SyncTrainingProfile p -> p.id();
             case SyncDeletion d -> d.id();
             case null, default -> null;
         };

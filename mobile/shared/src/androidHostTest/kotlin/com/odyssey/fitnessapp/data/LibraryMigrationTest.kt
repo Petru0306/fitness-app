@@ -71,4 +71,26 @@ class LibraryMigrationTest {
             driver.close()
         }
     }
+
+    /** v6 -> v7: logged sets survive without a RIR, and the profile table starts empty. */
+    @Test
+    fun setsSurviveTheRirUpgrade() {
+        val file = Files.createTempFile("fitness-v6", ".db").toFile().also { it.deleteOnExit() }
+        File("src/commonMain/sqldelight/databases/6.db").copyTo(file, overwrite = true)
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}")
+        try {
+            driver.execute(null, "INSERT INTO workout_set (id, session_id, exercise_id, set_number, weight_grams, reps, warmup) " +
+                "VALUES ('w1', 's1', 'e1', 1, 100000, 5, 0)", 0)
+
+            FitnessDatabase.Schema.migrate(driver, 6, FitnessDatabase.Schema.version)
+
+            val db = LocalDatabase(driver, Dispatchers.Unconfined, tempPhotoDirectory()).db
+            val set = db.workoutSessionQueries.selectSetById("w1").executeAsOne()
+            assertEquals(100_000, set.weight_grams)
+            assertNull(set.rir)
+            assertNull(db.trainingProfileQueries.selectOne().executeAsOneOrNull())
+        } finally {
+            driver.close()
+        }
+    }
 }

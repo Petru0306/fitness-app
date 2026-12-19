@@ -104,6 +104,8 @@ data class SyncSetDto(
     val weightKg: Double,
     val reps: Int,
     val warmup: Boolean,
+    /** Reps in reserve, 0-6 (6 = six or more); null = not given. */
+    val rir: Int? = null,
 )
 
 @Serializable
@@ -114,6 +116,24 @@ data class SyncSessionDto(
     val endedAt: IsoInstant? = null,
     val modifiedAt: IsoInstant,
     val sets: List<SyncSetDto>,
+)
+
+/** The account's onboarding answers; [id] is the account's. Choices are enum names, dates ISO. */
+@Serializable
+data class SyncTrainingProfileDto(
+    val id: String,
+    val focus: String? = null,
+    val experience: String? = null,
+    val daysPerWeek: Int? = null,
+    val sessionMinutes: Int? = null,
+    val gymType: String? = null,
+    val equipment: List<String> = emptyList(),
+    val priorityMuscles: List<String> = emptyList(),
+    val guided: Boolean? = null,
+    val sex: String? = null,
+    val birthDate: String? = null,
+    val heightCm: Double? = null,
+    val modifiedAt: IsoInstant,
 )
 
 @Serializable
@@ -200,6 +220,7 @@ data class SyncPushRequestDto(
     val measurements: List<SyncMeasurementDto> = emptyList(),
     val photos: List<SyncPhotoDto> = emptyList(),
     val deletions: List<SyncDeletionDto> = emptyList(),
+    val trainingProfiles: List<SyncTrainingProfileDto> = emptyList(),
 )
 
 @Serializable
@@ -239,6 +260,8 @@ data class SyncPullResponseDto(
     val measurements: List<SyncMeasurementDto> = emptyList(),
     val photos: List<SyncPhotoDto> = emptyList(),
     val deletions: List<SyncDeletionDto>,
+    /** Null: never answered (or a server from before it existed). */
+    val trainingProfile: SyncTrainingProfileDto? = null,
 )
 
 /** A food offered by the server's search (an Open Food Facts product or a custom food). */

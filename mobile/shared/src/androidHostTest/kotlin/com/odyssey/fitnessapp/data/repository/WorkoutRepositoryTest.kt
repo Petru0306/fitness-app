@@ -123,6 +123,25 @@ class WorkoutRepositoryTest {
     }
 
     @Test
+    fun repsInReserveAreKeptThroughEditsAndUndoButNotOnWarmups() = runTest {
+        val (_, workouts, _) = setUp()
+        val id = workouts.start(null)
+        suspend fun sets() = workouts.observeActive().first()!!.exercises.single().sets
+        workouts.logSet(id, "ex-bench", 100_000, 5, warmup = false, rir = 2)
+        val unrated = workouts.logSet(id, "ex-bench", 100_000, 5, warmup = false)
+        workouts.logSet(id, "ex-bench", 40_000, 5, warmup = true, rir = 6)
+        assertEquals(listOf(2, null, null), sets().map { it.rir })
+
+        workouts.updateSet(unrated, 100_000, 5, warmup = false, rir = 0)
+        workouts.restoreSet(workouts.deleteSet(unrated)!!)
+        assertEquals(listOf(2, 0, null), sets().map { it.rir })
+
+        workouts.updateSet(unrated, 100_000, 5, warmup = true, rir = 0)
+        assertEquals(null, sets()[1].rir)
+        assertFailsWith<WorkoutLimitException> { workouts.logSet(id, "ex-bench", 100_000, 5, warmup = false, rir = 7) }
+    }
+
+    @Test
     fun undoingAnExerciseRemovalPutsItBackInItsPlaceWithItsSets() = runTest {
         val (_, workouts) = setUp()
         val id = workouts.start(null)

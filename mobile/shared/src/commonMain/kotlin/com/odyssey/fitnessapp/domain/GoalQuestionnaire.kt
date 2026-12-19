@@ -1,6 +1,7 @@
 package com.odyssey.fitnessapp.domain
 
 import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.days
@@ -30,6 +31,8 @@ data class GoalAnswers(
     val description: String = "",
     val sex: Sex? = null,
     val age: Int? = null,
+    /** ISO date; [age] follows from it. */
+    val birthDate: String? = null,
     val heightCm: Double? = null,
     val weightKg: Double? = null,
     val bodyFatPercent: Double? = null,
@@ -61,10 +64,15 @@ object GoalQuestionnaireRules {
 
     /**
      * The steps for these answers. Pace only for a goal that changes weight; with the goal left to
-     * the coach it chooses the pace too.
+     * the coach it chooses the pace too. [trainingKnown]: how often and how long was just answered
+     * (onboarding), so it isn't asked twice.
      */
-    fun steps(answers: GoalAnswers): List<GoalStep> = GoalStep.entries.filter {
-        it != GoalStep.PACE || (!answers.decideForMe && (answers.goal == BodyGoal.LOSE_FAT || answers.goal == BodyGoal.BUILD_MUSCLE))
+    fun steps(answers: GoalAnswers, trainingKnown: Boolean = false): List<GoalStep> = GoalStep.entries.filter {
+        when (it) {
+            GoalStep.PACE -> !answers.decideForMe && (answers.goal == BodyGoal.LOSE_FAT || answers.goal == BodyGoal.BUILD_MUSCLE)
+            GoalStep.TRAINING -> !trainingKnown
+            else -> true
+        }
     }
 
     fun canContinue(step: GoalStep, a: GoalAnswers): Boolean = when (step) {
@@ -102,14 +110,30 @@ object GoalQuestionnaireRules {
         return sessions to rounded
     }
 
-    /** A new questionnaire: the previous answers if any (goal and description asked again), else what the phone knows. */
-    fun prefill(previous: GoalAnswers?, latestWeightKg: Double?, training: Pair<Int, Int>?): GoalAnswers {
+    /**
+     * A new questionnaire: the previous answers if any (goal and description asked again), else what
+     * the phone knows. The training [profile] is the current truth about sex, birth date and height;
+     * how much they train comes from [training] (what they really did) before what they planned.
+     * Age is only ever computed from a birth date, so an age typed long ago doesn't linger.
+     */
+    fun prefill(
+        previous: GoalAnswers?,
+        latestWeightKg: Double?,
+        training: Pair<Int, Int>?,
+        profile: TrainingProfile? = null,
+        today: LocalDate? = null,
+    ): GoalAnswers {
         val base = previous?.copy(goal = null, decideForMe = false, description = "", pace = null, targetWeightKg = null)
             ?: GoalAnswers()
+        val birthDate = profile?.birthDate ?: base.birthDate?.let(LocalDate::parse)
         return base.copy(
+            sex = profile?.sex ?: base.sex,
+            birthDate = birthDate?.toString(),
+            age = if (birthDate != null && today != null) TrainingProfileRules.ageOn(birthDate, today) else null,
+            heightCm = profile?.heightCm ?: base.heightCm,
             weightKg = latestWeightKg ?: base.weightKg,
-            sessionsPerWeek = training?.first ?: base.sessionsPerWeek,
-            minutesPerSession = training?.second ?: base.minutesPerSession,
+            sessionsPerWeek = training?.first ?: profile?.daysPerWeek ?: base.sessionsPerWeek,
+            minutesPerSession = training?.second ?: profile?.sessionMinutes ?: base.minutesPerSession,
         )
     }
 }

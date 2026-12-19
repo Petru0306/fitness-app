@@ -30,12 +30,14 @@ import com.odyssey.fitnessapp.data.remote.SyncRoutineDto
 import com.odyssey.fitnessapp.data.remote.SyncRoutineExerciseDto
 import com.odyssey.fitnessapp.data.remote.SyncSessionDto
 import com.odyssey.fitnessapp.data.remote.SyncSetDto
+import com.odyssey.fitnessapp.data.remote.SyncTrainingProfileDto
 import com.odyssey.fitnessapp.db.Body_weight
 import com.odyssey.fitnessapp.db.Exercise
 import com.odyssey.fitnessapp.db.Food
 import com.odyssey.fitnessapp.db.Food_entry
 import com.odyssey.fitnessapp.db.Nutrition_goal
 import com.odyssey.fitnessapp.db.Outbox
+import com.odyssey.fitnessapp.db.Training_profile
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToOne
 import kotlinx.coroutines.flow.Flow
@@ -114,6 +116,7 @@ class SyncEngine(
         val measurementTypes = mutableListOf<SyncMeasurementTypeDto>()
         val measurements = mutableListOf<SyncMeasurementDto>()
         val photos = mutableListOf<SyncPhotoDto>()
+        val trainingProfiles = mutableListOf<SyncTrainingProfileDto>()
         val deletions = mutableListOf<SyncDeletionDto>()
         val sent = mutableMapOf<Pair<EntityType, String>, Sent>()
 
@@ -139,6 +142,7 @@ class SyncEngine(
                 EntityType.MEASUREMENT_TYPE -> measurementTypeSnapshot(entry.entity_id)?.also { measurementTypes += it }?.modifiedAt
                 EntityType.MEASUREMENT -> measurementSnapshot(entry.entity_id)?.also { measurements += it }?.modifiedAt
                 EntityType.PHOTO -> photoSnapshot(entry.entity_id)?.also { photos += it }?.modifiedAt
+                EntityType.TRAINING_PROFILE -> trainingProfileSnapshot(entry.entity_id)?.also { trainingProfiles += it }?.modifiedAt
             }
             if (modifiedAt == null) {
                 // Nothing to send any more (e.g. a predefined exercise, or data wiped meanwhile).
@@ -148,7 +152,7 @@ class SyncEngine(
             }
         }
         return Payload(SyncPushRequestDto(exercises, routines, sessions, foods, foodEntries, bodyWeights, measurementTypes,
-                measurements, photos, deletions), sent)
+                measurements, photos, deletions, trainingProfiles), sent)
     }
 
     private fun applyPushResults(response: SyncPushResponseDto, payload: Payload, rejected: MutableList<RejectedChange>) {
@@ -186,7 +190,7 @@ class SyncEngine(
     private fun sessionSnapshot(id: String): SyncSessionDto? {
         val session = db.workoutSessionQueries.selectById(id).executeAsOneOrNull() ?: return null
         val sets = db.workoutSessionQueries.selectSets(id).executeAsList().map {
-            SyncSetDto(it.id, it.exercise_id, it.set_number, milliToKg(it.weight_grams), it.reps, it.warmup)
+            SyncSetDto(it.id, it.exercise_id, it.set_number, milliToKg(it.weight_grams), it.reps, it.warmup, it.rir)
         }
         return SyncSessionDto(
             id = session.id,
@@ -234,6 +238,13 @@ class SyncEngine(
             SyncPhotoDto(it.id, it.taken_on, it.pose, instantFromEpochMicros(it.modified_at))
         }
 
+    private fun trainingProfileSnapshot(id: String): SyncTrainingProfileDto? =
+        db.trainingProfileQueries.selectById(id).executeAsOneOrNull()?.let {
+            SyncTrainingProfileDto(it.id, it.focus, it.experience, it.days_per_week, it.session_minutes, it.gym_type,
+                it.equipment, it.priority_muscles, it.guided, it.sex, it.birth_date, it.height_cm,
+                instantFromEpochMicros(it.modified_at))
+        }
+
     private fun localModifiedAt(type: EntityType, id: String): Long? = when (type) {
         EntityType.EXERCISE -> db.exerciseQueries.selectById(id).executeAsOneOrNull()?.modified_at
         EntityType.ROUTINE -> db.routineQueries.selectById(id).executeAsOneOrNull()?.modified_at
@@ -244,6 +255,7 @@ class SyncEngine(
         EntityType.MEASUREMENT_TYPE -> db.progressQueries.selectTypeById(id).executeAsOneOrNull()?.modified_at
         EntityType.MEASUREMENT -> db.progressQueries.selectMeasurementById(id).executeAsOneOrNull()?.modified_at
         EntityType.PHOTO -> db.progressQueries.selectPhotoById(id).executeAsOneOrNull()?.modified_at
+        EntityType.TRAINING_PROFILE -> db.trainingProfileQueries.selectById(id).executeAsOneOrNull()?.modified_at
     }
 
     // ------------------------------------------------------------------ photo content
@@ -353,7 +365,7 @@ class SyncEngine(
             db.workoutSessionQueries.deleteSets(s.id)
             s.sets.forEach {
                 db.workoutSessionQueries.insertSet(it.id, s.id, it.exerciseId, it.setNumber, kgToMilli(it.weightKg),
-                    it.reps, it.warmup)
+                    it.reps, it.warmup, it.rir)
             }
         }
 
@@ -410,6 +422,16 @@ class SyncEngine(
             db.foodLogQueries.insertGoal(Nutrition_goal(it.effectiveFrom, it.kcal, it.proteinG, it.carbsG, it.fatG))
         }
 
+        response.trainingProfile?.let { p ->
+            val modifiedAt = p.modifiedAt.toEpochMicros()
+            if (acceptRemote(EntityType.TRAINING_PROFILE, p.id, modifiedAt)) {
+                db.trainingProfileQueries.upsert(
+                    Training_profile(p.id, p.focus, p.experience, p.daysPerWeek, p.sessionMinutes, p.gymType, p.equipment,
+                        p.priorityMuscles, p.guided, p.sex, p.birthDate, p.heightCm, modifiedAt)
+                )
+            }
+        }
+
         for (d in response.deletions) {
             val type = EntityType.fromWire(d.entityType) ?: continue
             if (acceptRemote(type, d.id, d.deletedAt.toEpochMicros())) deleteLocally(type, d.id)
@@ -462,14 +484,17 @@ class SyncEngine(
             EntityType.MEASUREMENT -> db.progressQueries.deleteMeasurementById(id)
             // Its files are removed after the pull (removeOrphanedPhotoFiles).
             EntityType.PHOTO -> db.progressQueries.deletePhotoById(id)
+            // Never deleted on its own (the server refuses it): it goes with the account's data.
+            EntityType.TRAINING_PROFILE -> Unit
         }
     }
 
-    private companion object {
+    internal companion object {
+        /** Stored with the first successful pull. */
         const val CURSOR_KEY = "pull_cursor"
-        const val STATUS_REJECTED = "REJECTED"
+        private const val STATUS_REJECTED = "REJECTED"
 
         /** Well under the server's 500-items-per-list limit, and keeps each request small on mobile data. */
-        const val PUSH_BATCH_SIZE = 100
+        private const val PUSH_BATCH_SIZE = 100
     }
 }

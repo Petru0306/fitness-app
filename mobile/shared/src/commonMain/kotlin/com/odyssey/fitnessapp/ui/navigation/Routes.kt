@@ -31,6 +31,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object MeasurementsRoute
 @Serializable data object MeasurementEntryRoute
 @Serializable data class MeasurementTypeRoute(val typeId: String)
+@Serializable data object TrainingProfileRoute
 @Serializable data object HealthPrivacyRoute
 @Serializable data object PhotosRoute
 @Serializable data class PhotoRoute(val photoId: String)

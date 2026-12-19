@@ -1,11 +1,18 @@
 package com.odyssey.fitnessapp.ui
 
 import com.odyssey.fitnessapp.data.repository.RecordType
+import com.odyssey.fitnessapp.domain.BodyArea
 import com.odyssey.fitnessapp.domain.DayPart
+import com.odyssey.fitnessapp.domain.Experience
+import com.odyssey.fitnessapp.domain.GymType
 import com.odyssey.fitnessapp.domain.Meal
 import com.odyssey.fitnessapp.domain.Recommendation
+import com.odyssey.fitnessapp.domain.Rir
+import com.odyssey.fitnessapp.domain.SetupStep
 import com.odyssey.fitnessapp.domain.Suggestion
 import com.odyssey.fitnessapp.domain.SuggestionType
+import com.odyssey.fitnessapp.domain.TrainingFocus
+import com.odyssey.fitnessapp.domain.TrainingProfile
 
 /**
  * All user-facing text, in one place (Romanian). Moving to Compose resources for multiple
@@ -622,7 +629,6 @@ object Strings {
     fun descriptionCount(used: Int, max: Int) = "$used / $max"
     const val sexMale = "Bărbat"
     const val sexFemale = "Femeie"
-    const val ageYears = "Vârstă (ani)"
     const val heightCm = "Înălțime (cm)"
     const val heightIn = "Înălțime (in)"
     fun weightIn(unit: String) = "Greutate ($unit)"
@@ -866,6 +872,100 @@ object Strings {
     const val signOutPendingText = "Dacă ieși acum, ele rămân pe telefon și se sincronizează când intri din nou cu același cont. Dacă intri cu alt cont, se pierd."
     const val signOutAnyway = "Ieși oricum"
 
+    // Setup after the first sign-in, and the training profile
+    const val setupTitle = "Să ne cunoaștem"
+    const val later = "Mai târziu"
+    fun setupQuestion(step: SetupStep) = when (step) {
+        SetupStep.FOCUS -> "Pentru ce te antrenezi?"
+        SetupStep.EXPERIENCE -> "De când mergi la sală?"
+        SetupStep.SCHEDULE -> "Cât timp ai?"
+        SetupStep.EQUIPMENT -> "Unde te antrenezi?"
+        SetupStep.GUIDANCE -> "Cine face planul?"
+    }
+    fun setupSection(step: SetupStep) = when (step) {
+        SetupStep.FOCUS -> "Obiectiv la sală"
+        SetupStep.EXPERIENCE -> "Experiență"
+        SetupStep.SCHEDULE -> "Program"
+        SetupStep.EQUIPMENT -> "Sală și echipament"
+        SetupStep.GUIDANCE -> "Planul"
+    }
+    fun focus(focus: TrainingFocus) = when (focus) {
+        TrainingFocus.STRENGTH -> "Forță"
+        TrainingFocus.HYPERTROPHY -> "Masă musculară"
+        TrainingFocus.GENERAL -> "Formă generală"
+        TrainingFocus.HYBRID -> "Hibrid"
+    }
+    fun focusHint(focus: TrainingFocus) = when (focus) {
+        TrainingFocus.STRENGTH -> "Greutăți mari, repetări puține, pauze lungi"
+        TrainingFocus.HYPERTROPHY -> "Mușchi mai mari, repetări medii, mult volum"
+        TrainingFocus.GENERAL -> "Puțin din toate, ca să te simți bine"
+        TrainingFocus.HYBRID -> "Sală lângă alergare sau alt sport, cu mai puțin volum"
+    }
+    fun experience(level: Experience) = when (level) {
+        Experience.BEGINNER -> "Sunt la început"
+        Experience.INTERMEDIATE -> "Am ceva experiență"
+        Experience.ADVANCED -> "Sunt avansat"
+    }
+    fun experienceHint(level: Experience) = when (level) {
+        Experience.BEGINNER -> "Mai puțin de 6 luni sau revin după o pauză lungă"
+        Experience.INTERMEDIATE -> "Între 6 luni și 2–3 ani, destul de constant"
+        Experience.ADVANCED -> "Peste 3 ani, iar progresul vine greu"
+    }
+    const val gymTypeCaption = "Locul"
+    fun gymType(gym: GymType) = when (gym) {
+        GymType.COMMERCIAL -> "Sală obișnuită"
+        GymType.HOME -> "Acasă"
+        GymType.CROSSFIT -> "Box de CrossFit"
+        GymType.BODYWEIGHT -> "Fără echipament"
+    }
+    const val equipmentCaption = "Ce ai la dispoziție"
+    const val equipmentNote = "Am bifat ce are de obicei un astfel de loc. Scoate ce lipsește."
+    const val guidedYes = "Ghidează-mă"
+    const val guidedYesHint = "Aplicația îți recomandă un plan potrivit răspunsurilor"
+    const val guidedNo = "Îmi fac singur planul"
+    const val guidedNoHint = "Fără recomandări de plan; rutinele le faci tu"
+    const val targetsOfferTitle = "Vrei și ținte de calorii?"
+    const val targetsOfferText = "Încă vreo 6 întrebări despre corp și mâncare, iar aplicația îți calculează caloriile și macronutrienții zilnici."
+    const val targetsOfferNote = "Le poți calcula oricând din Nutriție."
+    const val birthDate = "Data nașterii"
+    const val birthDatePlaceholder = "zz.ll.aaaa"
+    const val birthDateInvalid = "Verifică data (vârsta trebuie să fie între 14 și 100 de ani)."
+    const val weightWillBeLogged = "Greutatea se salvează și ca prima ta cântărire."
+    const val trainingSection = "Antrenament"
+    const val trainingProfile = "Profilul tău"
+    const val trainingProfileNote = "Se salvează pe măsură ce schimbi."
+    fun trainingProfileSummary(profile: TrainingProfile?): String = listOfNotNull(
+        profile?.focus?.let(::focus),
+        profile?.daysPerWeek?.let { plural(it, "zi pe săptămână", "zile pe săptămână") },
+        profile?.sessionMinutes?.let { "$it min" },
+    ).joinToString(" · ").ifEmpty { "Spune-ne cum te antrenezi: obiectiv, program, echipament" }
+    const val priorityMuscles = "Mușchi prioritari"
+    fun priorityMusclesNote(max: Int) = "Opțional, cel mult $max."
+    const val areasToAvoid = "Zone de menajat"
+    const val areasToAvoidNote = "Te avertizăm la exercițiile care le solicită. Răspunsul rămâne doar pe acest telefon."
+    fun bodyArea(area: BodyArea) = when (area) {
+        BodyArea.NECK -> "Gât"
+        BodyArea.SHOULDER -> "Umăr"
+        BodyArea.ELBOW -> "Cot"
+        BodyArea.WRIST -> "Încheietura mâinii"
+        BodyArea.LOWER_BACK -> "Zona lombară"
+        BodyArea.HIP -> "Șold"
+        BodyArea.KNEE -> "Genunchi"
+        BodyArea.ANKLE -> "Gleznă"
+    }
+    fun areaWarningTitle(areas: List<BodyArea>) = "Atenție: " + areas.joinToString(", ") { bodyArea(it).lowercase() }
+    const val areaWarningText =
+        "Exercițiul solicită o zonă pe care ai marcat-o. E o estimare după mușchii lucrați, nu un sfat medical: dacă doare, oprește-te."
+
+    // Reps in reserve
+    const val rirQuestion = "Câte repetări mai puteai face?"
+    fun rirDescription(rir: Int) = when {
+        rir == 0 -> "Nicio repetare în rezervă"
+        rir == 1 -> "O repetare în rezervă"
+        rir >= Rir.MAX -> "${Rir.MAX} sau mai multe repetări în rezervă"
+        else -> "$rir repetări în rezervă"
+    }
+
     private val muscleGroupNames = mapOf(
         "chest" to "Piept",
         "back" to "Spate",
@@ -947,6 +1047,10 @@ object Strings {
         "traps" to "Trapez",
         "triceps" to "Triceps",
     )
+
+    /** Muscles someone may want to bring up, most asked for first. */
+    val trainableMuscles: List<String> = listOf("chest", "lats", "middle_back", "shoulders", "traps", "biceps", "triceps",
+        "forearms", "abdominals", "glutes", "quadriceps", "hamstrings", "calves")
 
     /** Order of the equipment filter: most common in a gym first, "other" last. */
     val equipmentOrder: List<String> = equipmentNames.keys.toList()

@@ -8,6 +8,7 @@ import com.odyssey.fitnessapp.db.Nutrition_goal
 import com.odyssey.fitnessapp.db.Routine_exercise
 import com.odyssey.fitnessapp.db.Session_exercise
 import com.odyssey.fitnessapp.db.User_profile
+import com.odyssey.fitnessapp.db.Training_profile
 import com.odyssey.fitnessapp.db.Workout_set
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.withLock
@@ -47,6 +48,13 @@ class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher, photoDirecto
         workout_setAdapter = Workout_set.Adapter(
             set_numberAdapter = IntColumnAdapter,
             repsAdapter = IntColumnAdapter,
+            rirAdapter = IntColumnAdapter,
+        ),
+        training_profileAdapter = Training_profile.Adapter(
+            days_per_weekAdapter = IntColumnAdapter,
+            session_minutesAdapter = IntColumnAdapter,
+            equipmentAdapter = StringListAdapter,
+            priority_musclesAdapter = StringListAdapter,
         ),
     )
 
@@ -80,6 +88,7 @@ class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher, photoDirecto
             db.routineQueries.deleteAll()
             db.exerciseQueries.deleteAll()
             db.muscleGroupQueries.deleteAll()
+            db.trainingProfileQueries.deleteAll()
             db.localStateQueries.deleteValuesExcept(DeviceSettings.KEYS)
             db.localStateQueries.deleteProfile()
         }

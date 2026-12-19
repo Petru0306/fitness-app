@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import com.odyssey.fitnessapp.ui.onboarding.OnboardingScreen
+import com.odyssey.fitnessapp.ui.setup.SetupGate
 import com.odyssey.fitnessapp.ui.theme.Motion
 import com.odyssey.fitnessapp.ui.theme.OdysseyHelmet
 import kotlinx.coroutines.launch
@@ -92,7 +93,7 @@ private fun Content(container: AppContainer) {
                 container.restTimer.restore()
                 container.sync.requestSync()
             }
-            MainNavigation(container)
+            SetupGate(container, account = state.email) { MainNavigation(container) }
         }
     }
 }

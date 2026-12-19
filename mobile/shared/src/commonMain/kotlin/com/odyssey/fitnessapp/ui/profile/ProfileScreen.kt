@@ -49,6 +49,8 @@ import com.odyssey.fitnessapp.data.health.HealthRepository
 import com.odyssey.fitnessapp.data.remote.ApiException
 import com.odyssey.fitnessapp.data.repository.Profile
 import com.odyssey.fitnessapp.data.repository.ProfileRepository
+import com.odyssey.fitnessapp.data.repository.TrainingProfileRepository
+import com.odyssey.fitnessapp.domain.TrainingProfile
 import com.odyssey.fitnessapp.data.sync.SyncCoordinator
 import com.odyssey.fitnessapp.data.sync.SyncEngine
 import com.odyssey.fitnessapp.data.sync.SyncStatus
@@ -68,8 +70,12 @@ class ProfileViewModel(
     private val auth: AuthRepository,
     private val sync: SyncCoordinator,
     syncEngine: SyncEngine,
+    trainingProfiles: TrainingProfileRepository,
 ) : ViewModel() {
     val profile: StateFlow<Profile?> = profileRepository.observe()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val training: StateFlow<TrainingProfile?> = trainingProfiles.observe()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val pending: StateFlow<Long> = syncEngine.observePendingChanges()
@@ -110,7 +116,13 @@ class ProfileViewModel(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(viewModel: ProfileViewModel, health: HealthRepository, onOpenHealthPrivacy: () -> Unit) {
+fun ProfileScreen(
+    viewModel: ProfileViewModel,
+    health: HealthRepository,
+    onOpenTrainingProfile: () -> Unit,
+    onOpenHealthPrivacy: () -> Unit,
+) {
+    val training by viewModel.training.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val pending by viewModel.pending.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
@@ -128,6 +140,22 @@ fun ProfileScreen(viewModel: ProfileViewModel, health: HealthRepository, onOpenH
                 .padding(start = Space.screen, end = Space.screen, top = Space.xs, bottom = Space.section),
         ) {
             IdentityHeader(profile?.email.orEmpty())
+
+            ProfileSection(Strings.trainingSection) {
+                OdysseyCard(Modifier.fillMaxWidth(), onClick = onOpenTrainingProfile) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(Strings.trainingProfile, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                Strings.trainingProfileSummary(training),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
 
             ProfileSection(Strings.preferences) {
                 OdysseyCard(Modifier.fillMaxWidth()) {

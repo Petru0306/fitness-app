@@ -1,0 +1,34 @@
+import kotlin.Boolean;
+import kotlin.Int;
+import kotlin.String;
+import kotlin.collections.List;
+
+-- The signed-in account's onboarding answers: at most one row, its id is the account's id.
+-- NULL / empty = not answered. Areas to avoid are not here: they never leave the phone (sync_state).
+CREATE TABLE training_profile (
+    id TEXT NOT NULL PRIMARY KEY,
+    focus TEXT,
+    experience TEXT,
+    days_per_week INTEGER AS Int,
+    session_minutes INTEGER AS Int,
+    gym_type TEXT,
+    equipment TEXT AS List<String> NOT NULL DEFAULT '[]',
+    priority_muscles TEXT AS List<String> NOT NULL DEFAULT '[]',
+    guided INTEGER AS Boolean,
+    sex TEXT,
+    birth_date TEXT,
+    height_cm REAL,
+    modified_at INTEGER NOT NULL
+);
+
+selectOne:
+SELECT * FROM training_profile LIMIT 1;
+
+selectById:
+SELECT * FROM training_profile WHERE id = ?;
+
+upsert:
+INSERT OR REPLACE INTO training_profile VALUES ?;
+
+deleteAll:
+DELETE FROM training_profile;

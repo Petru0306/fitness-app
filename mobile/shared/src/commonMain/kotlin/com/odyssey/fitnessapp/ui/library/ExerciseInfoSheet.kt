@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odyssey.fitnessapp.ui.Strings
+import com.odyssey.fitnessapp.ui.components.AreaWarning
 import com.odyssey.fitnessapp.ui.components.ExerciseGuideContent
 import com.odyssey.fitnessapp.ui.components.exerciseOverline
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import com.odyssey.fitnessapp.ui.components.Loading
 @Composable
 fun ExerciseInfoSheet(viewModel: ExerciseDetailViewModel, onDismiss: () -> Unit, onOpenDetails: () -> Unit) {
     val detail by viewModel.detail.collectAsStateWithLifecycle()
+    val strained by viewModel.strainedAreas.collectAsStateWithLifecycle()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
         val d = detail
         if (d == null) {
@@ -57,6 +59,7 @@ fun ExerciseInfoSheet(viewModel: ExerciseDetailViewModel, onDismiss: () -> Unit,
                 if (guide != null) ExerciseGuideContent(d.name, guide)
                 else Text(Strings.noGuide, style = MaterialTheme.typography.bodyMedium)
             }
+            if (strained.isNotEmpty()) item(key = "areas") { AreaWarning(strained) }
             item(key = "recommendation") { RecommendationCard(d.profile) }
             item(key = "details") {
                 OutlinedButton(onClick = onOpenDetails, modifier = Modifier.fillMaxWidth()) { Text(Strings.recordsAndHistory) }

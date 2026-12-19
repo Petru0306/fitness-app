@@ -97,6 +97,8 @@ import com.odyssey.fitnessapp.ui.progress.PhotosViewModel
 import com.odyssey.fitnessapp.ui.progress.ProgressScreen
 import com.odyssey.fitnessapp.ui.progress.ProgressViewModel
 import com.odyssey.fitnessapp.ui.profile.ProfileViewModel
+import com.odyssey.fitnessapp.ui.profile.TrainingProfileScreen
+import com.odyssey.fitnessapp.ui.profile.TrainingProfileViewModel
 import com.odyssey.fitnessapp.ui.routine.RoutineEditorScreen
 import com.odyssey.fitnessapp.ui.routine.RoutineEditorViewModel
 import com.odyssey.fitnessapp.ui.workout.ActiveWorkoutScreen
@@ -248,7 +250,7 @@ fun MainNavigation(container: AppContainer) {
                 GoalPlannerScreen(
                     viewModel = viewModel {
                         GoalPlannerViewModel(container.goalPlan, container.nutrition, container.bodyWeight, container.workouts,
-                            container.profile, container.auth)
+                            container.profile, container.auth, container.trainingProfiles, container.sync)
                     },
                     onBack = { navController.popBackStack() },
                     // The targets are set: back to the day, past the hand-written form.
@@ -339,9 +341,16 @@ fun MainNavigation(container: AppContainer) {
             }
             composable<ProfileTab> {
                 ProfileScreen(
-                    viewModel = viewModel { ProfileViewModel(container.profile, container.auth, container.sync, container.syncEngine) },
+                    viewModel = viewModel { ProfileViewModel(container.profile, container.auth, container.sync, container.syncEngine, container.trainingProfiles) },
                     health = container.health,
+                    onOpenTrainingProfile = { navController.navigate(TrainingProfileRoute) },
                     onOpenHealthPrivacy = { navController.navigate(HealthPrivacyRoute) },
+                )
+            }
+            composable<TrainingProfileRoute> {
+                TrainingProfileScreen(
+                    viewModel = viewModel { TrainingProfileViewModel(container.trainingProfiles, container.profile, container.sync) },
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable<HealthPrivacyRoute> {
@@ -359,7 +368,8 @@ fun MainNavigation(container: AppContainer) {
                     exerciseInfo = { exerciseId, onDismiss ->
                         ExerciseInfoSheet(
                             viewModel = viewModel(key = "exercise-info-$exerciseId") {
-                                ExerciseDetailViewModel(exerciseId, container.exercises, container.workouts, container.profile)
+                                ExerciseDetailViewModel(exerciseId, container.exercises, container.workouts, container.profile,
+                                    container.trainingProfiles)
                             },
                             onDismiss = onDismiss,
                             onOpenDetails = {
@@ -418,7 +428,8 @@ fun MainNavigation(container: AppContainer) {
                 val route = entry.toRoute<ExerciseDetailRoute>()
                 ExerciseDetailScreen(
                     viewModel = viewModel {
-                        ExerciseDetailViewModel(route.exerciseId, container.exercises, container.workouts, container.profile)
+                        ExerciseDetailViewModel(route.exerciseId, container.exercises, container.workouts, container.profile,
+                                    container.trainingProfiles)
                     },
                     onBack = { navController.popBackStack() },
                 )

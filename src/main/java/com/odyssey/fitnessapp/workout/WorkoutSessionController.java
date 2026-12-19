@@ -90,6 +90,6 @@ public class WorkoutSessionController {
 
     private WorkoutSetResponse toResponse(WorkoutSet set, WeightUnit unit) {
         return new WorkoutSetResponse(set.getId(), set.getExercise().getId(), set.getExercise().getName(),
-                set.getSetNumber(), unit.fromKg(set.getWeight()), unit.toDbValue(), set.getReps(), set.isWarmup());
+                set.getSetNumber(), unit.fromKg(set.getWeight()), unit.toDbValue(), set.getReps(), set.isWarmup(), set.getRir());
     }
 }

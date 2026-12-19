@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -100,6 +101,8 @@ import com.odyssey.fitnessapp.ui.components.FieldCaption
 import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import com.odyssey.fitnessapp.ui.components.PrefetchImages
+import com.odyssey.fitnessapp.ui.components.RirBubble
+import com.odyssey.fitnessapp.ui.components.RirPicker
 import com.odyssey.fitnessapp.ui.components.SecondaryButton
 import com.odyssey.fitnessapp.ui.components.UndoSnackbar
 import com.odyssey.fitnessapp.ui.components.clock
@@ -177,6 +180,10 @@ fun ActiveWorkoutScreen(
     // it still needs sets; otherwise the first exercise that does (none once the plan is done —
     // then "Termină" is the action that matters).
     var workingOn by rememberSaveable { mutableStateOf<String?>(null) }
+    // The exercise whose reps are being typed: the RIR row sits on the keyboard meanwhile.
+    var typingRepsOf by remember { mutableStateOf<String?>(null) }
+    // Where the last set went in: that card asks how hard it was, if it wasn't said.
+    var lastLoggedOn by rememberSaveable { mutableStateOf<String?>(null) }
     val current = workout.exercises.firstOrNull { it.exerciseId == workingOn && it.needsSets() }?.exerciseId
         ?: workout.exercises.firstOrNull { it.needsSets() }?.exerciseId
 
@@ -212,7 +219,11 @@ fun ActiveWorkoutScreen(
             )
         },
         bottomBar = {
-            timer?.let {
+            val typing = workout.exercises.firstOrNull { it.exerciseId == typingRepsOf }
+            val typed = typing?.let { inputs[it.exerciseId] ?: viewModel.defaultInput(it) }
+            if (typing != null && typed != null && !typed.warmup) {
+                RirBar(typed.rir) { rir -> viewModel.onInputChange(typing.exerciseId, typed.copy(rir = rir)) }
+            } else timer?.let {
                 RestTimerBar(
                     state = it,
                     showPermissionHint = !viewModel.canAlertOnTime,
@@ -228,7 +239,8 @@ fun ActiveWorkoutScreen(
         LazyColumn(
             contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
             verticalArrangement = Arrangement.spacedBy(Space.sm),
-            modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
+            // The bottom bar may already stand on the keyboard: only the rest of its height is added.
+            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
         ) {
             if (workout.exercises.isEmpty()) {
                 item {
@@ -251,9 +263,16 @@ fun ActiveWorkoutScreen(
                     input = inputs[exercise.exerciseId] ?: viewModel.defaultInput(exercise),
                     current = exercise.exerciseId == current,
                     onEngage = { workingOn = exercise.exerciseId },
+                    askRir = exercise.exerciseId == lastLoggedOn,
+                    onRate = viewModel::rateSet,
+                    onTypingReps = { typing ->
+                        if (typing) typingRepsOf = exercise.exerciseId
+                        else if (typingRepsOf == exercise.exerciseId) typingRepsOf = null
+                    },
                     onInputChange = { viewModel.onInputChange(exercise.exerciseId, it) },
                     onLog = { warmup ->
                         workingOn = nextAfterLogging(workout, exercise, warmup)
+                        lastLoggedOn = exercise.exerciseId
                         viewModel.logSet(workout, exercise)
                     },
                     onSetClick = { editing = it },
@@ -403,6 +422,10 @@ private fun ExerciseCard(
     current: Boolean,
     /** The user started working on this card (focused one of its fields). */
     onEngage: () -> Unit,
+    /** Ask under the sets how hard the last one was, while it has no answer. */
+    askRir: Boolean,
+    onRate: (LoggedSet, Int?) -> Unit,
+    onTypingReps: (Boolean) -> Unit,
     onInputChange: (SetInput) -> Unit,
     onLog: (warmup: Boolean) -> Unit,
     onSetClick: (LoggedSet) -> Unit,
@@ -457,6 +480,12 @@ private fun ExerciseCard(
                     exercise.sets.forEach { set ->
                         SetRow(set, unit, record = set.id == recordSetId, onClick = { onSetClick(set) })
                     }
+                    // Most sets are logged with the prefilled values, without the keyboard (and its RIR
+                    // row) ever opening: one tap here answers. Optional — the next set moves on.
+                    exercise.sets.last().takeIf { askRir && !it.warmup && it.rir == null }?.let { last ->
+                        FieldCaption(Strings.rirQuestion, Modifier.padding(top = Space.xs))
+                        RirPicker(selected = null, onSelect = { onRate(last, it) })
+                    }
                 }
 
                 // Captions always above, never inside: an empty field and a filled one look the same,
@@ -490,16 +519,24 @@ private fun ExerciseCard(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f).semantics { contentDescription = Strings.weightField(unit.label) },
                     )
-                    OutlinedTextField(
-                        value = input.reps,
-                        onValueChange = { text -> onInputChange(input.copy(reps = text.filter(Char::isDigit).take(4))) },
-                        singleLine = true,
-                        isError = input.error == Strings.repsInvalid,
-                        textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-                        modifier = Modifier.weight(1f).semantics { contentDescription = Strings.repsField },
-                    )
+                    Box(Modifier.weight(1f)) {
+                        OutlinedTextField(
+                            value = input.reps,
+                            onValueChange = { text -> onInputChange(input.copy(reps = text.filter(Char::isDigit).take(4))) },
+                            singleLine = true,
+                            isError = input.error == Strings.repsInvalid,
+                            textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+                            modifier = Modifier.fillMaxWidth()
+                                .onFocusChanged { onTypingReps(it.isFocused) }
+                                .semantics { contentDescription = Strings.repsField },
+                        )
+                        // The chosen RIR sits on the field, at its end.
+                        input.rir?.takeUnless { input.warmup }?.let {
+                            RirBubble(it, Modifier.align(Alignment.CenterEnd).padding(end = Space.xs))
+                        }
+                    }
                     WarmupToggle(
                         checked = input.warmup,
                         onToggle = {
@@ -703,6 +740,22 @@ private fun SetRow(set: LoggedSet, unit: WeightUnit, record: Boolean, onClick: (
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        set.rir?.let {
+            Spacer(Modifier.width(Space.xs))
+            RirBubble(it)
+        }
+    }
+}
+
+/** The row of RIR bubbles standing on the keyboard while the reps are typed; it replaces the rest timer meanwhile. */
+@Composable
+private fun RirBar(selected: Int?, onSelect: (Int?) -> Unit) {
+    Surface(color = Palette.Hull) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+            HorizontalDivider(color = Odyssey.hairline)
+            FieldCaption(Strings.rirQuestion, Modifier.padding(start = Space.md, end = Space.md, top = Space.xs))
+            RirPicker(selected, onSelect, Modifier.padding(horizontal = Space.xs))
+        }
     }
 }
 
@@ -810,7 +863,7 @@ private fun EditSetDialog(
     onDismiss: () -> Unit,
 ) {
     var input by remember(set.id) {
-        mutableStateOf(SetInput(unit.format(set.weightMilli, withUnit = false), set.reps.toString(), set.warmup))
+        mutableStateOf(SetInput(unit.format(set.weightMilli, withUnit = false), set.reps.toString(), set.warmup, rir = set.rir))
     }
     val scope = rememberCoroutineScope()
     AlertDialog(
@@ -859,6 +912,12 @@ private fun EditSetDialog(
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (input.warmup) Odyssey.warning else MaterialTheme.colorScheme.onSurface,
                     )
+                }
+                if (!input.warmup) {
+                    Column {
+                        FieldCaption(Strings.rirQuestion)
+                        RirPicker(input.rir, { input = input.copy(rir = it) })
+                    }
                 }
                 input.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }

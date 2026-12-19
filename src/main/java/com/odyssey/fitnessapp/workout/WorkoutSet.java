@@ -49,11 +49,14 @@ public class WorkoutSet {
     @Column(name = "is_warmup", nullable = false)
     private boolean warmup;
 
+    /** Reps in reserve as felt by the user, 0-6 (6 = six or more); null when not given. */
+    private Integer rir;
+
     protected WorkoutSet() {
     }
 
     WorkoutSet(UUID id, WorkoutSession session, Exercise exercise, int setNumber, BigDecimal weight, int reps,
-               boolean warmup) {
+               boolean warmup, Integer rir) {
         this.id = id;
         this.session = session;
         this.exercise = exercise;
@@ -61,6 +64,7 @@ public class WorkoutSet {
         this.weight = weight;
         this.reps = reps;
         this.warmup = warmup;
+        this.rir = rir;
     }
 
     public UUID getId() {
@@ -73,6 +77,7 @@ public class WorkoutSet {
         this.weight = spec.weightKg();
         this.reps = spec.reps();
         this.warmup = spec.warmup();
+        this.rir = spec.rir();
     }
 
     public WorkoutSession getSession() {
@@ -113,6 +118,10 @@ public class WorkoutSet {
 
     public void setWarmup(boolean warmup) {
         this.warmup = warmup;
+    }
+
+    public Integer getRir() {
+        return rir;
     }
 
     @Override

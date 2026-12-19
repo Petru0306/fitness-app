@@ -22,6 +22,9 @@ import com.odyssey.fitnessapp.data.remote.SyncPushRequestDto
 import com.odyssey.fitnessapp.data.remote.SyncPushResponseDto
 import com.odyssey.fitnessapp.data.remote.SyncSessionDto
 import com.odyssey.fitnessapp.data.remote.SyncSetDto
+import com.odyssey.fitnessapp.data.remote.SyncTrainingProfileDto
+import com.odyssey.fitnessapp.data.repository.TrainingProfileRepository
+import com.odyssey.fitnessapp.domain.TrainingFocus
 import com.odyssey.fitnessapp.data.remote.UserDto
 import com.odyssey.fitnessapp.data.local.ImageProcessor
 import com.odyssey.fitnessapp.data.remote.SyncMeasurementDto
@@ -360,7 +363,7 @@ class SyncEngineTest {
         val (database, engine) = fixture()
         val session = SyncSessionDto(
             id = "s-1", routineId = null, startedAt = t0, endedAt = null, modifiedAt = t0,
-            sets = listOf(SyncSetDto("set-1", "ex-bench", 1, 102.058, 5, false)),
+            sets = listOf(SyncSetDto("set-1", "ex-bench", 1, 102.058, 5, false, rir = 2)),
         )
         nextPull = pullResponse(exercises = listOf(predefined("ex-bench", "Bench Press")), sessions = listOf(session))
         engine.sync()
@@ -370,6 +373,34 @@ class SyncEngineTest {
         engine.sync()
 
         assertEquals(102.058, pushes.last().sessions.single().sets.single().weightKg)
+        assertEquals(2, pushes.last().sessions.single().sets.single().rir)
+    }
+
+    @Test
+    fun theTrainingProfileIsPushedAndAnOlderPulledCopyDoesNotUndoANewerEdit() = runTest {
+        val (database, engine) = fixture()
+        val repo = TrainingProfileRepository(database, object : Clock { override fun now() = t0.plusSeconds(60) })
+        nextPull = pullResponse().copy(trainingProfile = SyncTrainingProfileDto(
+            "u-1", focus = "STRENGTH", daysPerWeek = 4, equipment = listOf("barbell"), birthDate = "1995-04-12", heightCm = 181.5, modifiedAt = t0))
+        engine.sync()
+        val pulled = repo.current()!!
+        assertEquals(TrainingFocus.STRENGTH, pulled.focus)
+        assertEquals(LocalDate(1995, 4, 12), pulled.birthDate)
+        assertEquals(0, engine.pendingChanges())
+
+        // The server still answers with the old copy while the push is not applied yet.
+        repo.update { it.copy(daysPerWeek = 3) }
+        onPush = { SyncPushResponseDto(emptyList()) }
+        engine.sync()
+        assertEquals(3, repo.current()?.daysPerWeek)
+        assertEquals(1, engine.pendingChanges())
+
+        onPush = { appliedAll(it) }
+        engine.sync()
+        val pushed = pushes.last().trainingProfiles.single()
+        assertEquals(SyncTrainingProfileDto("u-1", focus = "STRENGTH", daysPerWeek = 3, equipment = listOf("barbell"),
+            birthDate = "1995-04-12", heightCm = 181.5, modifiedAt = t0.plusSeconds(60)), pushed)
+        assertEquals(0, engine.pendingChanges())
     }
 
     @Test
@@ -449,6 +480,7 @@ class SyncEngineTest {
             request.measurementTypes.map { SyncItemResultDto("measurement_type", it.id, "APPLIED") } +
             request.measurements.map { SyncItemResultDto("measurement", it.id, "APPLIED") } +
             request.photos.map { SyncItemResultDto("photo", it.id, "APPLIED") } +
+            request.trainingProfiles.map { SyncItemResultDto("training_profile", it.id, "APPLIED") } +
             request.deletions.map { SyncItemResultDto(it.entityType, it.id, "APPLIED") }
     )
 

@@ -63,7 +63,8 @@ public class WorkoutSessionService {
 
         // The client sends weight in the user's unit; storage is always kg.
         BigDecimal weightKg = user.getWeightUnitPref().toKg(request.weight());
-        WorkoutSet set = session.addSet(exercise, request.setNumber(), weightKg, request.reps(), request.warmup());
+        WorkoutSet set = session.addSet(exercise, request.setNumber(), weightKg, request.reps(), request.warmup(),
+                request.rir());
         // session is already managed (fetched above), so saveAndFlush() here would call
         // merge() under the hood, which returns a detached COPY rather than attaching this
         // exact `set` instance - flush() alone lets the normal cascade=ALL persist happen

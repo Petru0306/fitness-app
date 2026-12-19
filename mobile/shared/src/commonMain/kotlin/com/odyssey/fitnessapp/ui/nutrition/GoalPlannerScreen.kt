@@ -10,8 +10,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -33,7 +30,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -51,7 +47,9 @@ import com.odyssey.fitnessapp.data.repository.GoalPlanOutcome
 import com.odyssey.fitnessapp.data.repository.GoalPlanRepository
 import com.odyssey.fitnessapp.data.repository.NutritionRepository
 import com.odyssey.fitnessapp.data.repository.ProfileRepository
+import com.odyssey.fitnessapp.data.repository.TrainingProfileRepository
 import com.odyssey.fitnessapp.data.repository.WorkoutRepository
+import com.odyssey.fitnessapp.data.sync.SyncCoordinator
 import com.odyssey.fitnessapp.domain.BodyGoal
 import com.odyssey.fitnessapp.domain.CarbPreference
 import com.odyssey.fitnessapp.domain.GoalAnswers
@@ -60,28 +58,28 @@ import com.odyssey.fitnessapp.domain.GoalStep
 import com.odyssey.fitnessapp.domain.Occupation
 import com.odyssey.fitnessapp.domain.Pace
 import com.odyssey.fitnessapp.domain.Sex
+import com.odyssey.fitnessapp.domain.TrainingProfileRules
 import com.odyssey.fitnessapp.domain.WeightUnit
 import com.odyssey.fitnessapp.domain.formatHundredths
 import com.odyssey.fitnessapp.domain.parseHundredths
 import com.odyssey.fitnessapp.ui.Strings
-import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.BackButton
+import com.odyssey.fitnessapp.ui.components.BirthDateField
+import com.odyssey.fitnessapp.ui.components.ChoiceCard
+import com.odyssey.fitnessapp.ui.components.ChoiceChips
+import com.odyssey.fitnessapp.ui.components.Note
+import com.odyssey.fitnessapp.ui.components.NumberField
+import com.odyssey.fitnessapp.ui.components.Question
 import com.odyssey.fitnessapp.ui.components.FieldCaption
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
-import com.odyssey.fitnessapp.ui.components.OdysseyFilterChip
 import com.odyssey.fitnessapp.ui.theme.TabularNumbers
-import androidx.compose.material3.Icon
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.odyssey.fitnessapp.ui.components.SectionLabel
 import com.odyssey.fitnessapp.ui.components.PrimaryButton
 import com.odyssey.fitnessapp.ui.components.SecondaryButton
 import com.odyssey.fitnessapp.ui.components.SectionHeader
 import com.odyssey.fitnessapp.ui.components.StatTile
-import com.odyssey.fitnessapp.ui.components.rememberHaptics
 import com.odyssey.fitnessapp.ui.theme.Motion
 import com.odyssey.fitnessapp.ui.theme.Palette
 import com.odyssey.fitnessapp.ui.theme.Space
@@ -91,12 +89,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.time.Clock
 
 /** Typed text of the number fields, kept apart from the parsed answers so half-typed values survive. */
-data class PlannerFields(val age: String = "", val height: String = "", val weight: String = "", val target: String = "")
+data class PlannerFields(val birth: String = "", val height: String = "", val weight: String = "", val target: String = "")
 
 data class PlannerState(
     val loaded: Boolean = false,
@@ -111,8 +110,10 @@ data class PlannerState(
     val plan: GoalPlanDto? = null,
     val applying: Boolean = false,
     val error: String? = null,
+    /** Right after the setup questions: how much they train was just answered. */
+    val onboarding: Boolean = false,
 ) {
-    val steps: List<GoalStep> get() = GoalQuestionnaireRules.steps(answers)
+    val steps: List<GoalStep> get() = GoalQuestionnaireRules.steps(answers, trainingKnown = onboarding)
     val currentStep: GoalStep get() = steps[step.coerceIn(0, steps.lastIndex)]
     val canContinue: Boolean get() = GoalQuestionnaireRules.canContinue(currentStep, answers)
     val isLastStep: Boolean get() = step >= steps.lastIndex
@@ -125,8 +126,11 @@ class GoalPlannerViewModel(
     private val workouts: WorkoutRepository,
     private val profile: ProfileRepository,
     private val auth: AuthRepository,
+    private val trainingProfiles: TrainingProfileRepository,
+    private val sync: SyncCoordinator,
+    private val onboarding: Boolean = false,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(PlannerState())
+    private val _state = MutableStateFlow(PlannerState(onboarding = onboarding))
     val state: StateFlow<PlannerState> = _state.asStateFlow()
 
     init {
@@ -134,16 +138,18 @@ class GoalPlannerViewModel(
             val unit = profile.observeWeightUnit().first()
             val latest = bodyWeight.observeDaily().first().maxByOrNull { it.day }
             val history = workouts.observeHistory().first().map { it.startedAt to it.endedAt }
-            val training = GoalQuestionnaireRules.trainingFromHistory(history, Clock.System.now())
-            val answers = GoalQuestionnaireRules.prefill(goalPlan.savedAnswers(), latest?.let { it.weightMilli / 1000.0 }, training)
+            // Just asked in the setup: the answer given there counts, not the (hidden) history.
+            val training = if (onboarding) null else GoalQuestionnaireRules.trainingFromHistory(history, Clock.System.now())
+            val answers = GoalQuestionnaireRules.prefill(goalPlan.savedAnswers(), latest?.let { it.weightMilli / 1000.0 }, training,
+                trainingProfiles.current(), trainingProfiles.today())
             _state.update {
                 it.copy(
                     loaded = true,
                     answers = answers,
                     unit = unit,
                     fields = PlannerFields(
-                        age = answers.age?.toString() ?: "",
-                        height = answers.heightCm?.let { cm -> heightText(cm, unit) } ?: "",
+                        birth = answers.birthDate?.let { TrainingProfileRules.birthDateDigits(LocalDate.parse(it)) } ?: "",
+                        height = answers.heightCm?.let { cm -> HeightInput.text(cm, unit) } ?: "",
                         weight = answers.weightKg?.let { kg -> weightText(kg, unit) } ?: "",
                     ),
                     weightFromLog = latest != null,
@@ -163,16 +169,18 @@ class GoalPlannerViewModel(
 
     fun answer(change: (GoalAnswers) -> GoalAnswers) = _state.update { it.copy(answers = change(it.answers), error = null) }
 
-    fun editAge(text: String) = _state.update {
-        val clean = text.filter(Char::isDigit).take(3)
-        it.copy(fields = it.fields.copy(age = clean), answers = it.answers.copy(age = clean.toIntOrNull()))
+    fun editBirthDate(digits: String) = _state.update {
+        val today = trainingProfiles.today()
+        val date = TrainingProfileRules.parseBirthDate(digits, today)
+        it.copy(
+            fields = it.fields.copy(birth = digits),
+            answers = it.answers.copy(birthDate = date?.toString(), age = date?.let { d -> TrainingProfileRules.ageOn(d, today) }),
+        )
     }
 
     fun editHeight(text: String) = _state.update {
-        val clean = decimalInput(text)
-        val value = clean.replace(',', '.').toDoubleOrNull()
-        val cm = value?.let { v -> if (it.unit == WeightUnit.LBS) round1(v * CM_PER_INCH) else round1(v) }
-        it.copy(fields = it.fields.copy(height = clean), answers = it.answers.copy(heightCm = cm))
+        val clean = HeightInput.clean(text)
+        it.copy(fields = it.fields.copy(height = clean), answers = it.answers.copy(heightCm = HeightInput.parseCm(clean, it.unit)))
     }
 
     fun editWeight(text: String) = _state.update {
@@ -196,6 +204,7 @@ class GoalPlannerViewModel(
         viewModelScope.launch {
             try {
                 goalPlan.saveAnswers(current.answers)
+                keepBodyData(current)
                 when (val outcome = goalPlan.plan(current.answers)) {
                     is GoalPlanOutcome.Planned -> _state.update {
                         it.copy(plan = outcome.plan, coach = it.coach?.copy(remainingToday = outcome.plan.coachRemainingToday))
@@ -209,6 +218,21 @@ class GoalPlannerViewModel(
                 _state.update { it.copy(planning = false) }
             }
         }
+    }
+
+    /**
+     * What was told here belongs to the profile too, and a first weight to the weight log: it would
+     * otherwise be asked again. An existing log is left alone — it has its own screen.
+     */
+    private suspend fun keepBodyData(state: PlannerState) {
+        val a = state.answers
+        trainingProfiles.update {
+            it.copy(sex = a.sex, birthDate = a.birthDate?.let(LocalDate::parse), heightCm = a.heightCm)
+        }
+        val grams = a.weightKg?.let { (it * 1000).roundToLong() }
+        // Corrected and calculated again: the same day's entry follows.
+        if (!state.weightFromLog && grams != null && bodyWeight.isValid(grams)) bodyWeight.log(trainingProfiles.today(), grams)
+        sync.requestSync()
     }
 
     /** False when there is no earlier step: the screen closes. */
@@ -240,20 +264,29 @@ class GoalPlannerViewModel(
     }
 
     private companion object {
-        const val CM_PER_INCH = 2.54
-
         fun decimalInput(text: String): String = text.filter { it.isDigit() || it == '.' || it == ',' }.take(6)
-
-        fun round1(value: Double) = (value * 10).roundToLong() / 10.0
 
         fun parseWeight(text: String, unit: WeightUnit): Double? =
             parseHundredths(text)?.takeIf { it > 0 }?.let { unit.toMilli(it) / 1000.0 }
 
         fun weightText(kg: Double, unit: WeightUnit): String = formatHundredths(unit.fromMilli((kg * 1000).roundToLong()))
+    }
+}
 
-        fun heightText(cm: Double, unit: WeightUnit): String =
-            if (unit == WeightUnit.LBS) formatHundredths((cm / CM_PER_INCH * 10).roundToLong() * 10)
-            else formatHundredths((cm * 10).roundToLong() * 10)
+/** A height typed in the user's unit (cm, or inches with lbs) and kept in cm, one decimal. */
+object HeightInput {
+    private const val CM_PER_INCH = 2.54
+
+    fun clean(text: String): String = text.filter { it.isDigit() || it == '.' || it == ',' }.take(6)
+
+    fun parseCm(text: String, unit: WeightUnit): Double? = text.replace(',', '.').toDoubleOrNull()?.let { value ->
+        val cm = if (unit == WeightUnit.LBS) value * CM_PER_INCH else value
+        (cm * 10).roundToLong() / 10.0
+    }
+
+    fun text(cm: Double, unit: WeightUnit): String {
+        val value = if (unit == WeightUnit.LBS) cm / CM_PER_INCH else cm
+        return formatHundredths((value * 10).roundToLong() * 10)
     }
 }
 
@@ -387,18 +420,18 @@ private fun ColumnScope.StepContent(step: GoalStep, state: PlannerState, vm: Goa
             Question(Strings.qBody)
             Column {
                 FieldCaption(Strings.sexCaption, Modifier.padding(bottom = Space.xxs))
-                Chips(listOf(Sex.MALE to Strings.sexMale, Sex.FEMALE to Strings.sexFemale), a.sex) { sex -> vm.answer { it.copy(sex = sex) } }
+                ChoiceChips(listOf(Sex.MALE to Strings.sexMale, Sex.FEMALE to Strings.sexFemale), a.sex) { sex -> vm.answer { it.copy(sex = sex) } }
             }
-            PlannerNumberField(Strings.ageYears, state.fields.age, vm::editAge, decimal = false)
+            BirthDateField(state.fields.birth, vm::editBirthDate, invalid = state.fields.birth.length == 8 && a.birthDate == null)
             // Height and weight side by side: short numbers, one line of reading, same width each.
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                PlannerNumberField(
+                NumberField(
                     if (state.unit == WeightUnit.LBS) Strings.heightIn else Strings.heightCm,
                     state.fields.height, vm::editHeight, Modifier.weight(1f),
                 )
-                PlannerNumberField(Strings.weightIn(state.unit.label), state.fields.weight, vm::editWeight, Modifier.weight(1f))
+                NumberField(Strings.weightIn(state.unit.label), state.fields.weight, vm::editWeight, Modifier.weight(1f))
             }
-            if (state.weightFromLog) Note(Strings.weightFromLog)
+            Note(if (state.weightFromLog) Strings.weightFromLog else Strings.weightWillBeLogged)
             Note(Strings.bodyNote)
         }
         GoalStep.BODY_FAT -> {
@@ -407,7 +440,7 @@ private fun ColumnScope.StepContent(step: GoalStep, state: PlannerState, vm: Goa
             val choices = GoalQuestionnaireRules.bodyFatChoices(a.sex)
             val options = listOf<Pair<Double?, String>>(null to Strings.dontKnow) +
                 choices.mapIndexed { i, v -> v to Strings.bodyFatChoice(v.roundToInt(), i == choices.lastIndex) }
-            Chips(options, a.bodyFatPercent.takeIf { it in choices }) { v -> vm.answer { it.copy(bodyFatPercent = v) } }
+            ChoiceChips(options, a.bodyFatPercent.takeIf { it in choices }) { v -> vm.answer { it.copy(bodyFatPercent = v) } }
         }
         GoalStep.ACTIVITY -> {
             Question(Strings.qActivity)
@@ -424,11 +457,11 @@ private fun ColumnScope.StepContent(step: GoalStep, state: PlannerState, vm: Goa
             // Each question's caption sits right above its chips (the caption of a value, not a section).
             Column {
                 FieldCaption(Strings.sessionsPerWeek, Modifier.padding(bottom = Space.xxs))
-                Chips((0..7).map { it to it.toString() }, a.sessionsPerWeek) { n -> vm.answer { it.copy(sessionsPerWeek = n) } }
+                ChoiceChips((0..7).map { it to it.toString() }, a.sessionsPerWeek) { n -> vm.answer { it.copy(sessionsPerWeek = n) } }
             }
             Column(Modifier.padding(top = Space.xs)) {
                 FieldCaption(Strings.minutesPerSession, Modifier.padding(bottom = Space.xxs))
-                Chips(GoalQuestionnaireRules.MINUTE_CHOICES.map { it to it.toString() }, a.minutesPerSession) { m ->
+                ChoiceChips(GoalQuestionnaireRules.MINUTE_CHOICES.map { it to it.toString() }, a.minutesPerSession) { m ->
                     vm.answer { it.copy(minutesPerSession = m) }
                 }
             }
@@ -449,7 +482,7 @@ private fun ColumnScope.StepContent(step: GoalStep, state: PlannerState, vm: Goa
                     }
                     ChoiceCard(title, hint, selected = a.pace == pace) { vm.answer { it.copy(pace = pace) } }
                 }
-            PlannerNumberField(Strings.targetWeight(state.unit.label), state.fields.target, vm::editTarget)
+            NumberField(Strings.targetWeight(state.unit.label), state.fields.target, vm::editTarget)
         }
         GoalStep.EATING -> {
             Question(Strings.qEating)
@@ -463,85 +496,6 @@ private fun ColumnScope.StepContent(step: GoalStep, state: PlannerState, vm: Goa
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun Question(text: String) {
-    Text(text, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
-}
-
-@Composable
-private fun Note(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-/**
- * One answer of a single-choice question: bronze fill, edge and title when chosen, with a check at
- * the end so the choice doesn't rest on colour alone; announced as a selected radio button.
- */
-@Composable
-private fun ChoiceCard(title: String, hint: String, selected: Boolean, onClick: () -> Unit) {
-    val haptics = rememberHaptics()
-    OdysseyCard(
-        onClick = { haptics.tick(); onClick() },
-        hero = selected,
-        color = if (selected) Palette.BronzeShadow else Palette.Plank,
-        modifier = Modifier.fillMaxWidth().semantics {
-            this.selected = selected
-            role = Role.RadioButton
-        },
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                )
-                Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (selected) {
-                Icon(
-                    AppIcons.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = Space.sm),
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun <T> Chips(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        options.forEach { (value, label) ->
-            OdysseyFilterChip(selected = value == selected, onClick = { onSelect(value) }, label = label)
-        }
-    }
-}
-
-/** A number with its caption above (unit in the caption), as in every form of the app. */
-@Composable
-private fun PlannerNumberField(
-    label: String,
-    value: String,
-    onChange: (String) -> Unit,
-    modifier: Modifier = Modifier.fillMaxWidth(),
-    decimal: Boolean = true,
-) {
-    Column(modifier) {
-        FieldCaption(label, Modifier.padding(bottom = Space.xxs))
-        OutlinedTextField(
-            value = value,
-            onValueChange = onChange,
-            textStyle = MaterialTheme.typography.bodyLarge.merge(TabularNumbers),
-            keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
-        )
     }
 }
 

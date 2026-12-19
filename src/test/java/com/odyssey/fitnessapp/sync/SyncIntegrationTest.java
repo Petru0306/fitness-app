@@ -13,6 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -109,6 +110,70 @@ class SyncIntegrationTest {
                 .isEqualTo(Status.APPLIED);
         assertThat(count("SELECT count(*) FROM workout_sets WHERE session_id = ?", sessionId)).isEqualTo(1);
         assertThat(maxWeightKg()).isEqualByComparingTo("90");
+    }
+
+    @Test
+    void repsInReserveRoundTripAndAnImpossibleValueIsRejected() {
+        UUID sessionId = UUID.randomUUID();
+        UUID rated = UUID.randomUUID();
+        UUID unrated = UUID.randomUUID();
+        assertThat(push(session(sessionId, null, t0, new SyncSet(rated, bench, 1, new BigDecimal("100"), 5, false, 2),
+                new SyncSet(unrated, bench, 2, new BigDecimal("100"), 5, false)))).isEqualTo(Status.APPLIED);
+        assertThat(syncService.pull(user.getId(), null).sessions().getFirst().sets())
+                .extracting(SyncSet::rir).containsExactly(2, null);
+
+        // Rating it later edits the stored set in place.
+        assertThat(push(session(sessionId, null, t0.plusMinutes(1),
+                new SyncSet(rated, bench, 1, new BigDecimal("100"), 5, false, 0)))).isEqualTo(Status.APPLIED);
+        assertThat(syncService.pull(user.getId(), null).sessions().getFirst().sets())
+                .extracting(SyncSet::rir).containsExactly(0);
+
+        assertThat(push(session(sessionId, null, t0.plusMinutes(2),
+                new SyncSet(rated, bench, 1, new BigDecimal("100"), 5, false, 7)))).isEqualTo(Status.REJECTED);
+    }
+
+    @Test
+    void theTrainingProfileIsOnePerAccountAndLastWriteWins() {
+        assertThat(syncService.pull(user.getId(), null).trainingProfile()).isNull();
+
+        assertThat(pushProfile(user, profile(user.getId(), "STRENGTH", 4, t0))).isEqualTo(Status.APPLIED);
+        assertThat(pushProfile(user, profile(user.getId(), "STRENGTH", 4, t0))).isEqualTo(Status.APPLIED);
+        assertThat(pushProfile(user, profile(user.getId(), "GENERAL", 2, t0.minusMinutes(5)))).isEqualTo(Status.STALE);
+
+        SyncTrainingProfile stored = syncService.pull(user.getId(), OffsetDateTime.now()).trainingProfile();
+        assertThat(stored.focus()).isEqualTo("STRENGTH");
+        assertThat(stored.daysPerWeek()).isEqualTo(4);
+        assertThat(stored.equipment()).containsExactly("barbell", "dumbbell");
+        assertThat(stored.priorityMuscles()).isEmpty();
+        assertThat(stored.birthDate()).isEqualTo(LocalDate.of(1995, 4, 12));
+        assertThat(stored.heightCm()).isEqualByComparingTo("181.5");
+        assertThat(stored.modifiedAt()).isEqualTo(t0);
+    }
+
+    @Test
+    void anotherAccountsProfileAndInvalidAnswersAreRejected() {
+        User bob = newUser();
+        pushProfile(user, profile(user.getId(), "STRENGTH", 4, t0));
+
+        assertThat(pushProfile(bob, profile(user.getId(), "GENERAL", 2, t0.plusMinutes(5)))).isEqualTo(Status.REJECTED);
+        assertThat(pushProfile(user, profile(user.getId(), "ASTRONAUT", 4, t0.plusMinutes(5)))).isEqualTo(Status.REJECTED);
+        assertThat(pushProfile(user, profile(user.getId(), "GENERAL", 8, t0.plusMinutes(5)))).isEqualTo(Status.REJECTED);
+        assertThat(syncService.push(user, new SyncPushRequest(null, null, null,
+                List.of(new SyncDeletion("training_profile", user.getId(), t0.plusMinutes(5))))).results().getFirst().status())
+                .isEqualTo(Status.REJECTED);
+
+        assertThat(syncService.pull(user.getId(), null).trainingProfile().focus()).isEqualTo("STRENGTH");
+        assertThat(syncService.pull(bob.getId(), null).trainingProfile()).isNull();
+    }
+
+    private Status pushProfile(User owner, SyncTrainingProfile profile) {
+        return syncService.push(owner, new SyncPushRequest(null, null, null, null, null, null, null, null, null, null,
+                List.of(profile))).results().getFirst().status();
+    }
+
+    private static SyncTrainingProfile profile(UUID id, String focus, int days, OffsetDateTime modifiedAt) {
+        return new SyncTrainingProfile(id, focus, "INTERMEDIATE", days, 60, "COMMERCIAL", List.of("barbell", "dumbbell"),
+                null, true, "MALE", LocalDate.of(1995, 4, 12), new BigDecimal("181.5"), modifiedAt);
     }
 
     @Test
