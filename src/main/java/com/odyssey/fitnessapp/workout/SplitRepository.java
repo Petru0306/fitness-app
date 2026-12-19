@@ -8,5 +8,7 @@ import java.util.UUID;
 
 public interface SplitRepository extends JpaRepository<Split, UUID> {
 
+    List<Split> findAllByUserId(UUID userId);
+
     List<Split> findAllByUserIdAndUpdatedAtAfter(UUID userId, OffsetDateTime since);
 }

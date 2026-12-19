@@ -134,6 +134,7 @@ fun ProfileScreen(
     health: HealthRepository,
     onOpenTrainingProfile: () -> Unit,
     onOpenHealthPrivacy: () -> Unit,
+    onOpenConnections: () -> Unit,
 ) {
     val training by viewModel.training.collectAsStateWithLifecycle()
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
@@ -242,6 +243,22 @@ fun ProfileScreen(
 
             // Its own section header: the whole group disappears on phones without a health store.
             HealthCard(health, onOpenHealthPrivacy)
+
+            ProfileSection(Strings.aiSection) {
+                OdysseyCard(Modifier.fillMaxWidth(), onClick = onOpenConnections) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(Strings.connectedApps, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                Strings.connectedAppsHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
 
             ProfileSection(Strings.account) {
                 // A deliberate, separate row in the danger colour, last on the page.

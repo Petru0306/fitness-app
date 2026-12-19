@@ -7,17 +7,11 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.time.Duration;
-import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -26,25 +20,22 @@ public class AuthController {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-    private final AuthenticationManager authenticationManager;
+    private final PasswordSignIn passwordSignIn;
     private final RefreshTokenService refreshTokens;
     private final RegistrationPolicy registrationPolicy;
-    private final LoginThrottle loginThrottle;
 
     public AuthController(UserRepository userRepository,
                            PasswordEncoder passwordEncoder,
                            JwtService jwtService,
-                           AuthenticationManager authenticationManager,
+                           PasswordSignIn passwordSignIn,
                            RefreshTokenService refreshTokens,
-                           RegistrationPolicy registrationPolicy,
-                           LoginThrottle loginThrottle) {
+                           RegistrationPolicy registrationPolicy) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
-        this.authenticationManager = authenticationManager;
+        this.passwordSignIn = passwordSignIn;
         this.refreshTokens = refreshTokens;
         this.registrationPolicy = registrationPolicy;
-        this.loginThrottle = loginThrottle;
     }
 
     /** 403 when the email isn't allowed to sign up (checked first: says nothing about existing accounts). */
@@ -70,26 +61,13 @@ public class AuthController {
      */
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        // Behind the proxy, the client's address comes from X-Forwarded-For
-        // (server.forward-headers-strategy=native, the proxy being on localhost).
-        String client = http.getRemoteAddr();
-        Optional<Duration> wait = loginThrottle.retryAfter(request.email(), client);
-        if (wait.isPresent()) {
-            return tooManyAttempts(wait.get());
-        }
-        try {
-            authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(request.email(), request.password()));
-        } catch (BadCredentialsException e) {
-            loginThrottle.recordFailure(request.email(), client);
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-        loginThrottle.recordSuccess(request.email());
-
-        User user = userRepository.findByEmail(request.email())
-                .orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
-
-        return ResponseEntity.ok(signIn(user));
+        return switch (passwordSignIn.attempt(request.email(), request.password(), http.getRemoteAddr())) {
+            case PasswordSignIn.Success success -> ResponseEntity.ok(signIn(success.user()));
+            case PasswordSignIn.WrongCredentials wrong -> ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+            case PasswordSignIn.Blocked blocked -> ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(blocked.seconds()))
+                    .body(new ErrorResponse("Too many failed sign-in attempts, try again later"));
+        };
     }
 
     /** A new token pair for a valid refresh token (which is used up); 401 means "sign in again". */
@@ -106,14 +84,6 @@ public class AuthController {
     public ResponseEntity<Void> logout(@Valid @RequestBody RefreshRequest request) {
         refreshTokens.revoke(request.refreshToken());
         return ResponseEntity.noContent().build();
-    }
-
-    private static ResponseEntity<ErrorResponse> tooManyAttempts(Duration wait) {
-        // Rounded up: retrying exactly after Retry-After must be allowed.
-        long seconds = Math.max(1, wait.toSeconds() + (wait.toNanosPart() > 0 ? 1 : 0));
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                .header(HttpHeaders.RETRY_AFTER, Long.toString(seconds))
-                .body(new ErrorResponse("Too many failed sign-in attempts, try again later"));
     }
 
     private AuthResponse signIn(User user) {

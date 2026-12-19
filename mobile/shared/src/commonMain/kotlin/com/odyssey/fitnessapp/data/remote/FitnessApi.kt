@@ -8,6 +8,7 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
@@ -127,6 +128,17 @@ class FitnessApi(
                 json(goal)
             }
         }.bodyOrThrow()
+    }
+
+    /** The AI apps connected to this account. */
+    suspend fun connections(): ConnectionsDto = call {
+        authorized { token -> client.get("$baseUrl/api/connections") { bearerAuth(token) } }.bodyOrThrow()
+    }
+
+    /** Ends an AI app's access at once. Already gone counts as done. */
+    suspend fun disconnect(connectionId: String): Unit = call {
+        val response = authorized { token -> client.delete("$baseUrl/api/connections/$connectionId") { bearerAuth(token) } }
+        if (!response.status.isSuccess() && response.status != HttpStatusCode.NotFound) throw failure(response)
     }
 
     suspend fun goalPlanStatus(): GoalPlanStatusDto = call {

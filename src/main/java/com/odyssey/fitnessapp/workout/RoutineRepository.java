@@ -16,6 +16,8 @@ public interface RoutineRepository extends JpaRepository<Routine, UUID> {
 
     List<Routine> findAllByUserId(UUID userId);
 
+    long countByUserIdAndCreatedAtAfter(UUID userId, OffsetDateTime after);
+
     @EntityGraph(attributePaths = {"routineExercises", "routineExercises.exercise"})
     @Query("""
             SELECT r FROM Routine r

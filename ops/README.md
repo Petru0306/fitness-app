@@ -81,3 +81,10 @@ Nu edita de mână fișierele generate. Fontul Inter e sub licența OFL (`mobile
 - **Directorul trebuie copiat și în afara serverului.** Fără aceeași cheie, o versiune nouă nu se instalează peste cea veche (trebuie dezinstalată, cu pierderea datelor nesincronizate).
 - Actualizare: mărește `versionCode` (și `versionName`) în `mobile/androidApp/build.gradle.kts`, reconstruiește, instalează peste.
 - Instalare: copiază APK-ul pe telefon și deschide-l (permite „Instalează aplicații necunoscute”), sau `adb install -r androidApp-release.apk`. Contul nou cere emailul în `REGISTRATION_ALLOWLIST` (`.env`) + repornirea backend-ului.
+
+## Conectorul AI (Claude, ChatGPT)
+
+- Pornire: `CONNECTOR_PUBLIC_URL=https://fitness.tail622837.ts.net` în `.env` (fără `/` la final), apoi repornirea backend-ului. Oprire: șterge linia și repornește; tot ce ține de conector răspunde 404.
+- Adresa de adăugat în Claude sau ChatGPT: `https://fitness.tail622837.ts.net/mcp`.
+- Verificare: `curl -si -X POST https://fitness.tail622837.ts.net/mcp` → 401 cu `resource_metadata` în `WWW-Authenticate`.
+- Toate conexiunile unui cont se închid din telefon (Profil → Aplicații conectate). Urgență, pentru toată lumea: `UPDATE connector_grants SET revoked_at = now() WHERE revoked_at IS NULL;`

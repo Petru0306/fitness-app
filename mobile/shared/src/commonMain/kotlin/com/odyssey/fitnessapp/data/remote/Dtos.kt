@@ -345,6 +345,19 @@ data class GoalQuestionnaireDto(
     val description: String? = null,
 )
 
+/** [mcpUrl]: what the user adds in the AI app; null when the server has the connector off. */
+@Serializable
+data class ConnectionsDto(val mcpUrl: String? = null, val connections: List<ConnectionDto> = emptyList())
+
+@Serializable
+data class ConnectionDto(
+    val id: String,
+    val app: String,
+    val scopes: List<String>,
+    val connectedAt: String,
+    val lastUsedAt: String? = null,
+)
+
 @Serializable
 data class GoalPlanStatusDto(val coachEnabled: Boolean, val dailyLimit: Int, val remainingToday: Int)
 

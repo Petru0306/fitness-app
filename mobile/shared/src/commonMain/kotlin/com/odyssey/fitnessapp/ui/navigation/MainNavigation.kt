@@ -85,6 +85,8 @@ import com.odyssey.fitnessapp.ui.library.ExerciseInfoSheet
 import com.odyssey.fitnessapp.ui.library.ExercisePickerScreen
 import com.odyssey.fitnessapp.ui.library.LibraryScreen
 import com.odyssey.fitnessapp.ui.library.LibraryViewModel
+import com.odyssey.fitnessapp.ui.profile.ConnectionsScreen
+import com.odyssey.fitnessapp.ui.profile.ConnectionsViewModel
 import com.odyssey.fitnessapp.ui.profile.ProfileScreen
 import com.odyssey.fitnessapp.ui.progress.MeasurementEntryScreen
 import com.odyssey.fitnessapp.ui.progress.MeasurementTypeScreen
@@ -384,11 +386,18 @@ fun MainNavigation(container: AppContainer) {
                     health = container.health,
                     onOpenTrainingProfile = { navController.navigate(TrainingProfileRoute) },
                     onOpenHealthPrivacy = { navController.navigate(HealthPrivacyRoute) },
+                    onOpenConnections = { navController.navigate(ConnectionsRoute) },
                 )
             }
             composable<TrainingProfileRoute> {
                 TrainingProfileScreen(
                     viewModel = viewModel { TrainingProfileViewModel(container.trainingProfiles, container.profile, container.sync) },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<ConnectionsRoute> {
+                ConnectionsScreen(
+                    viewModel = viewModel { ConnectionsViewModel(container.api, container.auth) },
                     onBack = { navController.popBackStack() },
                 )
             }

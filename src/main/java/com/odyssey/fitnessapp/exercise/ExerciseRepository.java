@@ -13,6 +13,12 @@ public interface ExerciseRepository extends JpaRepository<Exercise, UUID> {
 
     List<Exercise> findByCreatedByUserIsNullOrCreatedByUserId(UUID userId);
 
+    @Query("""
+            SELECT e FROM Exercise e JOIN FETCH e.muscleGroup
+            WHERE e.createdByUser IS NULL OR e.createdByUser.id = :userId
+            """)
+    List<Exercise> findVisibleWithMuscleGroup(@Param("userId") UUID userId);
+
     Optional<Exercise> findByIdAndCreatedByUserId(UUID id, UUID userId);
 
     /** Predefined + the user's custom exercises written by the server after {@code since}. */

@@ -1027,6 +1027,39 @@ object Strings {
     const val birthDatePlaceholder = "zz.ll.aaaa"
     const val birthDateInvalid = "Verifică data (vârsta trebuie să fie între 14 și 100 de ani)."
     const val weightWillBeLogged = "Greutatea se salvează și ca prima ta cântărire."
+    // AI apps connected to the account
+    const val aiSection = "Asistent AI"
+    const val connectedApps = "Aplicații conectate"
+    const val connectedAppsHint = "Claude și ChatGPT pot citi antrenamentele și adăuga rutine"
+    const val connectionsIntro = "Întreabă Claude sau ChatGPT cum evoluezi ori cere un split nou, care apare direct aici. " +
+        "Nu pot schimba sau șterge nimic și nu văd pozele, zonele de menajat sau datele contului."
+    const val connectedNow = "Conectate acum"
+    const val connectNew = "Conectează o aplicație"
+    val connectSteps = listOf(
+        "În setările Claude sau ChatGPT, adaugă un conector personalizat (MCP) cu adresa de mai jos.",
+        "Intră cu contul Odyssey pe pagina care se deschide și alege ce permiți.",
+    )
+    const val copyAddress = "Copiază adresa"
+    const val addressCopied = "Adresă copiată"
+    const val connectorOff = "Conectarea cu Claude și ChatGPT nu e pornită pe server."
+    const val connectionsOffline = "Aplicațiile conectate se văd doar cu internet."
+    const val connectionsFailed = "Nu am putut încărca aplicațiile conectate."
+    const val disconnect = "Deconectează"
+    const val disconnecting = "Se deconectează…"
+    const val disconnectFailed = "Nu am putut opri accesul, aplicația e încă conectată. Încearcă din nou."
+    fun disconnectTitle(app: String) = "Deconectezi $app?"
+    fun disconnectText(app: String) = "$app pierde imediat accesul la datele tale. Ce a citit deja rămâne în conversațiile de acolo. " +
+        "Rutinele și spliturile adăugate rămân în aplicație."
+    fun connectionScopes(scopes: List<String>): String = listOfNotNull(
+        "Vede antrenamentele",
+        "adaugă rutine și splituri".takeIf { "plans:write" in scopes },
+        "vede nutriția și greutatea".takeIf { "nutrition:read" in scopes },
+    ).joinToString(" · ")
+    fun connectionDates(connected: String?, used: String?): String = listOfNotNull(
+        connected?.let { "Conectată: $it" },
+        if (used == null) "nefolosită încă" else "folosită: $used",
+    ).joinToString(" · ")
+
     const val trainingSection = "Antrenament"
     const val trainingProfile = "Profilul tău"
     const val trainingProfileNote = "Se salvează pe măsură ce schimbi."
