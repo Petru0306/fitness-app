@@ -40,6 +40,10 @@ object Palette {
     val Terracotta = Color(0xFFB5502F)
     val TerracottaDeep = Color(0xFF7A3520)
 
+    // Hotter clay, only on the warrior's muscles.
+    val TerracottaLight = Color(0xFFDE7346)
+    val TerracottaPale = Color(0xFFF5AC7C)
+
     // Aegean: cold, secondary.
     val Aegean = Color(0xFF7FA3C4)
     val AegeanShadow = Color(0xFF17222E)

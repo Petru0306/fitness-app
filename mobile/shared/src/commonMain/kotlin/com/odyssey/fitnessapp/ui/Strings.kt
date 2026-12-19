@@ -1142,6 +1142,15 @@ object Strings {
         "triceps" to "Triceps",
     )
 
+    const val warrior = "Războinicul văzut din față și din spate, cu mușchii lucrați colorați"
+    const val musclesSoFar = "Mușchi lucrați până acum"
+    const val musclesSoFarEmpty = "După prima serie, mușchii lucrați se colorează aici."
+    const val musclesThisWeek = "Mușchi lucrați săptămâna asta"
+    const val musclesThisWeekEmpty = "Niciun antrenament de luni încoace. Mușchii lucrați se colorează după primul."
+    const val muscleSetsNote = "O serie contează întreagă la mușchii principali și pe jumătate la cei secundari."
+    /** Half sets as sets: 9 → "4,5". */
+    fun halfSets(n: Int) = if (n % 2 == 0) "${n / 2}" else "${n / 2},5"
+
     /** Muscles someone may want to bring up, most asked for first. */
     val trainableMuscles: List<String> = listOf("chest", "lats", "middle_back", "shoulders", "traps", "biceps", "triceps",
         "forearms", "abdominals", "glutes", "quadriceps", "hamstrings", "calves")

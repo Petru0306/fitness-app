@@ -13,6 +13,7 @@ import com.odyssey.fitnessapp.data.repository.WorkoutRepository
 import com.odyssey.fitnessapp.data.sync.SyncCoordinator
 import com.odyssey.fitnessapp.data.timer.RestTimer
 import com.odyssey.fitnessapp.data.timer.RestTimerState
+import com.odyssey.fitnessapp.domain.MuscleLoad
 import com.odyssey.fitnessapp.domain.Progression
 import com.odyssey.fitnessapp.domain.SetPlanner
 import com.odyssey.fitnessapp.domain.SetResult
@@ -367,3 +368,6 @@ internal fun WorkoutExercise.needsSets() = workingSets() < plannedSets()
 
 /** Its "reps" are seconds. */
 internal val WorkoutExercise.held: Boolean get() = TrainingGuidance.recommendation(profile)?.holdSeconds == true
+
+/** What the working sets done so far trained. */
+internal fun Workout.muscleLoad(): MuscleLoad = MuscleLoad.of(exercises.map { it.profile to it.workingSets() })

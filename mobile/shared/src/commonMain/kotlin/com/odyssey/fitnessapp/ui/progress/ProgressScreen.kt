@@ -40,7 +40,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.odyssey.fitnessapp.data.repository.NutritionRepository
 import com.odyssey.fitnessapp.data.repository.ProfileRepository
+import com.odyssey.fitnessapp.data.repository.TrainingProfileRepository
 import com.odyssey.fitnessapp.data.repository.WorkoutRepository
+import com.odyssey.fitnessapp.domain.MuscleLoad
+import com.odyssey.fitnessapp.domain.Sex
+import com.odyssey.fitnessapp.ui.components.MuscleDistribution
 import com.odyssey.fitnessapp.domain.TrainingCalendar
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.domain.Journey
@@ -53,6 +57,7 @@ import com.odyssey.fitnessapp.ui.theme.Odyssey
 import com.odyssey.fitnessapp.ui.theme.Space
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -61,7 +66,13 @@ class ProgressViewModel(
     nutrition: NutritionRepository,
     profile: ProfileRepository,
     health: HealthRepository,
+    trainingProfiles: TrainingProfileRepository,
 ) : ViewModel() {
+    /** This week's work per muscle, and whose figure shows it. */
+    val muscles: StateFlow<Pair<MuscleLoad, Sex?>?> =
+        combine(workouts.observeWeekMuscles(), trainingProfiles.observe()) { load, profile -> load to profile?.sex }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val month: StateFlow<CalendarState?> = calendarState(workouts, nutrition, profile)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -96,6 +107,7 @@ fun ProgressScreen(
     val month by viewModel.month.collectAsStateWithLifecycle()
     val calendar by viewModel.calendar.collectAsStateWithLifecycle()
     val journey by viewModel.journey.collectAsStateWithLifecycle()
+    val muscles by viewModel.muscles.collectAsStateWithLifecycle()
     val resting by viewModel.restingHeartRate.collectAsStateWithLifecycle()
     Scaffold(topBar = { TopAppBar(title = { Text(Strings.progress) }) }) { padding ->
         Column(
@@ -125,6 +137,20 @@ fun ProgressScreen(
             val m = month
             if (c != null && m != null) {
                 CalendarMonthCard(m, onOpenCalendar, onOpenSession, header = { StreakRow(c) })
+            }
+            muscles?.let { (load, sex) ->
+                OdysseyCard(Modifier.fillMaxWidth()) {
+                    Text(Strings.musclesThisWeek, style = MaterialTheme.typography.titleSmall)
+                    if (load.isEmpty) {
+                        Text(
+                            Strings.musclesThisWeekEmpty,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = Space.xxs),
+                        )
+                    }
+                    MuscleDistribution(load, MuscleLoad.Scale.WEEK, sex, Modifier.padding(top = Space.md))
+                }
             }
             OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = Space.xxs)) {
                 NavRow(AppIcons.History, Strings.workoutHistory, onOpenHistory)

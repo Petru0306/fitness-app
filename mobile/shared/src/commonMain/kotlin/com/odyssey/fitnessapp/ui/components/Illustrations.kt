@@ -42,7 +42,7 @@ import kotlin.math.sin
 private fun svg(d: String): Path = PathParser().parsePathString(d).toPath()
 
 /** Draws [draw] in a [width]×[height] view box, scaled to fit and centred. */
-private fun DrawScope.inViewBox(width: Float, height: Float, draw: DrawScope.() -> Unit) {
+internal fun DrawScope.inViewBox(width: Float, height: Float, draw: DrawScope.() -> Unit) {
     val s = min(size.width / width, size.height / height)
     val dx = (size.width - width * s) / 2f
     val dy = (size.height - height * s) / 2f
@@ -52,7 +52,7 @@ private fun DrawScope.inViewBox(width: Float, height: Float, draw: DrawScope.() 
     }) { draw() }
 }
 
-private fun Modifier.described(description: String?) =
+internal fun Modifier.described(description: String?) =
     if (description == null) this else semantics { contentDescription = description }
 
 // ---------------------------------------------------------------- the ship

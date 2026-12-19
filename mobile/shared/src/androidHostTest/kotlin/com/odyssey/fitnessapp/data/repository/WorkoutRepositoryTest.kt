@@ -316,4 +316,26 @@ class WorkoutRepositoryTest {
         val badRange = RoutineExerciseDraft(exerciseId = "ex-bench", exerciseName = "Bench", targetRepsMin = 12, targetReps = 8)
         assertEquals(RoutineProblem.InvalidTarget(0), routines.validate(RoutineDraft(null, "Push", listOf(badRange))))
     }
+
+    @Test
+    fun theWeeksMusclesComeFromWorkoutsFinishedSinceMonday() = runTest {
+        val (_, workouts, _) = setUp()
+        suspend fun workout(exercise: String, sets: Int, finish: Boolean = true) {
+            val id = workouts.start(null)
+            workouts.logSet(id, exercise, 40_000, 10, warmup = true, rir = null)
+            repeat(sets) { workouts.logSet(id, exercise, 60_000, 8, warmup = false, rir = null) }
+            if (finish) workouts.finish(id)
+        }
+        // 2026-12-01 is a Tuesday: Sunday belongs to the week before, Monday to this one.
+        clock.instant = kotlin.time.Instant.parse("2026-11-29T12:00:00Z")
+        workout("ex-bench", 5)
+        clock.instant = kotlin.time.Instant.parse("2026-11-30T12:00:00Z")
+        workout("ex-bench", 3)
+        clock.instant = kotlin.time.Instant.parse("2026-12-01T12:00:00Z")
+        workout("ex-fly", 2)
+        workout("ex-dip", 4, finish = false)
+
+        // Custom-like rows without muscles count for their group; warm-ups and the open workout don't.
+        assertEquals(mapOf("chest" to 10), workouts.observeWeekMuscles().first().halfSets)
+    }
 }

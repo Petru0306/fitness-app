@@ -301,7 +301,8 @@ fun MainNavigation(container: AppContainer) {
             }
             composable<ProgressTab> {
                 ProgressScreen(
-                    viewModel = viewModel { ProgressViewModel(container.workouts, container.nutrition, container.profile, container.health) },
+                    viewModel = viewModel { ProgressViewModel(container.workouts, container.nutrition, container.profile, container.health,
+                        container.trainingProfiles) },
                     onOpenHistory = { navController.navigate(HistoryRoute) },
                     onOpenBodyWeight = { navController.navigate(BodyWeightRoute) },
                     onOpenMeasurements = { navController.navigate(MeasurementsRoute) },

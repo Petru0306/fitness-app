@@ -1,5 +1,12 @@
 package com.odyssey.fitnessapp.data.repository
 
+import kotlinx.datetime.minus
+import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
+import com.odyssey.fitnessapp.domain.MuscleLoad
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
@@ -130,6 +137,21 @@ class WorkoutRepository(
             val zone = timeZone()
             starts.map { instantFromEpochMicros(it).toLocalDateTime(zone).date }
         }
+
+    /** What the workouts finished since Monday trained. */
+    fun observeWeekMuscles(): Flow<MuscleLoad> = flow {
+        val today = today()
+        val monday = today.minus(today.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY)
+        val from = monday.atStartOfDayIn(timeZone()).toEpochMicros()
+        emitAll(
+            db.workoutSessionQueries.selectSetsPerExerciseSince(from).asFlow().mapToList(database.io).map { rows ->
+                MuscleLoad.of(rows.map {
+                    ExerciseProfile(it.category, it.mechanic, it.equipment, it.primary_muscles, it.muscle_group_name,
+                        it.secondary_muscles) to it.working_sets.toInt()
+                })
+            }
+        )
+    }
 
     fun today(): LocalDate = clock.todayIn(timeZone())
 

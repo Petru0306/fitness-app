@@ -135,6 +135,17 @@ DELETE FROM workout_session;
 selectFinishedStarts:
 SELECT started_at FROM workout_session WHERE ended_at IS NOT NULL ORDER BY started_at;
 
+-- Working sets per exercise in the workouts finished since :from, with what they train.
+selectSetsPerExerciseSince:
+SELECT e.category, e.mechanic, e.equipment, e.primary_muscles, e.secondary_muscles, mg.name AS muscle_group_name,
+       count(*) AS working_sets
+FROM workout_set ws
+JOIN workout_session s ON s.id = ws.session_id
+JOIN exercise e ON e.id = ws.exercise_id
+LEFT JOIN muscle_group mg ON mg.id = e.muscle_group_id
+WHERE s.ended_at IS NOT NULL AND ws.warmup = 0 AND s.started_at >= :from
+GROUP BY e.id;
+
 -- Working sets of an exercise in finished workouts started before :before (other than :sessionId):
 -- the bar a new record has to clear.
 selectEarlierWorkingSets:

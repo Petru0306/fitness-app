@@ -85,6 +85,10 @@ import com.odyssey.fitnessapp.data.repository.LoggedSet
 import com.odyssey.fitnessapp.data.repository.Workout
 import com.odyssey.fitnessapp.data.repository.WorkoutExercise
 import com.odyssey.fitnessapp.data.timer.RestTimerState
+import com.odyssey.fitnessapp.domain.MuscleLoad
+import com.odyssey.fitnessapp.domain.Sex
+import com.odyssey.fitnessapp.ui.components.MuscleSheet
+import com.odyssey.fitnessapp.ui.components.WarriorPair
 import com.odyssey.fitnessapp.domain.Progression
 import com.odyssey.fitnessapp.domain.Rir
 import com.odyssey.fitnessapp.domain.SetPlanner
@@ -198,6 +202,8 @@ fun ActiveWorkoutScreen(
     var ratingOf by remember { mutableStateOf<String?>(null) }
     // Cards the user folded or opened; the rest are open once started or next in line.
     var unfolded by rememberSaveable { mutableStateOf(mapOf<String, Boolean>()) }
+    var showMuscles by rememberSaveable { mutableStateOf(false) }
+    val muscles = remember(workout.exercises) { workout.muscleLoad() }
     val current = workout.exercises.firstOrNull { it.exerciseId == workingOn && it.needsSets() }?.exerciseId
         ?: workout.exercises.firstOrNull { it.needsSets() }?.exerciseId
 
@@ -269,7 +275,7 @@ fun ActiveWorkoutScreen(
                     )
                 }
             } else {
-                item(key = "overview") { WorkoutOverview(workout) }
+                item(key = "overview") { WorkoutOverview(workout, muscles, training?.sex, onMuscles = { showMuscles = true }) }
             }
             items(workout.exercises, key = { it.exerciseId }) { exercise ->
                 val id = exercise.exerciseId
@@ -344,6 +350,7 @@ fun ActiveWorkoutScreen(
             onDismiss = { confirmEmptyFinish = false },
         )
     }
+    if (showMuscles) MuscleSheet(muscles, training?.sex, onDismiss = { showMuscles = false })
     infoFor?.let { id -> exerciseInfo(id) { infoFor = null } }
     editing?.let { set ->
         EditSetDialog(
@@ -400,42 +407,53 @@ private fun ElapsedTime(workout: Workout) {
 
 /**
  * Where the workout stands, in one line: working sets done against the routine's plan (a bronze
- * bar filling up), or just the count in a free workout.
+ * bar filling up), or just the count in a free workout. The small warrior beside it colours as the
+ * muscles work, and opens the full picture.
  */
 @Composable
-private fun WorkoutOverview(workout: Workout) {
+private fun WorkoutOverview(workout: Workout, muscles: MuscleLoad, sex: Sex?, onMuscles: () -> Unit) {
     val done = workout.exercises.sumOf { e -> e.sets.count { !it.warmup } }
     val planned = workout.exercises.sumOf { it.target?.targetSets ?: 0 }
     val exercisesStarted = workout.exercises.count { e -> e.sets.any { !it.warmup } }
-    Column(Modifier.fillMaxWidth().padding(bottom = Space.xxs)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                Strings.workoutProgress(exercisesStarted, workout.exercises.size),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                if (planned > 0) "$done / $planned ${Strings.workingSetsLabel.lowercase()}" else Strings.plural(done, "serie", "serii"),
-                style = MaterialTheme.typography.labelMedium.merge(TabularNumbers),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Column(Modifier.weight(1f).padding(bottom = Space.xxs)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    Strings.workoutProgress(exercisesStarted, workout.exercises.size),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    if (planned > 0) "$done / $planned ${Strings.workingSetsLabel.lowercase()}" else Strings.plural(done, "serie", "serii"),
+                    style = MaterialTheme.typography.labelMedium.merge(TabularNumbers),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (planned > 0) {
+                val progress by animateFloatAsState(
+                    (done.toFloat() / planned).coerceIn(0f, 1f),
+                    tween(Motion.SLOW, easing = Motion.Settle),
+                    label = "workout-progress",
+                )
+                LinearProgressIndicator(
+                    progress = { progress },
+                    trackColor = Palette.Rope,
+                    drawStopIndicator = {},
+                    gapSize = 0.dp,
+                    strokeCap = StrokeCap.Round,
+                    modifier = Modifier.fillMaxWidth().padding(top = Space.xs).height(4.dp),
+                )
+            }
         }
-        if (planned > 0) {
-            val progress by animateFloatAsState(
-                (done.toFloat() / planned).coerceIn(0f, 1f),
-                tween(Motion.SLOW, easing = Motion.Settle),
-                label = "workout-progress",
-            )
-            LinearProgressIndicator(
-                progress = { progress },
-                trackColor = Palette.Rope,
-                drawStopIndicator = {},
-                gapSize = 0.dp,
-                strokeCap = StrokeCap.Round,
-                modifier = Modifier.fillMaxWidth().padding(top = Space.xs).height(4.dp),
-            )
-        }
+        WarriorPair(
+            muscles, MuscleLoad.Scale.WORKOUT, sex,
+            Modifier
+                .clip(RoundedCornerShape(Radius.sm))
+                .clickable(role = Role.Button, onClick = onMuscles)
+                .size(48.dp),
+            description = Strings.musclesSoFar,
+        )
     }
 }
 
