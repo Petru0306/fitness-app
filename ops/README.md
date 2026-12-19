@@ -87,4 +87,5 @@ Nu edita de mână fișierele generate. Fontul Inter e sub licența OFL (`mobile
 - Pornire: `CONNECTOR_PUBLIC_URL=https://fitness.tail622837.ts.net` în `.env` (fără `/` la final), apoi repornirea backend-ului. Oprire: șterge linia și repornește; tot ce ține de conector răspunde 404.
 - Adresa de adăugat în Claude sau ChatGPT: `https://fitness.tail622837.ts.net/mcp`.
 - Verificare: `curl -si -X POST https://fitness.tail622837.ts.net/mcp` → 401 cu `resource_metadata` în `WWW-Authenticate`.
+- Ce a folosit AI-ul: `grep "Connector tool" ~/fitness-app.log` (ore UTC; unealta, ok/refused, durata; fără date).
 - Toate conexiunile unui cont se închid din telefon (Profil → Aplicații conectate). Urgență, pentru toată lumea: `UPDATE connector_grants SET revoked_at = now() WHERE revoked_at IS NULL;`

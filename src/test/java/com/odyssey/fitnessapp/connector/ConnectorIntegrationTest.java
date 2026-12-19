@@ -14,8 +14,11 @@ import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -44,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"app.connector.public-url=https://odyssey.test", "app.auth.login.max-failures-per-email=3"})
+@ExtendWith(OutputCaptureExtension.class)
 class ConnectorIntegrationTest {
 
     private static final String PASSWORD = "correct-horse-1";
@@ -268,6 +272,17 @@ class ConnectorIntegrationTest {
         assertThat(pull.get("splits").get(0).get("activatedAt").isNull()).isTrue();
         assertThat(pull.get("routines").get(0).get("exercises").get(0).get("targetRepsMin").asInt()).isEqualTo(6);
         assertThat(pull.get("routines").get(0).get("exercises").get(0).get("restSeconds").isNull()).isTrue();
+    }
+
+    @Test
+    void theLogNamesTheToolsButNotTheData(CapturedOutput output) throws Exception {
+        try (McpSyncClient client = client(connect().get("access_token").asString())) {
+            client.initialize();
+            ok(client, "create_routine", Map.of("name", "Nume-Secret", "exercises", List.of(exercise(bench().getId(), 3, 8))));
+            failure(client, "create_routine", Map.of("name", "Nume-Secret", "exercises", List.of(exercise(UUID.randomUUID(), 3, 8))));
+        }
+        assertThat(output.getAll()).contains("Connector tool create_routine: ok").contains("Connector tool create_routine: refused")
+                .doesNotContain("Nume-Secret");
     }
 
     @Test

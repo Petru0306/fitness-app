@@ -187,7 +187,14 @@ public class ConnectorTools {
         Tool tool = Tool.builder().name(name).title(title).description(description).inputSchema(schema)
                 .annotations(new ToolAnnotations(title, readOnly, false, readOnly, false, null))
                 .build();
-        return new SyncToolSpecification(tool, (context, request) -> call(name, scope, arguments, action, context, request));
+        return new SyncToolSpecification(tool, (context, request) -> {
+            long start = System.nanoTime();
+            CallToolResult result = call(name, scope, arguments, action, context, request);
+            // Who and what, never the arguments or the answer: those are the user's data.
+            log.info("Connector tool {}: {} in {} ms (connection {})", name, Boolean.TRUE.equals(result.isError()) ? "refused" : "ok",
+                    (System.nanoTime() - start) / 1_000_000, ((ConnectorGrantService.Access) context.get(ACCESS)).grantId());
+            return result;
+        });
     }
 
     private <A> CallToolResult call(String name, ConnectorScope scope, Class<A> arguments, BiFunction<User, A, Object> action,
