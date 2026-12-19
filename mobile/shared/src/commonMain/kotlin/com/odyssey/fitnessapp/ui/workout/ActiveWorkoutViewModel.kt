@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.odyssey.fitnessapp.data.repository.LoggedSet
 import com.odyssey.fitnessapp.data.repository.Performance
 import com.odyssey.fitnessapp.data.repository.ProfileRepository
+import com.odyssey.fitnessapp.data.repository.TrainingProfileRepository
 import com.odyssey.fitnessapp.data.repository.Workout
 import com.odyssey.fitnessapp.data.repository.WorkoutExercise
 import com.odyssey.fitnessapp.data.repository.WorkoutLimitException
@@ -13,8 +14,12 @@ import com.odyssey.fitnessapp.data.sync.SyncCoordinator
 import com.odyssey.fitnessapp.data.timer.RestTimer
 import com.odyssey.fitnessapp.data.timer.RestTimerState
 import com.odyssey.fitnessapp.domain.Progression
+import com.odyssey.fitnessapp.domain.SetPlanner
+import com.odyssey.fitnessapp.domain.SetResult
+import com.odyssey.fitnessapp.domain.SetTarget
 import com.odyssey.fitnessapp.domain.Suggestion
 import com.odyssey.fitnessapp.domain.TrainingGuidance
+import com.odyssey.fitnessapp.domain.TrainingProfile
 import com.odyssey.fitnessapp.domain.WeightUnit
 import com.odyssey.fitnessapp.domain.formatHundredths
 import com.odyssey.fitnessapp.domain.parseHundredths
@@ -38,7 +43,13 @@ import kotlinx.coroutines.launch
  * [bestBeforeMilli]: the best estimated 1RM before this workout (kg x 1000), the bar for a record;
  * null when there is nothing to beat yet.
  */
-data class ExerciseContext(val last: Performance?, val suggestion: Suggestion?, val bestBeforeMilli: Long? = null)
+data class ExerciseContext(
+    val last: Performance?,
+    val suggestion: Suggestion?,
+    val bestBeforeMilli: Long? = null,
+    /** Working sets of the latest workout that had any: what each set is compared with. */
+    val lastWorking: List<SetResult> = emptyList(),
+)
 
 /** How the workout screen is left: to the summary of a finished workout, or simply closed. */
 sealed interface WorkoutExit {
@@ -46,11 +57,11 @@ sealed interface WorkoutExit {
     data object Closed : WorkoutExit
 }
 
-/** The set being typed for an exercise; only stored once the user edits it (otherwise defaults apply). */
+/** The set being typed for an exercise. An empty field stands for the target shown in it. */
 data class SetInput(
-    val weight: String,
-    val reps: String,
-    val warmup: Boolean,
+    val weight: String = "",
+    val reps: String = "",
+    val warmup: Boolean = false,
     val error: String? = null,
     /** Reps in reserve, if given; a new set always starts without. */
     val rir: Int? = null,
@@ -68,6 +79,7 @@ sealed interface ActiveWorkoutState {
 class ActiveWorkoutViewModel(
     private val workouts: WorkoutRepository,
     profile: ProfileRepository,
+    trainingProfiles: TrainingProfileRepository,
     private val restTimer: RestTimer,
     private val sync: SyncCoordinator,
 ) : ViewModel() {
@@ -78,6 +90,10 @@ class ActiveWorkoutViewModel(
 
     val unit: StateFlow<WeightUnit> = profile.observeWeightUnit()
         .stateIn(viewModelScope, SharingStarted.Eagerly, WeightUnit.KG)
+
+    /** Focus and experience shape the targets and the rest. */
+    val training: StateFlow<TrainingProfile?> = trainingProfiles.observe()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val timer: StateFlow<RestTimerState?> = restTimer.state
 
@@ -114,28 +130,49 @@ class ActiveWorkoutViewModel(
         for (exercise in workout.exercises) {
             if (exercise.exerciseId in _contexts.value) continue
             val last = workouts.recentPerformances(exercise.exerciseId, excludeSessionId = workout.id).firstOrNull()
-            val suggestion = plan(exercise)?.takeIf { suggest }?.let { plan ->
-                val recent = workouts.recentPerformances(
-                    exercise.exerciseId, excludeSessionId = workout.id, requireWorkingSet = true,
-                    limit = Progression.LOOKBACK.toLong(),
-                )
-                Progression.suggest(recent.map { it.workingSets }, plan.sets, plan.repsMin, plan.repsMax, unit)
-            }
+            val recent = workouts.recentPerformances(
+                exercise.exerciseId, excludeSessionId = workout.id, requireWorkingSet = true,
+                limit = Progression.LOOKBACK.toLong(),
+            ).map { it.workingSets }
+            val suggestion = plan(exercise)?.takeIf { suggest }
+                ?.let { Progression.suggest(recent, it.sets, it.repsMin, it.repsMax, unit) }
             val best = workouts.bestEstimatedBefore(exercise.exerciseId, workout.id, workout.startedAt)
-            _contexts.update { it + (exercise.exerciseId to ExerciseContext(last, suggestion, best)) }
+            _contexts.update { it + (exercise.exerciseId to ExerciseContext(last, suggestion, best, recent.firstOrNull().orEmpty())) }
         }
     }
 
-    /** What the input row shows before the user types: the last set done, else the suggestion, else last time. */
-    fun defaultInput(exercise: WorkoutExercise): SetInput {
-        val unit = unit.value
-        exercise.sets.lastOrNull()?.let { return SetInput(unit.format(it.weightMilli, withUnit = false), it.reps.toString(), false) }
-        val context = _contexts.value[exercise.exerciseId]
-        context?.suggestion?.weightHundredths?.let { return SetInput(formatHundredths(it), context.suggestion.reps.toString(), false) }
-        context?.last?.sets?.firstOrNull { !it.warmup }?.let {
-            return SetInput(unit.format(it.weightMilli, withUnit = false), it.reps.toString(), false)
-        }
-        return SetInput("", plan(exercise)?.repsMin?.toString() ?: "", false)
+    /**
+     * What the sets still to do aim for, the next one first. The parameters are the screen's current
+     * state, so the targets follow every set logged.
+     */
+    fun targets(
+        exercise: WorkoutExercise,
+        context: ExerciseContext? = _contexts.value[exercise.exerciseId],
+        training: TrainingProfile? = this.training.value,
+        unit: WeightUnit = this.unit.value,
+    ): List<SetTarget> = SetPlanner.plan(request(exercise, context, training, unit))
+
+    /** The sets after the first are lighter on purpose (strength work on a big lift). */
+    fun hasTopSet(exercise: WorkoutExercise): Boolean = _contexts.value[exercise.exerciseId]
+        ?.takeIf { it.suggestion != null }
+        ?.let { SetPlanner.hasTopSet(request(exercise, it, training.value, unit.value)) } ?: false
+
+    private fun request(exercise: WorkoutExercise, context: ExerciseContext?, training: TrainingProfile?, unit: WeightUnit): SetPlanner.Request {
+        val recommendation = TrainingGuidance.recommendation(exercise.profile)
+        val target = exercise.target
+        return SetPlanner.Request(
+            profile = exercise.profile,
+            training = training,
+            unit = unit,
+            plannedSets = exercise.plannedSets(),
+            // 0: nothing to propose (cardio added freely).
+            repsMin = target?.repsMin ?: recommendation?.repsMin ?: 0,
+            repsMax = target?.targetReps ?: recommendation?.repsMax ?: 0,
+            held = exercise.held,
+            suggestion = context?.suggestion,
+            last = context?.lastWorking.orEmpty(),
+            done = exercise.sets.filter { !it.warmup }.map { SetResult(it.weightMilli, it.reps, it.rir) },
+        )
     }
 
     /**
@@ -153,9 +190,10 @@ class ActiveWorkoutViewModel(
     fun onInputChange(exerciseId: String, input: SetInput) = _inputs.update { it + (exerciseId to input.copy(error = null)) }
 
     fun logSet(workout: Workout, exercise: WorkoutExercise) {
-        val input = _inputs.value[exercise.exerciseId] ?: defaultInput(exercise)
+        val typed = _inputs.value[exercise.exerciseId] ?: SetInput()
+        val input = typed.orTarget(targets(exercise).first())
         input.validationError()?.let { error ->
-            _inputs.update { it + (exercise.exerciseId to input.copy(error = error)) }
+            _inputs.update { it + (exercise.exerciseId to typed.copy(error = error)) }
             return
         }
         val parsed = parse(input)
@@ -163,28 +201,40 @@ class ActiveWorkoutViewModel(
             try {
                 workouts.logSet(workout.id, exercise.exerciseId, parsed.first, parsed.second, input.warmup, input.rir)
             } catch (e: WorkoutLimitException) {
-                _inputs.update { it + (exercise.exerciseId to input.copy(error = e.message)) }
+                _inputs.update { it + (exercise.exerciseId to typed.copy(error = e.message)) }
                 return@launch
             }
-            // Next set starts from what was just done (the default), with warmup reset.
+            // The next set starts from its own target, with warmup reset.
             _inputs.update { it - exercise.exerciseId }
-            startRest(workout, exercise, parsed.second, input.warmup)
+            startRest(workout, exercise, SetResult(parsed.first, parsed.second, input.rir), input.warmup)
         }
     }
 
     /**
      * Rest after a set; inside a superset only after its last exercise (the group is done
      * back-to-back). A fixed rest from the routine wins; otherwise it is sized from the exercise
-     * and the set just done (heavier and bigger lifts rest longer, warm-ups less).
+     * and the set just done (heavier, harder and bigger lifts rest longer, warm-ups less).
      */
-    private suspend fun startRest(workout: Workout, exercise: WorkoutExercise, reps: Int, warmup: Boolean) {
+    private suspend fun startRest(workout: Workout, exercise: WorkoutExercise, set: SetResult, warmup: Boolean) {
         val group = exercise.target?.supersetGroup
         val index = workout.exercises.indexOfFirst { it.exerciseId == exercise.exerciseId }
         val next = workout.exercises.getOrNull(index + 1)
         if (group != null && next?.target?.supersetGroup == group) return
-        val seconds = exercise.target?.restSeconds ?: TrainingGuidance.restAfter(exercise.profile, reps, warmup)
+        val previous = exercise.sets.lastOrNull { !it.warmup }
+        val seconds = exercise.target?.restSeconds ?: automaticRest(exercise, set, warmup, previous)
         restTimer.start(seconds, exercise.name)
     }
+
+    private fun automaticRest(exercise: WorkoutExercise, set: SetResult, warmup: Boolean, previous: LoggedSet?): Int =
+        TrainingGuidance.restAfter(
+            exercise.profile,
+            // Seconds held say nothing about how heavy the set was.
+            reps = set.reps.takeUnless { exercise.held },
+            warmup = warmup,
+            rir = set.rir,
+            focus = training.value?.focus,
+            previousReps = previous?.takeIf { it.weightMilli == set.weightMilli && !exercise.held }?.reps,
+        )
 
     /** Returns an error message, or null when saved. */
     suspend fun updateSet(set: LoggedSet, input: SetInput): String? {
@@ -198,9 +248,20 @@ class ActiveWorkoutViewModel(
         }
     }
 
-    /** Rates a set already logged (null takes the rating back); weight and reps stay. */
-    fun rateSet(set: LoggedSet, rir: Int?) {
-        viewModelScope.launch { workouts.updateSet(set.id, set.weightMilli, set.reps, set.warmup, rir) }
+    /**
+     * Rates a set already logged (null takes the rating back); weight and reps stay. If its automatic
+     * rest is still running, the rest follows the answer (longer after a set close to failure).
+     */
+    fun rateSet(exercise: WorkoutExercise, set: LoggedSet, rir: Int?) {
+        viewModelScope.launch {
+            workouts.updateSet(set.id, set.weightMilli, set.reps, set.warmup, rir)
+            val resting = restTimer.state.value?.exerciseName == exercise.name && exercise.sets.lastOrNull()?.id == set.id
+            if (!resting || exercise.target?.restSeconds != null) return@launch
+            val previous = exercise.sets.lastOrNull { !it.warmup && it.id != set.id }
+            fun rest(rir: Int?) = automaticRest(exercise, SetResult(set.weightMilli, set.reps, rir), set.warmup, previous)
+            val change = rest(rir) - rest(set.rir)
+            if (change != 0) restTimer.adjust(change)
+        }
     }
 
     val undo = UndoState(viewModelScope)
@@ -272,6 +333,16 @@ class ActiveWorkoutViewModel(
 
     fun requestOnTimeAlerts() = restTimer.requestOnTimePermission()
 
+    /** Empty fields take the target's values (a warm-up: half the weight). */
+    private fun SetInput.orTarget(target: SetTarget): SetInput {
+        val (targetWeight, targetReps) =
+            if (warmup) SetPlanner.warmup(target.weightHundredths, unit.value) else target.weightHundredths to target.reps
+        return copy(
+            weight = weight.ifBlank { targetWeight?.let(::formatHundredths).orEmpty() },
+            reps = reps.ifBlank { targetReps.toString() },
+        )
+    }
+
     private fun SetInput.validationError(): String? {
         val hundredths = parseHundredths(weight)
         val reps = reps.toIntOrNull()
@@ -286,3 +357,13 @@ class ActiveWorkoutViewModel(
     private fun parse(input: SetInput): Pair<Long, Int> =
         unit.value.toMilli(parseHundredths(input.weight)!!) to input.reps.toInt()
 }
+
+internal fun WorkoutExercise.workingSets() = sets.count { !it.warmup }
+
+/** The routine's sets; without a plan, the middle of the guideline for this kind of exercise. */
+internal fun WorkoutExercise.plannedSets() = target?.targetSets ?: TrainingGuidance.recommendation(profile)?.defaultSets ?: 1
+
+internal fun WorkoutExercise.needsSets() = workingSets() < plannedSets()
+
+/** Its "reps" are seconds. */
+internal val WorkoutExercise.held: Boolean get() = TrainingGuidance.recommendation(profile)?.holdSeconds == true

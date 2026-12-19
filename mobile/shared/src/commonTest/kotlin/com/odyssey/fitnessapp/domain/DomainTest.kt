@@ -183,6 +183,165 @@ class ProgressionTest {
     }
 }
 
+/** The RIR cases of ProgressionRulesTest. */
+class ProgressionWithRirTest {
+    private fun rated(vararg sets: Pair<Int, Int?>) = sets.map { (reps, rir) -> SetResult(100_000, reps, rir) }
+
+    private fun check(last: List<SetResult>, min: Int, max: Int, type: SuggestionType, weight: Long, reps: Int) {
+        val s = Progression.suggest(listOf(last), 3, min, max, WeightUnit.KG)
+        assertEquals(Triple(type, weight, reps), Triple(s.type, s.weightHundredths, s.reps))
+    }
+
+    @Test
+    fun setsFarFromFailureAddWeightBeforeTheTopOfTheRange() =
+        check(rated(8 to 5, 8 to 4, 8 to 4), 8, 12, SuggestionType.INCREASE_WEIGHT, 10_500, 8)
+
+    @Test
+    fun oneHardOrUnratedSetIsNotTooEasy() {
+        check(rated(8 to 5, 8 to 4, 8 to 3), 8, 12, SuggestionType.HOLD_WEIGHT, 10_000, 9)
+        check(rated(8 to 5, 8 to 5, 8 to null), 8, 12, SuggestionType.HOLD_WEIGHT, 10_000, 9)
+    }
+
+    @Test
+    fun theTopReachedAtFailureStillAddsOnlyOneIncrement() =
+        check(rated(9 to 0, 9 to 0, 9 to 0), 6, 8, SuggestionType.INCREASE_WEIGHT, 10_250, 6)
+
+    @Test
+    fun theTopReachedWithRepsLeftJumpsFurther() =
+        check(rated(8 to 3, 8 to 3, 8 to 3), 6, 8, SuggestionType.INCREASE_WEIGHT, 10_750, 6)
+
+    @Test
+    fun everySetUnderTheRangeNearFailureLowersTheWeight() {
+        check(rated(7 to 1, 6 to 0, 5 to 0), 8, 12, SuggestionType.LOWER_WEIGHT, 9_500, 8)
+        check(rated(3 to 0, 2 to 0), 8, 12, SuggestionType.LOWER_WEIGHT, 9_000, 8)
+    }
+
+    @Test
+    fun underTheRangeWithoutRirOrAfterASingleSetKeepsTheWeight() {
+        check(rated(7 to null, 6 to null, 5 to null), 8, 12, SuggestionType.HOLD_WEIGHT, 10_000, 6)
+        check(rated(6 to 0), 8, 12, SuggestionType.HOLD_WEIGHT, 10_000, 7)
+    }
+}
+
+class SetPlannerTest {
+    private val bench = ExerciseProfile("strength", "compound", "barbell", listOf("chest"), "chest")
+    private val curl = ExerciseProfile("strength", "isolation", "dumbbell", listOf("biceps"), "biceps")
+    private val bulk = TrainingProfile(focus = TrainingFocus.HYPERTROPHY, experience = Experience.INTERMEDIATE)
+    private val strong = bulk.copy(focus = TrainingFocus.STRENGTH)
+
+    private fun set(kg: Int, reps: Int, rir: Int? = null) = SetResult(kg * 1000L, reps, rir)
+    private fun plan(
+        last: List<SetResult>, done: List<SetResult> = emptyList(), min: Int = 6, max: Int = 8, sets: Int = 3,
+        profile: ExerciseProfile = bench, training: TrainingProfile? = bulk, suggest: Boolean = true, held: Boolean = false,
+    ) = SetPlanner.plan(
+        SetPlanner.Request(profile, training, WeightUnit.KG, sets, min, max, held,
+            if (suggest) Progression.suggest(listOf(last), sets, min, max, WeightUnit.KG) else null, last, done)
+    )
+    private fun List<SetTarget>.weights() = map { it.weightHundredths }
+    private fun List<SetTarget>.reps() = map { it.reps }
+    private fun List<SetTarget>.rir() = map { it.rir }
+
+    @Test
+    fun aHeldWeightMatchesLastTimeAndRaisesOnlyTheWeakestSet() {
+        val plan = plan(listOf(set(60, 8), set(60, 7), set(60, 6)))
+        assertEquals(listOf<Long?>(6_000, 6_000, 6_000), plan.weights())
+        assertEquals(listOf(8, 7, 7), plan.reps())
+        assertEquals(listOf<Int?>(2, 2, 1), plan.rir())
+        assertEquals(set(60, 7), plan[1].last)
+    }
+
+    @Test
+    fun theFirstTimeHasNoWeightAndStartsAtTheBottomOfTheRange() {
+        val plan = plan(emptyList())
+        assertEquals(listOf<Long?>(null, null, null), plan.weights())
+        assertEquals(listOf(6, 6, 6), plan.reps())
+        // Then follows what was lifted.
+        assertEquals(listOf<Long?>(5_000, 5_000), plan(emptyList(), listOf(set(50, 8))).weights())
+    }
+
+    @Test
+    fun isolationGoesCloserToFailureAndBeginnersStayFurther() {
+        val last = listOf(set(10, 10))
+        assertEquals(listOf<Int?>(1, 1, 0), plan(last, profile = curl, min = 8, max = 12).rir())
+        assertEquals(listOf<Int?>(3, 3, 2), plan(last, training = bulk.copy(experience = Experience.BEGINNER)).rir())
+        assertEquals(listOf<Int?>(2, 2, 2), plan(last, training = null).rir())
+    }
+
+    @Test
+    fun oneBadSetChangesNothingTwoLowerTheRest() {
+        val last = listOf(set(100, 7), set(100, 7), set(100, 7))
+        assertEquals(listOf<Long?>(10_000, 10_000), plan(last, listOf(set(100, 4, 0))).weights())
+        assertEquals(listOf<Long?>(9_000), plan(last, listOf(set(100, 5), set(100, 4))).weights())
+    }
+
+    @Test
+    fun aWeightChosenTodayIsKeptAndTheRepsFollowIt() {
+        val last = listOf(set(60, 7), set(60, 7), set(60, 7))
+        val heavier = plan(last, listOf(set(65, 6)))
+        assertEquals(listOf<Long?>(6_500, 6_500), heavier.weights())
+        assertEquals(listOf(6, 6), heavier.reps())
+        assertEquals(listOf(8, 8), plan(last, listOf(set(50, 8))).reps())
+    }
+
+    @Test
+    fun strengthIsATopSetThenLighterSetsSizedByIt() {
+        val last = listOf(set(100, 4), set(90, 5), set(90, 5))
+        val before = plan(last, min = 3, max = 5, training = strong)
+        assertEquals(listOf<Long?>(10_000, 9_000, 9_000), before.weights())
+        assertEquals(listOf(5, 5, 5), before.reps())
+        assertEquals(listOf<Int?>(2, 3, 3), before.rir())
+        // An easier top set leaves heavier back-offs, a hard one lighter; always under the top set.
+        assertEquals(listOf<Long?>(9_500, 9_500), plan(last, listOf(set(100, 5, 4)), min = 3, max = 5, training = strong).weights())
+        assertEquals(listOf<Long?>(9_000, 9_000), plan(last, listOf(set(100, 4, 0)), min = 3, max = 5, training = strong).weights())
+        // Not for isolation work.
+        assertEquals(listOf<Long?>(1_000, 1_000, 1_000), plan(listOf(set(10, 9)), profile = curl, min = 8, max = 12, training = strong).weights())
+    }
+
+    @Test
+    fun withSuggestionsOffTheRowsSimplyRepeatLastTime() {
+        val plan = plan(listOf(set(60, 8), set(55, 7)), suggest = false)
+        assertEquals(listOf<Long?>(6_000, 5_500, 5_500), plan.weights())
+        assertEquals(listOf(8, 7, 7), plan.reps())
+        assertEquals(listOf<Int?>(null, null, null), plan.rir())
+    }
+
+    @Test
+    fun aHeldExerciseGrowsByFiveSeconds() {
+        val plan = plan(listOf(set(0, 40), set(0, 60)), min = 30, max = 60, sets = 2, held = true)
+        assertEquals(listOf(45, 65), plan.reps())
+        assertEquals(listOf<Int?>(null, null), plan.rir())
+    }
+
+    @Test
+    fun extraSetsAfterThePlanStillHaveATarget() =
+        assertEquals(1, plan(listOf(set(60, 8)), List(3) { set(60, 8) }).size)
+
+    @Test
+    fun aWarmupIsHalfTheWeight() {
+        assertEquals(3_000L to 10, SetPlanner.warmup(6_000, WeightUnit.KG))
+        assertEquals(null to 10, SetPlanner.warmup(null, WeightUnit.KG))
+    }
+}
+
+class SmartRestTest {
+    private val bench = ExerciseProfile("strength", "compound", "barbell", listOf("chest"), "chest")
+    private val curl = ExerciseProfile("strength", "isolation", "dumbbell", listOf("biceps"), "biceps")
+
+    @Test
+    fun nearFailureStrengthAndFallingRepsRestLonger() {
+        assertEquals(150, TrainingGuidance.restAfter(bench, 8, false))
+        assertEquals(150, TrainingGuidance.restAfter(bench, 8, false, rir = 3))
+        assertEquals(180, TrainingGuidance.restAfter(bench, 8, false, rir = 1))
+        assertEquals(105, TrainingGuidance.restAfter(curl, 12, false, rir = 0))
+        assertEquals(180, TrainingGuidance.restAfter(bench, 8, false, focus = TrainingFocus.STRENGTH))
+        assertEquals(90, TrainingGuidance.restAfter(curl, 12, false, focus = TrainingFocus.STRENGTH))
+        assertEquals(180, TrainingGuidance.restAfter(bench, 6, false, previousReps = 9))
+        assertEquals(150, TrainingGuidance.restAfter(bench, 7, false, previousReps = 9))
+        assertEquals(300, TrainingGuidance.restAfter(bench, 2, false, rir = 0, focus = TrainingFocus.STRENGTH, previousReps = 5))
+        assertEquals(60, TrainingGuidance.restAfter(bench, 8, true, rir = 0, focus = TrainingFocus.STRENGTH))
+    }
+}
+
 class TrainingGuidanceTest {
     private val squat = ExerciseProfile("strength", "compound", "barbell", listOf("quadriceps"), "legs")
     private val bench = ExerciseProfile("strength", "compound", "barbell", listOf("chest"), "chest")

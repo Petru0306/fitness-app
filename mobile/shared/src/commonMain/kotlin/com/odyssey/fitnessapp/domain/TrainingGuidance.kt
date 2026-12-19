@@ -12,6 +12,9 @@ data class ExerciseProfile(
     val equipment: String? = null,
     val primaryMuscles: List<String> = emptyList(),
     val muscleGroup: String? = null,
+    val secondaryMuscles: List<String> = emptyList(),
+    /** A static hold (plank): its "reps" are seconds. Stretches are held anyway. */
+    val held: Boolean = false,
 )
 
 /** Training style of an exercise: drives the recommended sets/reps and the automatic rest. */
@@ -68,6 +71,7 @@ object TrainingGuidance {
     const val MIN_REST = 30
     const val MAX_REST = 300
     const val WARMUP_REST = 60
+    private const val REPS_DROP = 3
 
     fun kind(profile: ExerciseProfile): ExerciseKind {
         val primary = profile.primaryMuscles
@@ -99,7 +103,8 @@ object TrainingGuidance {
             ExerciseKind.COMPOUND -> Recommendation(3, 4, 8, 12, rest)
             ExerciseKind.ISOLATION -> Recommendation(2, 4, 10, 15, rest)
             ExerciseKind.SMALL_MUSCLE -> Recommendation(3, 4, 12, 20, rest)
-            ExerciseKind.CORE -> Recommendation(2, 4, 12, 20, rest)
+            ExerciseKind.CORE -> if (profile.held) Recommendation(2, 4, 30, 60, rest, holdSeconds = true)
+            else Recommendation(2, 4, 12, 20, rest)
             ExerciseKind.PLYOMETRIC -> Recommendation(3, 5, 5, 8, rest)
             ExerciseKind.STRETCH -> Recommendation(2, 3, 20, 30, rest, holdSeconds = true)
             ExerciseKind.CARDIO -> null
@@ -108,9 +113,18 @@ object TrainingGuidance {
 
     /**
      * Rest after a set, rounded to 15 s. [reps] = the set just done (null: a typical set of the
-     * exercise, for the info page).
+     * exercise, for the info page). Longer near failure ([rir] 0-1), for strength on multi-joint
+     * lifts, and when the reps fell by [REPS_DROP] or more from the set before at the same weight
+     * ([previousReps]): the rest before it was too short.
      */
-    fun restAfter(profile: ExerciseProfile, reps: Int?, warmup: Boolean): Int {
+    fun restAfter(
+        profile: ExerciseProfile,
+        reps: Int?,
+        warmup: Boolean,
+        rir: Int? = null,
+        focus: TrainingFocus? = null,
+        previousReps: Int? = null,
+    ): Int {
         val kind = kind(profile)
         val base = when (kind) {
             ExerciseKind.POWER -> 180
@@ -135,6 +149,9 @@ object TrainingGuidance {
         val lowerBody = profile.primaryMuscles.any { it in LOWER_BODY } ||
             (profile.primaryMuscles.isEmpty() && profile.muscleGroup in setOf("legs", "glutes"))
         if (multiJoint && lowerBody) rest += 30
+        if (rir != null && rir <= 1) rest += if (multiJoint) 30 else 15
+        if (multiJoint && focus == TrainingFocus.STRENGTH) rest += 30
+        if (reps != null && previousReps != null && previousReps - reps >= REPS_DROP) rest += 30
         return ((rest + 7) / 15 * 15).coerceIn(MIN_REST, MAX_REST)
     }
 }

@@ -26,6 +26,10 @@ import java.util.List;
  *   <li>Not reached, but stuck at this weight: no new best (total reps) for
  *       {@value #DELOAD_AFTER} workouts → {@link Type#DELOAD} (about -10%, top of the range);
  *       for {@value #PLATEAU_AFTER} → {@link Type#PLATEAU}: one more rep, said explicitly.</li>
+ *   <li>Reps in reserve, where given, correct the above (without them nothing changes): every set
+ *       inside the range with {@value #EASY_RIR}+ left → add weight without waiting for the top;
+ *       every set under the range with at most {@value #HARD_RIR} left → {@link Type#LOWER_WEIGHT};
+ *       and a rated set's jump counts the reps it had left, minus {@value #RESERVE} to keep.</li>
  *   <li>Otherwise {@link Type#HOLD_WEIGHT}: same weight, one more rep than the weakest set
  *       (up to the top of the range).</li>
  * </ol>
@@ -37,6 +41,14 @@ public final class ProgressionRules {
     /** Workouts after the best one at the same weight without beating it. */
     static final int PLATEAU_AFTER = 2;
     static final int DELOAD_AFTER = 4;
+    /** This many reps left on every set: too light. */
+    static final int EASY_RIR = 4;
+    /** At most this many left on every set, all under the range: too heavy. */
+    static final int HARD_RIR = 1;
+    /** Reps to keep in reserve after a jump measured by RIR. */
+    static final int RESERVE = 2;
+    /** Estimates further from failure are guesses: more than this counts as this. */
+    static final int MAX_COUNTED_RIR = 4;
 
     public enum Type {
         /** Never performed: no weight suggestion, aim for the bottom of the range. */
@@ -52,11 +64,16 @@ public final class ProgressionRules {
         /** Several workouts at this weight without a new best: one more rep, explicitly. */
         PLATEAU,
         /** Stuck for long: about 10% less, aiming for the top of the range, to build back up. */
-        DELOAD
+        DELOAD,
+        /** Every set under the range, close to failure: less weight, back inside the range. */
+        LOWER_WEIGHT
     }
 
-    /** A completed working set: weight in hundredths of the user's unit. */
-    public record Set(long weight, int reps) {
+    /** A completed working set: weight in hundredths of the user's unit; {@code rir} null = not given. */
+    public record Set(long weight, int reps, Integer rir) {
+        public Set(long weight, int reps) {
+            this(weight, reps, null);
+        }
     }
 
     /**
@@ -100,7 +117,9 @@ public final class ProgressionRules {
                     : new Suggestion(Type.HOLD_WEIGHT, 0L, Math.min(repsMax, weakest + 1), sessionsAtWeight);
         }
 
-        if (reachedTop) {
+        boolean tooEasy = last.size() >= targetSets && weakest >= repsMin
+                && last.stream().allMatch(s -> s.rir() != null && s.rir() >= EASY_RIR);
+        if (reachedTop || tooEasy) {
             if (history.size() > 1 && top(history.get(1)) > weight && fellShort(history.get(1), targetSets, repsMin)) {
                 return new Suggestion(Type.BUILD_REPS, weight, weakest + 1, sessionsAtWeight);
             }
@@ -108,6 +127,12 @@ public final class ProgressionRules {
                     .anyMatch(s -> top(s) > weight && fellShort(s, targetSets, repsMin));
             long jumps = heavierFailed ? 1 : jumps(last, weight, repsMin, step);
             return new Suggestion(Type.INCREASE_WEIGHT, weight + jumps * step, repsMin, sessionsAtWeight);
+        }
+
+        boolean tooHeavy = last.size() > 1 && last.stream()
+                .allMatch(s -> s.reps() < repsMin && s.rir() != null && s.rir() <= HARD_RIR);
+        if (tooHeavy) {
+            return new Suggestion(Type.LOWER_WEIGHT, lower(last, weight, repsMin, step), repsMin, sessionsAtWeight);
         }
 
         int sinceBest = workoutsSinceBest(atWeight);
@@ -127,11 +152,25 @@ public final class ProgressionRules {
      * increment, at most 10% of the current weight.
      */
     private static long jumps(List<Set> sets, long weight, int repsMin, long step) {
-        long best = sets.stream().mapToLong(s -> s.weight() * (30 + s.reps())).max().orElseThrow();
-        long room = best - weight * (30 + repsMin);
-        long byStrength = room <= 0 ? 0 : room / (step * (30 + repsMin));
+        long byStrength = sets.stream().mapToLong(s -> {
+            long goal = 30 + repsMin + (s.rir() == null ? 0 : RESERVE);
+            long room = s.weight() * (30 + s.reps() + counted(s)) - weight * goal;
+            return room <= 0 ? 0 : room / (step * goal);
+        }).max().orElseThrow();
         long cap = Math.max(1, weight / (10 * step));
         return Math.max(1, Math.min(byStrength, cap));
+    }
+
+    /** What the best set allows at the bottom of the range with some reserve: 1 increment to about 10% less. */
+    private static long lower(List<Set> sets, long weight, int repsMin, long step) {
+        long allowed = sets.stream()
+                .mapToLong(s -> s.weight() * (30 + s.reps() + counted(s)) / (30 + repsMin + RESERVE) / step * step)
+                .max().orElseThrow();
+        return Math.max(deload(weight, step), Math.max(0, Math.min(allowed, weight - step)));
+    }
+
+    private static int counted(Set set) {
+        return set.rir() == null ? 0 : Math.min(set.rir(), MAX_COUNTED_RIR);
     }
 
     /** About 90%, on the increment grid, at least one increment lower, never negative. */

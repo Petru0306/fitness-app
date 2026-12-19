@@ -14,6 +14,7 @@ import com.odyssey.fitnessapp.db.Workout_session
 import com.odyssey.fitnessapp.db.Workout_set
 import com.odyssey.fitnessapp.domain.ExerciseProfile
 import com.odyssey.fitnessapp.domain.Progression
+import com.odyssey.fitnessapp.domain.SplitCatalog
 import com.odyssey.fitnessapp.domain.Rir
 import com.odyssey.fitnessapp.domain.SetResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,6 +60,8 @@ data class WorkoutExercise(
     val sets: List<LoggedSet>,
     /** How the exercise is trained (automatic rest, recommended range). */
     val profile: ExerciseProfile = ExerciseProfile(),
+    /** Path of its small picture on the server; null for custom exercises. */
+    val thumbnail: String? = null,
 )
 
 data class Workout(
@@ -72,7 +75,7 @@ data class Workout(
 
 /** One earlier workout's sets for a single exercise. */
 data class Performance(val sessionId: String, val startedAt: Instant, val sets: List<LoggedSet>) {
-    val workingSets: List<SetResult> get() = sets.filter { !it.warmup }.map { SetResult(it.weightMilli, it.reps) }
+    val workingSets: List<SetResult> get() = sets.filter { !it.warmup }.map { SetResult(it.weightMilli, it.reps, it.rir) }
 }
 
 data class HistoryEntry(
@@ -162,8 +165,10 @@ class WorkoutRepository(
             if (routineId == null) flowOf(null) else db.routineQueries.selectById(routineId).asFlow().mapToOneOrNull(database.io),
         ) { sets, order, library, routineExercises, routine ->
             val names = library.associate { it.id to it.name }
+            val thumbnails = library.associate { it.id to it.media_thumbnail }
             val profiles = library.associate {
-                it.id to ExerciseProfile(it.category, it.mechanic, it.equipment, it.primary_muscles, it.muscle_group_name)
+                it.id to ExerciseProfile(it.category, it.mechanic, it.equipment, it.primary_muscles, it.muscle_group_name,
+                    it.secondary_muscles, it.name in SplitCatalog.held)
             }
             val targets = routineExercises.groupBy { it.exercise_id }.mapValues { (_, rows) ->
                 rows.first().let {
@@ -196,6 +201,7 @@ class WorkoutRepository(
                         target = targets[exerciseId],
                         sets = setsByExercise[exerciseId].orEmpty().map { it.toLoggedSet() },
                         profile = profiles[exerciseId] ?: ExerciseProfile(),
+                        thumbnail = thumbnails[exerciseId],
                     )
                 },
             )

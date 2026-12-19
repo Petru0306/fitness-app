@@ -62,7 +62,8 @@ public class ProgressionService {
                                                WeightUnit unit) {
         List<List<ProgressionRules.Set>> converted = sessions.stream()
                 .map(sets -> sets.stream()
-                        .map(set -> new ProgressionRules.Set(hundredths(unit.fromKg(set.getWeight())), set.getReps()))
+                        .map(set -> new ProgressionRules.Set(hundredths(unit.fromKg(set.getWeight())), set.getReps(),
+                                set.getRir()))
                         .toList())
                 .toList();
         return ProgressionRules.suggest(converted, targetSets, repsMin, repsMax, hundredths(unit.progressionIncrement()));

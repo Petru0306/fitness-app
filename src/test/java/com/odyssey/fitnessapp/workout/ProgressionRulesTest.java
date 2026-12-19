@@ -153,6 +153,55 @@ class ProgressionRulesTest {
         assertSuggestion(ProgressionRules.suggest(history, 3, 8, 12, KG), Type.HOLD_WEIGHT, 10000L, 10);
     }
 
+    /** {reps, rir} pairs at one weight. */
+    private static List<ProgressionRules.Set> rated(long weight, int[]... sets) {
+        return Arrays.stream(sets).map(s -> new ProgressionRules.Set(weight, s[0], s[1])).toList();
+    }
+
+    @Test
+    void setsFarFromFailureAddWeightBeforeTheTopOfTheRange() {
+        // 100 x 8 with 4 left: 12 reps possible -> ~105 kg for 8 reps with 2 left.
+        Suggestion s = ProgressionRules.suggest(newestFirst(rated(10000, new int[]{8, 5}, new int[]{8, 4}, new int[]{8, 4})), 3, 8, 12, KG);
+        assertSuggestion(s, Type.INCREASE_WEIGHT, 10500L, 8);
+    }
+
+    @Test
+    void oneHardOrUnratedSetIsNotTooEasy() {
+        assertSuggestion(ProgressionRules.suggest(newestFirst(rated(10000, new int[]{8, 5}, new int[]{8, 4}, new int[]{8, 3})), 3, 8, 12, KG),
+                Type.HOLD_WEIGHT, 10000L, 9);
+        List<ProgressionRules.Set> mixed = new ArrayList<>(rated(10000, new int[]{8, 5}, new int[]{8, 5}));
+        mixed.add(new ProgressionRules.Set(10000, 8));
+        assertSuggestion(ProgressionRules.suggest(newestFirst(mixed), 3, 8, 12, KG), Type.HOLD_WEIGHT, 10000L, 9);
+    }
+
+    @Test
+    void theTopReachedAtFailureStillAddsOnlyOneIncrement() {
+        Suggestion s = ProgressionRules.suggest(newestFirst(rated(10000, new int[]{9, 0}, new int[]{9, 0}, new int[]{9, 0})), 3, 6, 8, KG);
+        assertSuggestion(s, Type.INCREASE_WEIGHT, 10250L, 6);
+    }
+
+    @Test
+    void theTopReachedWithRepsLeftJumpsFurther() {
+        // 11 reps possible -> 100 x 41 / 38 = 107.9 for 6 reps with 2 left.
+        Suggestion s = ProgressionRules.suggest(newestFirst(rated(10000, new int[]{8, 3}, new int[]{8, 3}, new int[]{8, 3})), 3, 6, 8, KG);
+        assertSuggestion(s, Type.INCREASE_WEIGHT, 10750L, 6);
+    }
+
+    @Test
+    void everySetUnderTheRangeNearFailureLowersTheWeight() {
+        Suggestion s = ProgressionRules.suggest(newestFirst(rated(10000, new int[]{7, 1}, new int[]{6, 0}, new int[]{5, 0})), 3, 8, 12, KG);
+        assertSuggestion(s, Type.LOWER_WEIGHT, 9500L, 8);
+        // Never more than about 10% at once.
+        assertSuggestion(ProgressionRules.suggest(newestFirst(rated(10000, new int[]{3, 0}, new int[]{2, 0})), 3, 8, 12, KG),
+                Type.LOWER_WEIGHT, 9000L, 8);
+    }
+
+    @Test
+    void underTheRangeWithoutRirOrAfterASingleSetKeepsTheWeight() {
+        assertSuggestion(ProgressionRules.suggest(newestFirst(workout(10000, 7, 6, 5)), 3, 8, 12, KG), Type.HOLD_WEIGHT, 10000L, 6);
+        assertSuggestion(ProgressionRules.suggest(newestFirst(rated(10000, new int[]{6, 0})), 3, 8, 12, KG), Type.HOLD_WEIGHT, 10000L, 7);
+    }
+
     @Test
     void anInvalidRangeIsRefused() {
         assertThatThrownBy(() -> ProgressionRules.suggest(List.of(), 3, 10, 8, KG))

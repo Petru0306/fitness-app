@@ -11,6 +11,7 @@ import com.odyssey.fitnessapp.data.remote.ExerciseMedia
 import com.odyssey.fitnessapp.data.sync.EntityType
 import com.odyssey.fitnessapp.data.sync.Operation
 import com.odyssey.fitnessapp.domain.ExerciseProfile
+import com.odyssey.fitnessapp.domain.SplitCatalog
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -123,7 +124,8 @@ class ExerciseRepository(
                     frameUrls = it.media_frames.map(media::url),
                     thumbnailUrl = it.media_thumbnail?.let(media::url),
                 ).takeIf { guide -> guide.hasContent() },
-                profile = ExerciseProfile(it.category, it.mechanic, it.equipment, it.primary_muscles, it.muscle_group_name),
+                profile = ExerciseProfile(it.category, it.mechanic, it.equipment, it.primary_muscles, it.muscle_group_name,
+                    held = it.name in SplitCatalog.held),
             )
         }
     }
@@ -139,7 +141,8 @@ class ExerciseRepository(
     /** Name and training profile, e.g. for the defaults of an exercise added to a routine. */
     suspend fun profile(exerciseId: String): Pair<String, ExerciseProfile>? = withContext(database.io) {
         db.exerciseQueries.selectWithGroup(exerciseId).executeAsOneOrNull()?.let {
-            it.name to ExerciseProfile(it.category, it.mechanic, it.equipment, it.primary_muscles, it.muscle_group_name)
+            it.name to ExerciseProfile(it.category, it.mechanic, it.equipment, it.primary_muscles, it.muscle_group_name,
+                    held = it.name in SplitCatalog.held)
         }
     }
 

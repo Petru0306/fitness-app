@@ -396,7 +396,8 @@ fun MainNavigation(container: AppContainer) {
                 val picked by entry.savedStateHandle.getStateFlow<String?>(PICKED_EXERCISE_KEY, null).collectAsStateWithLifecycle()
                 ActiveWorkoutScreen(
                     viewModel = viewModel {
-                        ActiveWorkoutViewModel(container.workouts, container.profile, container.restTimer, container.sync)
+                        ActiveWorkoutViewModel(container.workouts, container.profile, container.trainingProfiles,
+                            container.restTimer, container.sync)
                     },
                     pickedExerciseId = picked,
                     onPickedExerciseConsumed = { entry.savedStateHandle[PICKED_EXERCISE_KEY] = null },
@@ -415,6 +416,7 @@ fun MainNavigation(container: AppContainer) {
                         )
                     },
                     mediaUrls = container.exercises::mediaUrls,
+                    thumbnailUrl = container.exerciseMedia::url,
                     onFinished = { sessionId ->
                         navController.navigate(WorkoutSummaryRoute(sessionId)) {
                             popUpTo<ActiveWorkoutRoute> { inclusive = true }
