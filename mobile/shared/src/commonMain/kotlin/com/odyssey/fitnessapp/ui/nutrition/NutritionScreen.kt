@@ -1,5 +1,7 @@
 package com.odyssey.fitnessapp.ui.nutrition
 
+import com.odyssey.fitnessapp.domain.WorkoutEnergy
+import com.odyssey.fitnessapp.data.repository.WorkoutRepository
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.combine
@@ -104,10 +106,11 @@ import kotlinx.datetime.plus
 @OptIn(ExperimentalCoroutinesApi::class)
 class NutritionViewModel(
     private val nutrition: NutritionRepository,
-    bodyWeight: BodyWeightRepository,
+    private val bodyWeight: BodyWeightRepository,
     profile: ProfileRepository,
     private val sync: SyncCoordinator,
     health: HealthRepository,
+    workouts: WorkoutRepository,
 ) : ViewModel() {
     private val _day = MutableStateFlow(nutrition.today())
     val day: StateFlow<LocalDate> = _day.asStateFlow()
@@ -116,6 +119,17 @@ class NutritionViewModel(
     val burned: StateFlow<Pair<LocalDate, Long>?> = combine(_day, health.accessChanges) { d, _ -> d }
         .mapLatest { d -> health.activeCaloriesX100(d)?.let { d to it } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** What the shown day's workouts burned, estimated (low to high, summed); only used without a watch. */
+    val workoutEnergy: StateFlow<Pair<LocalDate, IntRange>?> =
+        combine(_day, workouts.observeHistory(), bodyWeight.observeDaily()) { d, history, _ -> d to history }
+            .mapLatest { (d, history) ->
+                val weight = bodyWeight.weightOn(d) ?: return@mapLatest null
+                val ranges = history.filter { workouts.dayOf(it.startedAt) == d }
+                    .mapNotNull { WorkoutEnergy.estimate(weight, it.endedAt - it.startedAt, it.workingSets.toInt()) }
+                if (ranges.isEmpty()) null else d to ranges.sumOf { it.first }..ranges.sumOf { it.last }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val log: StateFlow<DayLog?> = _day.flatMapLatest { nutrition.observeDay(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -186,6 +200,7 @@ fun NutritionScreen(
     val latestWeight by viewModel.latestWeight.collectAsStateWithLifecycle()
     val unit by viewModel.unit.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val workoutEnergy by viewModel.workoutEnergy.collectAsStateWithLifecycle()
     val burned by viewModel.burned.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<LoggedFood?>(null) }
     val today = viewModel.today()
@@ -225,8 +240,12 @@ fun NutritionScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item { SummaryCard(current, onEditGoals) }
-                burned?.takeIf { it.first == day }?.let { (_, kcalX100) ->
-                    item { ActivityCard(current.total.kcalX100, kcalX100) }
+                val measured = burned?.takeIf { it.first == day }?.second
+                val estimated = workoutEnergy?.takeIf { it.first == day }?.second
+                if (measured != null) {
+                    item(key = "activity") { ActivityCard(current.total.kcalX100, measured) }
+                } else if (estimated != null) {
+                    item(key = "activity") { WorkoutEnergyCard(estimated, Modifier.animateItem()) }
                 }
                 // The quickest way to log a meal — straight to the camera, into the meal of this hour —
                 // as the screen's one primary action, in the flow under the day's total. (A floating
@@ -276,6 +295,23 @@ fun NutritionScreen(
                 editing = null
             },
             onDismiss = { editing = null },
+        )
+    }
+}
+
+/** Without a watch: what the day's workouts burned, as a range that doesn't touch the target. */
+@Composable
+private fun WorkoutEnergyCard(kcal: IntRange, modifier: Modifier = Modifier) {
+    OdysseyCard(modifier.fillMaxWidth()) {
+        Row {
+            Text(Strings.workoutOfDayEnergy, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(Strings.energyRange(kcal), style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(
+            Strings.workoutOfDayEnergyNote,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Space.xxs),
         )
     }
 }

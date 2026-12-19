@@ -371,3 +371,8 @@ internal val WorkoutExercise.held: Boolean get() = TrainingGuidance.recommendati
 
 /** What the working sets done so far trained. */
 internal fun Workout.muscleLoad(): MuscleLoad = MuscleLoad.of(exercises.map { it.profile to it.workingSets() })
+
+/** Repetitions of the working sets, without holds and cardio (whose numbers aren't repetitions). */
+internal fun Workout.countedReps(): Int = exercises
+    .filter { !it.held && TrainingGuidance.recommendation(it.profile) != null }
+    .sumOf { e -> e.sets.filter { !it.warmup }.sumOf { it.reps } }

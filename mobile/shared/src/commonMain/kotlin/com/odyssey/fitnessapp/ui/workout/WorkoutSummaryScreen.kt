@@ -1,5 +1,17 @@
 package com.odyssey.fitnessapp.ui.workout
 
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.odyssey.fitnessapp.ui.theme.TabularNumbers
+import com.odyssey.fitnessapp.ui.components.MuscleDistribution
+import com.odyssey.fitnessapp.data.health.HealthRepository
+import com.odyssey.fitnessapp.data.repository.BodyWeightRepository
+import com.odyssey.fitnessapp.data.repository.TrainingProfileRepository
+import com.odyssey.fitnessapp.domain.formatWhole
+import com.odyssey.fitnessapp.domain.MuscleLoad
+import com.odyssey.fitnessapp.domain.WorkoutEnergy
+import com.odyssey.fitnessapp.domain.Sex
+import com.odyssey.fitnessapp.domain.Tale
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -87,27 +99,62 @@ data class WorkoutSummary(
     val records: List<SessionRecord>,
     val journey: Journey,
     val unit: WeightUnit,
+    val tale: Tale?,
+    val sex: Sex?,
 )
+
+/** Calories of a workout: what the watch measured, else our estimate, else why there is none. */
+sealed interface Energy {
+    data class Measured(val kcalX100: Long) : Energy
+    data class Estimated(val kcal: IntRange) : Energy
+    data object NeedsWeight : Energy
+}
 
 class WorkoutSummaryViewModel(
     sessionId: String,
     workouts: WorkoutRepository,
     profile: ProfileRepository,
+    trainingProfiles: TrainingProfileRepository,
+    bodyWeight: BodyWeightRepository,
+    health: HealthRepository,
 ) : ViewModel() {
+    private val workout = workouts.observeWorkout(sessionId).filterNotNull()
+
+    /** The watch may deliver its data later: read again whenever access changes. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val energy: StateFlow<Energy?> = combine(workout, health.accessChanges) { w, _ -> w }
+        .mapLatest { w ->
+            val end = w.endedAt ?: return@mapLatest null
+            val sets = w.exercises.sumOf { it.workingSets() }
+            val measured = health.activeCaloriesDuringX100(w.startedAt, end)?.takeIf { it > 0 }
+            val weight = bodyWeight.weightOn(workouts.dayOf(w.startedAt))
+            when {
+                measured != null -> Energy.Measured(measured)
+                sets == 0 -> null
+                weight == null -> Energy.NeedsWeight
+                else -> WorkoutEnergy.estimate(weight, end - w.startedAt, sets)?.let(Energy::Estimated)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val summary: StateFlow<WorkoutSummary?> = combine(
-        workouts.observeWorkout(sessionId).filterNotNull(),
+        workout,
         workouts.observeFinishedCount(),
         profile.observeWeightUnit(),
         flow { emit(workouts.records(sessionId)) },
-    ) { workout, finished, unit, records ->
+        trainingProfiles.observe(),
+    ) { workout, finished, unit, records, training ->
         val working = workout.exercises.flatMap { e -> e.sets.filter { !it.warmup } }
+        val volume = working.sumOf { it.weightMilli * it.reps }
         WorkoutSummary(
             workout = workout,
             workingSets = working.size,
-            volumeMilli = working.sumOf { it.weightMilli * it.reps },
+            volumeMilli = volume,
             records = records,
             journey = Journey(finished),
             unit = unit,
+            tale = workouts.tale(sessionId, volume, workout.countedReps()),
+            sex = training?.sex,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
@@ -119,6 +166,7 @@ class WorkoutSummaryViewModel(
 @Composable
 fun WorkoutSummaryScreen(viewModel: WorkoutSummaryViewModel, onDone: () -> Unit) {
     val summary by viewModel.summary.collectAsStateWithLifecycle()
+    val energy by viewModel.energy.collectAsStateWithLifecycle()
     val s = summary ?: run {
         Loading()
         return
@@ -162,10 +210,27 @@ fun WorkoutSummaryScreen(viewModel: WorkoutSummaryViewModel, onDone: () -> Unit)
                                 unit = s.unit.label,
                             )
                         }
+                        s.tale?.let {
+                            Text(
+                                Strings.tale(it),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontStyle = FontStyle.Italic,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = Space.sm),
+                            )
+                        }
+                        energy?.let { EnergyLine(it) }
                     }
                 }
                 Reveal(shown >= 3) { Records(s.records, s.unit) }
-                Reveal(shown >= 4) {
+                val muscles = remember(s.workout) { s.workout.muscleLoad() }
+                if (!muscles.isEmpty) Reveal(shown >= 4) {
+                    Column {
+                        SectionHeader(Strings.musclesToday)
+                        OdysseyCard(Modifier.fillMaxWidth()) { MuscleDistribution(muscles, MuscleLoad.Scale.WORKOUT, s.sex) }
+                    }
+                }
+                Reveal(shown >= 5) {
                     Column {
                         SectionHeader(Strings.journey)
                         val reached = s.journey.justReached
@@ -246,6 +311,27 @@ private fun CantoCard(s: WorkoutSummary) {
     }
 }
 
+/** Calories under the numbers: a range when estimated, one number only when a watch measured it. */
+@Composable
+private fun EnergyLine(energy: Energy) {
+    HorizontalDivider(Modifier.padding(vertical = Space.sm), color = Odyssey.hairline)
+    val (value, note) = when (energy) {
+        is Energy.Measured -> "${formatWhole(energy.kcalX100)} ${Strings.kcal}" to Strings.energyMeasured
+        is Energy.Estimated -> Strings.energyRange(energy.kcal) to Strings.energyEstimated
+        Energy.NeedsWeight -> null to Strings.energyNeedsWeight
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(Strings.workoutEnergy, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (value != null) Text(value, style = MaterialTheme.typography.titleSmall.merge(TabularNumbers))
+    }
+    Text(
+        note,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = Space.xxs),
+    )
+}
+
 @Composable
 private fun Reveal(visible: Boolean, content: @Composable () -> Unit) {
     AnimatedVisibility(
@@ -254,8 +340,8 @@ private fun Reveal(visible: Boolean, content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** How many sections the summary reveals in turn: canto, numbers, records, voyage. */
-private const val SECTIONS = 4
+/** How many sections the summary reveals in turn: canto, numbers, records, muscles, voyage. */
+private const val SECTIONS = 5
 
 /** A number that counts up from zero once, quickly; already there under reduced motion. */
 @Composable

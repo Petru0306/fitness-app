@@ -1,5 +1,8 @@
 package com.odyssey.fitnessapp.ui
 
+import com.odyssey.fitnessapp.domain.TaleObject
+import com.odyssey.fitnessapp.domain.TaleAct
+import com.odyssey.fitnessapp.domain.Tale
 import com.odyssey.fitnessapp.data.repository.RecordType
 import com.odyssey.fitnessapp.domain.BodyArea
 import com.odyssey.fitnessapp.domain.DayPart
@@ -1059,6 +1062,70 @@ object Strings {
         else -> "$rir repetări în rezervă"
     }
 
+    // The small joke under the volume: one ("un scut…") and many ("scuturi…").
+    private fun taleObject(thing: TaleObject): Pair<String, String> = when (thing) {
+        TaleObject.SHIELD -> "un scut de hoplit" to "scuturi de hoplit"
+        TaleObject.LYRE -> "o liră de aed" to "lire de aed"
+        TaleObject.WINE_CUP -> "o cupă plină cu vin" to "cupe pline cu vin"
+        TaleObject.CAULDRON -> "un cazan de bronz" to "cazane de bronz"
+        TaleObject.HOUND -> "bătrânul câine Argos" to "câini ca Argos"
+        TaleObject.ARMOUR -> "o armură de bronz" to "armuri de bronz"
+        TaleObject.AMPHORA -> "o amforă plină cu vin" to "amfore pline cu vin"
+        TaleObject.LOOM -> "războiul de țesut al Penelopei" to "războaie de țesut ca al Penelopei"
+        TaleObject.WIND_BAG -> "burduful cu vânturi al lui Eol" to "burdufuri cu vânturi de la Eol"
+        TaleObject.SIREN -> "o sirenă care cântă fals" to "sirene care cântă fals"
+        TaleObject.RAM -> "berbecul sub care a evadat Ulise" to "berbeci din turma lui Polifem"
+        TaleObject.ULYSSES -> "Ulise, cu armură cu tot" to "Ulise în armură, unul peste altul"
+        TaleObject.CIRCE_PIG -> "un marinar prefăcut în porc de Circe" to "marinari prefăcuți în porci de Circe"
+        TaleObject.ANCHOR -> "o ancoră de piatră" to "ancore de piatră"
+        TaleObject.SCYLLA_HEAD -> "un cap al Scilei" to "capete ale Scilei (are doar șase, dar cine le mai numără)"
+        TaleObject.LION -> "un leu de pe insula lui Circe" to "lei de pe insula lui Circe"
+        TaleObject.OLIVE_BED -> "patul lui Ulise, cel care nu se poate muta" to "paturi ca al lui Ulise, care nu se pot muta"
+        TaleObject.MAST -> "catargul de care s-a legat Ulise" to "catarge, cu tot cu Ulise legat de ele"
+        TaleObject.WAR_HORSE -> "un cal de război (unul adevărat)" to "cai de război (dintre cei adevărați)"
+        TaleObject.CERBERUS -> "Cerber, cu toate trei capetele" to "Cerberi, cu câte trei capete"
+        TaleObject.OIL_JAR -> "un chiup plin cu ulei" to "chiupuri pline cu ulei"
+        TaleObject.SUN_OX -> "un bou al Soarelui (nu-l mânca)" to "boi ai Soarelui (nu-i mânca)"
+        TaleObject.CHARIOT -> "un car de luptă cu tot cu cai" to "care de luptă cu tot cu cai"
+        TaleObject.CYCLOPS -> "un Ciclop înainte de cină" to "Ciclopi înainte de cină"
+        TaleObject.THROWN_ROCK -> "stânca aruncată de Polifem" to "stânci aruncate de Polifem"
+        TaleObject.TROY_GATE -> "o poartă a Troiei" to "porți ale Troiei"
+        TaleObject.CAVE_DOOR -> "bolovanul de la ușa lui Polifem" to "bolovani ca la ușa lui Polifem"
+        TaleObject.TROJAN_HORSE -> "Calul Troian, cu greci cu tot" to "Cai Troieni, cu greci cu tot"
+        TaleObject.SUITORS -> "toți cei 108 pețitori ai Penelopei" to "cete de pețitori ai Penelopei, câte 108 în fiecare"
+        TaleObject.SHIP -> "corabia lui Ulise" to "corăbii ca a lui Ulise"
+        TaleObject.TEMPLE_COLUMN -> "o coloană de templu" to "coloane de templu"
+    }
+    private fun taleAct(act: TaleAct): Pair<String, String> = when (act) {
+        TaleAct.OAR_STROKES -> "lovitură de vâslă" to "lovituri de vâslă"
+        TaleAct.OLYMPUS_STEPS -> "treaptă spre Olimp" to "trepte spre Olimp"
+        TaleAct.WEB_KNOTS -> "nod desfăcut de Penelopa" to "noduri desfăcute noaptea de Penelopa"
+        TaleAct.ARROWS -> "săgeată din arcul lui Ulise" to "săgeți din arcul lui Ulise"
+        TaleAct.SHEEP -> "oaie numărată de Polifem" to "oi numărate de Polifem"
+        TaleAct.WAVES -> "val trimis de Poseidon" to "valuri trimise de Poseidon"
+        TaleAct.SIREN_NOTES -> "notă din cântecul sirenelor" to "note din cântecul sirenelor"
+        TaleAct.BEACH_STEPS -> "pas pe plaja din Itaca" to "pași pe plaja din Itaca"
+        TaleAct.WALL_STAIRS -> "treaptă pe zidul Troiei" to "trepte pe zidul Troiei"
+        TaleAct.STARS -> "stea numărată de la cârmă" to "stele numărate de la cârmă"
+        TaleAct.PITCHED_STONES -> "pietricică aruncată în mare" to "pietricele aruncate în mare"
+        TaleAct.HAMMER_BLOWS -> "lovitură de ciocan a lui Hefaistos" to "lovituri de ciocan ale lui Hefaistos"
+    }
+    fun tale(tale: Tale): String = when (tale) {
+        is Tale.Volume -> {
+            val (one, many) = taleObject(tale.thing)
+            "Cam cât " + (if (tale.count == 1) one else plural(tale.count, one, many)) + "."
+        }
+        is Tale.Reps -> taleAct(tale.act).let { (one, many) -> plural(tale.count, "repetare", "repetări") + ", cât " + plural(tale.count, one, many) + "." }
+    }
+
+    const val workoutEnergy = "Calorii arse"
+    fun energyRange(kcal: IntRange) = "~${kcal.first}–${kcal.last} kcal"
+    const val energyEstimated = "Estimare după greutatea ta, durată și serii. Nu o adăuga la ținta zilei: țintele calculate includ deja antrenamentele."
+    const val energyMeasured = "Măsurate de ceas, în timpul antrenamentului."
+    const val energyNeedsWeight = "Adaugă-ți greutatea în Progres și îți estimăm caloriile arse."
+    const val workoutOfDayEnergy = "Antrenament (estimat)"
+    const val workoutOfDayEnergyNote = "Ținta zilei rămâne aceeași."
+
     private val muscleGroupNames = mapOf(
         "chest" to "Piept",
         "back" to "Spate",
@@ -1145,6 +1212,7 @@ object Strings {
     const val warrior = "Războinicul văzut din față și din spate, cu mușchii lucrați colorați"
     const val musclesSoFar = "Mușchi lucrați până acum"
     const val musclesSoFarEmpty = "După prima serie, mușchii lucrați se colorează aici."
+    const val musclesToday = "Mușchi lucrați"
     const val musclesThisWeek = "Mușchi lucrați săptămâna asta"
     const val musclesThisWeekEmpty = "Niciun antrenament de luni încoace. Mușchii lucrați se colorează după primul."
     const val muscleSetsNote = "O serie contează întreagă la mușchii principali și pe jumătate la cei secundari."

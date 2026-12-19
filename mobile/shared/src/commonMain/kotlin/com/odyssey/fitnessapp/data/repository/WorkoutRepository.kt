@@ -1,5 +1,7 @@
 package com.odyssey.fitnessapp.data.repository
 
+import com.odyssey.fitnessapp.domain.VolumeTale
+import com.odyssey.fitnessapp.domain.Tale
 import kotlinx.datetime.minus
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.atStartOfDayIn
@@ -304,6 +306,25 @@ class WorkoutRepository(
             .sortedBy { it.exerciseName.lowercase() }
     }
 
+    /**
+     * The joke for a finished workout. The latest ones are remembered on this phone, so they don't
+     * repeat; asking again for the same workout gives the same one.
+     */
+    suspend fun tale(sessionId: String, volumeMilli: Long, reps: Int): Tale? = withContext(database.io) {
+        db.transactionWithResult {
+            val told = db.localStateQueries.selectValue(TALES_KEY).executeAsOneOrNull()
+                ?.lines()?.filter { ' ' in it }.orEmpty()
+            val before = told.takeWhile { !it.startsWith("$sessionId ") }
+            val tale = VolumeTale.pick(volumeMilli / 1000, reps, before.map { it.substringAfter(' ') }, sessionId.hashCode())
+            if (tale != null && before.size == told.size) {
+                // One more than is compared, so the latest workout still finds the ones before it.
+                val kept = (told + "$sessionId ${tale.key}").takeLast(VolumeTale.MEMORY + 1)
+                db.localStateQueries.putValue(TALES_KEY, kept.joinToString("\n"))
+            }
+            tale
+        }
+    }
+
     /** How many workouts have been finished: the voyage's distance. */
     fun observeFinishedCount(): Flow<Int> = observeWorkoutDays().map { it.size }
 
@@ -500,5 +521,6 @@ class WorkoutRepository(
         const val MAX_SETS_PER_EXERCISE = 100
         const val MAX_SETS_PER_WORKOUT = 500
         private const val SUGGESTIONS_KEY = "workout.suggestions"
+        private const val TALES_KEY = "workout.tales"
     }
 }

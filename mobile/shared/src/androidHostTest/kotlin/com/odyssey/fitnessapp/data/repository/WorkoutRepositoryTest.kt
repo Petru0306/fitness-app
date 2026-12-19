@@ -338,4 +338,12 @@ class WorkoutRepositoryTest {
         // Custom-like rows without muscles count for their group; warm-ups and the open workout don't.
         assertEquals(mapOf("chest" to 10), workouts.observeWeekMuscles().first().halfSets)
     }
+
+    @Test
+    fun theJokeOfAWorkoutStaysTheSameAndIsNotToldAgainSoon() = runTest {
+        val (_, workouts, _) = setUp()
+        val told = (1..11).map { workouts.tale("session-$it", 6_000_000, 100)!!.key }
+        assertEquals(11, told.toSet().size)
+        assertEquals(told.last(), workouts.tale("session-11", 6_000_000, 100)!!.key)
+    }
 }

@@ -1,5 +1,6 @@
 package com.odyssey.fitnessapp.data.repository
 
+import kotlinx.coroutines.flow.first
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import com.odyssey.fitnessapp.core.newId
@@ -29,6 +30,12 @@ class BodyWeightRepository(
         db.bodyWeightQueries.selectDaily().asFlow().mapToList(database.io).map { rows ->
             rows.map { BodyWeightPoint(LocalDate.parse(it.measured_on), it.weight_grams) }
         }
+
+    /** The weight to count with on [day]: the latest one up to then, else the first one after; null if never weighed. */
+    suspend fun weightOn(day: LocalDate): Long? {
+        val points = observeDaily().first()
+        return (points.lastOrNull { it.day <= day } ?: points.firstOrNull())?.weightMilli
+    }
 
     fun isValid(weightMilli: Long): Boolean =
         weightMilli in NutritionRules.MIN_BODY_WEIGHT_MILLI..NutritionRules.MAX_BODY_WEIGHT_MILLI

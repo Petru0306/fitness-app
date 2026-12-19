@@ -221,7 +221,8 @@ fun MainNavigation(container: AppContainer) {
             }
             composable<NutritionTab> {
                 NutritionScreen(
-                    viewModel = viewModel { NutritionViewModel(container.nutrition, container.bodyWeight, container.profile, container.sync, container.health) },
+                    viewModel = viewModel { NutritionViewModel(container.nutrition, container.bodyWeight, container.profile, container.sync, container.health,
+                        container.workouts) },
                     onAddFood = { day, meal -> navController.navigate(FoodSearchRoute(day.toString(), meal.wire)) },
                     onScan = { day, meal -> navController.navigate(MealCaptureRoute(day.toString(), meal.wire, CaptureStart.CAMERA.wire)) },
                     onEditGoals = { navController.navigate(NutritionGoalsRoute) },
@@ -328,7 +329,8 @@ fun MainNavigation(container: AppContainer) {
             composable<WorkoutSummaryRoute> { entry ->
                 val route = entry.toRoute<WorkoutSummaryRoute>()
                 WorkoutSummaryScreen(
-                    viewModel = viewModel { WorkoutSummaryViewModel(route.sessionId, container.workouts, container.profile) },
+                    viewModel = viewModel { WorkoutSummaryViewModel(route.sessionId, container.workouts, container.profile,
+                        container.trainingProfiles, container.bodyWeight, container.health) },
                     onDone = { navController.popBackStack() },
                 )
             }
