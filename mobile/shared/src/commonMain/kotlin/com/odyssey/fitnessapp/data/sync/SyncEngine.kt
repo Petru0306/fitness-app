@@ -30,6 +30,7 @@ import com.odyssey.fitnessapp.data.remote.SyncRoutineDto
 import com.odyssey.fitnessapp.data.remote.SyncRoutineExerciseDto
 import com.odyssey.fitnessapp.data.remote.SyncSessionDto
 import com.odyssey.fitnessapp.data.remote.SyncSetDto
+import com.odyssey.fitnessapp.data.remote.SyncSplitDto
 import com.odyssey.fitnessapp.data.remote.SyncTrainingProfileDto
 import com.odyssey.fitnessapp.db.Body_weight
 import com.odyssey.fitnessapp.db.Exercise
@@ -37,6 +38,7 @@ import com.odyssey.fitnessapp.db.Food
 import com.odyssey.fitnessapp.db.Food_entry
 import com.odyssey.fitnessapp.db.Nutrition_goal
 import com.odyssey.fitnessapp.db.Outbox
+import com.odyssey.fitnessapp.db.Split
 import com.odyssey.fitnessapp.db.Training_profile
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToOne
@@ -117,6 +119,7 @@ class SyncEngine(
         val measurements = mutableListOf<SyncMeasurementDto>()
         val photos = mutableListOf<SyncPhotoDto>()
         val trainingProfiles = mutableListOf<SyncTrainingProfileDto>()
+        val splits = mutableListOf<SyncSplitDto>()
         val deletions = mutableListOf<SyncDeletionDto>()
         val sent = mutableMapOf<Pair<EntityType, String>, Sent>()
 
@@ -143,6 +146,7 @@ class SyncEngine(
                 EntityType.MEASUREMENT -> measurementSnapshot(entry.entity_id)?.also { measurements += it }?.modifiedAt
                 EntityType.PHOTO -> photoSnapshot(entry.entity_id)?.also { photos += it }?.modifiedAt
                 EntityType.TRAINING_PROFILE -> trainingProfileSnapshot(entry.entity_id)?.also { trainingProfiles += it }?.modifiedAt
+                EntityType.SPLIT -> splitSnapshot(entry.entity_id)?.also { splits += it }?.modifiedAt
             }
             if (modifiedAt == null) {
                 // Nothing to send any more (e.g. a predefined exercise, or data wiped meanwhile).
@@ -152,7 +156,7 @@ class SyncEngine(
             }
         }
         return Payload(SyncPushRequestDto(exercises, routines, sessions, foods, foodEntries, bodyWeights, measurementTypes,
-                measurements, photos, deletions, trainingProfiles), sent)
+                measurements, photos, deletions, trainingProfiles, splits), sent)
     }
 
     private fun applyPushResults(response: SyncPushResponseDto, payload: Payload, rejected: MutableList<RejectedChange>) {
@@ -245,6 +249,12 @@ class SyncEngine(
                 instantFromEpochMicros(it.modified_at))
         }
 
+    private fun splitSnapshot(id: String): SyncSplitDto? =
+        db.splitQueries.selectById(id).executeAsOneOrNull()?.let {
+            SyncSplitDto(it.id, it.name, it.template_key, it.routine_ids, it.activated_at?.let(::instantFromEpochMicros),
+                instantFromEpochMicros(it.modified_at))
+        }
+
     private fun localModifiedAt(type: EntityType, id: String): Long? = when (type) {
         EntityType.EXERCISE -> db.exerciseQueries.selectById(id).executeAsOneOrNull()?.modified_at
         EntityType.ROUTINE -> db.routineQueries.selectById(id).executeAsOneOrNull()?.modified_at
@@ -256,6 +266,7 @@ class SyncEngine(
         EntityType.MEASUREMENT -> db.progressQueries.selectMeasurementById(id).executeAsOneOrNull()?.modified_at
         EntityType.PHOTO -> db.progressQueries.selectPhotoById(id).executeAsOneOrNull()?.modified_at
         EntityType.TRAINING_PROFILE -> db.trainingProfileQueries.selectById(id).executeAsOneOrNull()?.modified_at
+        EntityType.SPLIT -> db.splitQueries.selectById(id).executeAsOneOrNull()?.modified_at
     }
 
     // ------------------------------------------------------------------ photo content
@@ -422,6 +433,11 @@ class SyncEngine(
             db.foodLogQueries.insertGoal(Nutrition_goal(it.effectiveFrom, it.kcal, it.proteinG, it.carbsG, it.fatG))
         }
 
+        for (s in response.splits) {
+            val modifiedAt = s.modifiedAt.toEpochMicros()
+            if (!acceptRemote(EntityType.SPLIT, s.id, modifiedAt)) continue
+            db.splitQueries.upsert(Split(s.id, s.name, s.templateKey, s.routineIds, s.activatedAt?.toEpochMicros(), modifiedAt))
+        }
         response.trainingProfile?.let { p ->
             val modifiedAt = p.modifiedAt.toEpochMicros()
             if (acceptRemote(EntityType.TRAINING_PROFILE, p.id, modifiedAt)) {
@@ -486,6 +502,7 @@ class SyncEngine(
             EntityType.PHOTO -> db.progressQueries.deletePhotoById(id)
             // Never deleted on its own (the server refuses it): it goes with the account's data.
             EntityType.TRAINING_PROFILE -> Unit
+            EntityType.SPLIT -> db.splitQueries.deleteById(id)
         }
     }
 

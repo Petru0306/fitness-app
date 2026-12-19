@@ -22,7 +22,10 @@ import com.odyssey.fitnessapp.data.remote.SyncPushRequestDto
 import com.odyssey.fitnessapp.data.remote.SyncPushResponseDto
 import com.odyssey.fitnessapp.data.remote.SyncSessionDto
 import com.odyssey.fitnessapp.data.remote.SyncSetDto
+import com.odyssey.fitnessapp.data.remote.SyncSplitDto
 import com.odyssey.fitnessapp.data.remote.SyncTrainingProfileDto
+import com.odyssey.fitnessapp.data.repository.RoutineRepository
+import com.odyssey.fitnessapp.data.repository.SplitRepository
 import com.odyssey.fitnessapp.data.repository.TrainingProfileRepository
 import com.odyssey.fitnessapp.domain.TrainingFocus
 import com.odyssey.fitnessapp.data.remote.UserDto
@@ -404,6 +407,28 @@ class SyncEngineTest {
     }
 
     @Test
+    fun splitsArePushedPulledAndDeletedLikeTheOtherEntities() = runTest {
+        val (database, engine) = fixture()
+        nextPull = pullResponse().copy(splits = listOf(SyncSplitDto("sp-1", "Upper / Lower", "upper_lower", listOf("r-1", "r-2"), t0, t0)))
+        engine.sync()
+        val repo = SplitRepository(database, RoutineRepository(database), TrainingProfileRepository(database),
+            object : Clock { override fun now() = t0.plusSeconds(60) })
+        assertEquals(listOf("r-1", "r-2"), database.db.splitQueries.selectById("sp-1").executeAsOne().routine_ids)
+        assertEquals(true, repo.observeSplits().first().single().active)
+
+        repo.rename("sp-1", "Al meu")
+        onPush = { appliedAll(it) }
+        nextPull = pullResponse()
+        engine.sync()
+        assertEquals(SyncSplitDto("sp-1", "Al meu", "upper_lower", listOf("r-1", "r-2"), t0, t0.plusSeconds(60)), pushes.last().splits.single())
+        assertEquals(0, engine.pendingChanges())
+
+        nextPull = pullResponse(deletions = listOf(SyncDeletionDto("split", "sp-1", t0.plusSeconds(90))))
+        engine.sync()
+        assertEquals(emptyList(), repo.observeSplits().first())
+    }
+
+    @Test
     fun aPulledRoutineDeletionDetachesItsSessions() = runTest {
         val (database, engine) = fixture()
         database.db.routineQueries.upsert("r-1", "Push", t0.toEpochMicros())
@@ -481,6 +506,7 @@ class SyncEngineTest {
             request.measurements.map { SyncItemResultDto("measurement", it.id, "APPLIED") } +
             request.photos.map { SyncItemResultDto("photo", it.id, "APPLIED") } +
             request.trainingProfiles.map { SyncItemResultDto("training_profile", it.id, "APPLIED") } +
+            request.splits.map { SyncItemResultDto("split", it.id, "APPLIED") } +
             request.deletions.map { SyncItemResultDto(it.entityType, it.id, "APPLIED") }
     )
 

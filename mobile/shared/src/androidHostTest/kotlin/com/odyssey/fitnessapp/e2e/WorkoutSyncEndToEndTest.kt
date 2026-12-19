@@ -13,6 +13,7 @@ import com.odyssey.fitnessapp.data.repository.RecordType
 import com.odyssey.fitnessapp.data.repository.RoutineDraft
 import com.odyssey.fitnessapp.data.repository.RoutineExerciseDraft
 import com.odyssey.fitnessapp.data.repository.RoutineRepository
+import com.odyssey.fitnessapp.data.repository.SplitRepository
 import com.odyssey.fitnessapp.data.repository.TrainingProfileRepository
 import com.odyssey.fitnessapp.data.repository.WorkoutRepository
 import com.odyssey.fitnessapp.data.sync.SyncEngine
@@ -54,6 +55,7 @@ class WorkoutSyncEndToEndTest {
         val routines = RoutineRepository(database)
         val workouts = WorkoutRepository(database)
         val trainingProfiles = TrainingProfileRepository(database)
+        val splits = SplitRepository(database, routines, trainingProfiles)
         val profile = ProfileRepository(database, api)
     }
 
@@ -65,6 +67,50 @@ class WorkoutSyncEndToEndTest {
         }
         override suspend fun clear() {
             token = null
+        }
+    }
+
+    @Test
+    fun aSplitTakenOnOnePhoneIsActiveOnTheOtherAndItsDeletionReachesBoth() {
+        val url = baseUrl ?: return println("FITNESS_E2E_URL not set: skipping end-to-end test")
+        runBlocking {
+            val email = "e2e-${Uuid.random().toString().take(8)}@example.invalid"
+            val phoneA = Phone(url)
+            val phoneB = Phone(url)
+            try {
+                phoneA.auth.register(email, "e2e-password-1")
+                phoneA.sync.sync()
+                phoneA.trainingProfiles.update {
+                    TrainingProfileRules.withGym(
+                        TrainingProfile(focus = TrainingFocus.HYPERTROPHY, experience = Experience.INTERMEDIATE, daysPerWeek = 4,
+                            sessionMinutes = 60, guided = true), GymType.COMMERCIAL)
+                }
+                val plan = assertNotNull(phoneA.splits.observeRecommended().first())
+                assertEquals(0, plan.days.sumOf { it.skipped })
+                val id = phoneA.splits.adopt(plan, "E2E Split")
+                assertEquals(emptyList(), phoneA.sync.sync().rejected)
+
+                phoneB.auth.login(email, "e2e-password-1")
+                phoneB.sync.sync()
+                val onB = phoneB.splits.observeSplits().first().single()
+                assertEquals(phoneA.splits.observeSplits().first().single(), onB)
+                assertTrue(onB.active)
+                assertEquals(4, onB.days.size)
+
+                phoneB.splits.moveDay(id, onB.days[1].id, -1)
+                phoneB.sync.sync()
+                phoneA.sync.sync()
+                assertEquals(onB.days[1].id, phoneA.splits.observeSplits().first().single().days.first().id)
+
+                phoneA.splits.delete(id, withRoutines = true)
+                assertEquals(emptyList(), phoneA.sync.sync().rejected)
+                phoneB.sync.sync()
+                assertEquals(emptyList(), phoneB.splits.observeSplits().first())
+                assertEquals(emptyList(), phoneB.routines.observeRoutines().first())
+            } finally {
+                phoneA.driver.close()
+                phoneB.driver.close()
+            }
         }
     }
 

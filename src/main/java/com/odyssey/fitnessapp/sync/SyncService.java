@@ -58,6 +58,7 @@ import static com.odyssey.fitnessapp.sync.SyncEntityType.MEASUREMENT_TYPE;
 import static com.odyssey.fitnessapp.sync.SyncEntityType.PHOTO;
 import static com.odyssey.fitnessapp.sync.SyncEntityType.ROUTINE;
 import static com.odyssey.fitnessapp.sync.SyncEntityType.SESSION;
+import static com.odyssey.fitnessapp.sync.SyncEntityType.SPLIT;
 import static com.odyssey.fitnessapp.sync.SyncEntityType.TRAINING_PROFILE;
 
 /**
@@ -92,6 +93,7 @@ public class SyncService {
     private final NutritionSync nutritionSync;
     private final ProgressSync progressSync;
     private final TrainingProfileSync trainingProfileSync;
+    private final SplitSync splitSync;
 
     public SyncService(PlatformTransactionManager transactionManager,
                        Validator validator,
@@ -107,7 +109,8 @@ public class SyncService {
                        SyncTombstoneRepository tombstoneRepository,
                        NutritionSync nutritionSync,
                        ProgressSync progressSync,
-                       TrainingProfileSync trainingProfileSync) {
+                       TrainingProfileSync trainingProfileSync,
+                       SplitSync splitSync) {
         this.itemTransaction = new TransactionTemplate(transactionManager);
         // Each item commits or rolls back on its own: one bad item must not block the rest of the
         // outbox (or, if the push were all-or-nothing, block the device's sync forever).
@@ -126,6 +129,7 @@ public class SyncService {
         this.nutritionSync = nutritionSync;
         this.progressSync = progressSync;
         this.trainingProfileSync = trainingProfileSync;
+        this.splitSync = splitSync;
     }
 
     // ------------------------------------------------------------------ push
@@ -161,6 +165,9 @@ public class SyncService {
         }
         for (SyncTrainingProfile item : request.trainingProfilesOrEmpty()) {
             results.add(apply(TRAINING_PROFILE, item, () -> trainingProfileSync.upsert(user, item)));
+        }
+        for (SyncSplit item : request.splitsOrEmpty()) {
+            results.add(apply(SPLIT, item, () -> splitSync.upsert(user, item)));
         }
         for (SyncDeletion item : request.deletionsOrEmpty()) {
             SyncEntityType type = item == null ? null : SyncEntityType.fromWire(item.entityType());
@@ -336,6 +343,7 @@ public class SyncService {
             case FOOD, FOOD_ENTRY, BODY_WEIGHT -> nutritionSync.delete(user, type, dto);
             case MEASUREMENT_TYPE, MEASUREMENT, PHOTO -> progressSync.delete(user, type, dto);
             case TRAINING_PROFILE -> SyncItemResult.rejected(type, dto.id(), "The profile can only be edited");
+            case SPLIT -> splitSync.delete(user, dto);
             case SESSION -> {
                 Optional<WorkoutSession> existing = workoutSessionRepository.findById(dto.id());
                 if (existing.isEmpty()) {
@@ -454,7 +462,8 @@ public class SyncService {
                 progressSync.measurementsChangedSince(userId, changedAfter),
                 progressSync.photosChangedSince(userId, changedAfter),
                 deletions,
-                trainingProfileSync.current(userId));
+                trainingProfileSync.current(userId),
+                splitSync.changedSince(userId, changedAfter));
     }
 
     // ------------------------------------------------------------------ helpers
@@ -501,6 +510,7 @@ public class SyncService {
             case SyncMeasurement m -> m.id();
             case SyncPhoto p -> p.id();
             case SyncTrainingProfile p -> p.id();
+            case SyncSplit s -> s.id();
             case SyncDeletion d -> d.id();
             case null, default -> null;
         };

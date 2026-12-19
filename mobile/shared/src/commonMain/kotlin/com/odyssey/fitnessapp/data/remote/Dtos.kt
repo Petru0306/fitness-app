@@ -136,6 +136,17 @@ data class SyncTrainingProfileDto(
     val modifiedAt: IsoInstant,
 )
 
+/** A training plan: its routines in order; the active one is the one with the latest [activatedAt]. */
+@Serializable
+data class SyncSplitDto(
+    val id: String,
+    val name: String,
+    val templateKey: String? = null,
+    val routineIds: List<String>,
+    val activatedAt: IsoInstant? = null,
+    val modifiedAt: IsoInstant,
+)
+
 @Serializable
 data class SyncDeletionDto(val entityType: String, val id: String, val deletedAt: IsoInstant)
 
@@ -221,6 +232,7 @@ data class SyncPushRequestDto(
     val photos: List<SyncPhotoDto> = emptyList(),
     val deletions: List<SyncDeletionDto> = emptyList(),
     val trainingProfiles: List<SyncTrainingProfileDto> = emptyList(),
+    val splits: List<SyncSplitDto> = emptyList(),
 )
 
 @Serializable
@@ -262,6 +274,7 @@ data class SyncPullResponseDto(
     val deletions: List<SyncDeletionDto>,
     /** Null: never answered (or a server from before it existed). */
     val trainingProfile: SyncTrainingProfileDto? = null,
+    val splits: List<SyncSplitDto> = emptyList(),
 )
 
 /** A food offered by the server's search (an Open Food Facts product or a custom food). */

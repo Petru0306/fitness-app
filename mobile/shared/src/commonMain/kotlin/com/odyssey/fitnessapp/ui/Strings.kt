@@ -6,6 +6,7 @@ import com.odyssey.fitnessapp.domain.DayPart
 import com.odyssey.fitnessapp.domain.Experience
 import com.odyssey.fitnessapp.domain.GymType
 import com.odyssey.fitnessapp.domain.Meal
+import com.odyssey.fitnessapp.domain.PlannedExercise
 import com.odyssey.fitnessapp.domain.Recommendation
 import com.odyssey.fitnessapp.domain.Rir
 import com.odyssey.fitnessapp.domain.SetupStep
@@ -264,6 +265,89 @@ object Strings {
         RecordType.ESTIMATED_1RM -> "1RM estimat"
         RecordType.MAX_SET_VOLUME -> "Volum maxim pe serie"
     }
+
+    // Splits
+    const val splits = "Split-uri"
+    const val splitsIntro = "Un split îți împarte săptămâna pe antrenamente. Le faci pe rând, în ordine, în orice zi poți."
+    const val recommendedForYou = "Recomandat pentru tine"
+    const val mySplits = "Ale tale"
+    const val newSplit = "Split nou"
+    const val noOwnSplits = "Niciunul încă. Alege unul gata făcut sau pornește unul de la zero."
+    const val readySplits = "Gata făcute"
+    const val activeSplit = "Activ"
+    const val splitNameLabel = "Numele splitului"
+    const val manageSplit = "Modifică"
+    const val chooseSplit = "Alege un split"
+    const val chooseSplitHint = "Antrenamentele săptămânii, puse în ordine"
+    fun chooseRecommended(name: String) = "Recomandat pentru tine: $name"
+    const val changeSplit = "Schimbă splitul sau fă altul"
+    const val seeSplit = "Vezi splitul"
+    const val firstSplitText = "După răspunsurile tale, ți se potrivește un split gata făcut. Îl poți schimba oricând."
+    const val buildMyOwn = "Fac eu o rutină"
+    const val freeRoutines = "Rutine libere"
+    const val useSplit = "Folosește splitul"
+    const val splitCopyNote = "Primești o copie a ta: exercițiile, seriile și ordinea le poți schimba oricând. Rutinele tale de acum rămân."
+    const val splitDoesNotFit = "Cu echipamentul bifat în profil, splitul ăsta rămâne cu prea puține exerciții sau fără ridicările de bază."
+    const val activeSplitNote = "Splitul activ. Următorul antrenament vine din el, în ordinea de mai jos."
+    const val inactiveSplitNote = "Nu e activ. Dacă îl activezi, următorul antrenament vine din el."
+    const val emptySplitNote = "Adaugă rutinele în ordinea în care vrei să le faci."
+    const val activateSplit = "Activează splitul"
+    const val stopSplit = "Oprește splitul"
+    const val renameSplit = "Redenumește"
+    const val splitDaysTitle = "Zile"
+    const val addDay = "Adaugă o zi"
+    const val removeFromSplit = "Scoate din split"
+    const val deleteSplitTitle = "Ștergi splitul?"
+    const val deleteSplitText = "Antrenamentele făcute rămân în istoric."
+    fun deleteSplitRoutines(days: Int) = "Șterge și ${if (days == 1) "rutina lui" else "cele $days rutine ale lui"}"
+    fun splitDay(number: Int) = "Ziua $number"
+    fun splitDayOf(number: Int, total: Int) = "Ziua $number din $total"
+    fun splitDays(days: Int) = if (days == 0) "Fără zile" else plural(days, "zi", "zile")
+    fun splitSkipped(count: Int) = if (count == 1) "Un exercițiu lipsește: n-ai echipamentul pentru el."
+        else "Lipsesc $count exerciții: n-ai echipamentul pentru ele."
+    fun setsByReps(e: PlannedExercise) =
+        "${e.sets} × ${range(e.repsMin, e.repsMax)}" + if (e.heldSeconds) "\u00A0s" else ""
+
+    /** Names of the ready-made splits; also the name the user's copy gets. */
+    fun splitName(key: String) = when (key) {
+        "full_body_2" -> "Full Body A/B"
+        "full_body_3" -> "Full Body A/B/C"
+        "upper_lower" -> "Upper / Lower"
+        "upper_lower_ppl" -> "Upper / Lower + PPL"
+        "push_pull_legs" -> "Push / Pull / Legs"
+        "strength_3", "strength_4" -> "Forță"
+        "bro_split" -> "Bro Split"
+        else -> humanize(key)
+    }
+    fun splitNote(key: String) = when (key) {
+        "full_body_2" -> "Tot corpul la fiecare antrenament. Cel mai bun folos pentru două zile pe săptămână."
+        "full_body_3" -> "Tot corpul de trei ori pe săptămână, cu exerciții diferite de fiecare dată."
+        "upper_lower" -> "Sus, jos, sus, jos: fiecare mușchi de două ori pe săptămână."
+        "upper_lower_ppl" -> "Două zile grele de sus și jos, apoi împins, tras și picioare."
+        "push_pull_legs" -> "Împins, tras, picioare, de două ori. Pentru cine vine aproape zilnic."
+        "strength_3" -> "Genuflexiuni, împins, îndreptări: greutăți mari și pauze lungi."
+        "strength_4" -> "Câte o zi pentru fiecare ridicare mare: genuflexiuni, împins, îndreptări, presă deasupra capului."
+        "bro_split" -> "O grupă pe zi. Fiecare mușchi lucrează o singură dată pe săptămână, așa că de obicei crește mai încet decât la celelalte."
+        else -> ""
+    }
+    /** What the plan was fitted to; without answers, what it assumes. */
+    fun splitFitted(profile: TrainingProfile?): String {
+        val minutes = profile?.sessionMinutes
+        val level = profile?.experience
+        return if (minutes == null && level == null) "Gândit pentru cam o oră, cu echipamentul unei săli obișnuite. Completează profilul ca să-l potrivesc."
+        else "Potrivit cu profilul tău: " + listOfNotNull(minutes?.let { "$it min" }, level?.let(::experienceLevel), "echipamentul bifat")
+            .joinToString(", ") + "."
+    }
+
+    private fun experienceLevel(level: Experience) = when (level) {
+        Experience.BEGINNER -> "nivel începător"
+        Experience.INTERMEDIATE -> "nivel intermediar"
+        Experience.ADVANCED -> "nivel avansat"
+    }
+
+    // Suggestions
+    const val suggestions = "Sugestii la exerciții"
+    const val suggestionsHint = "Greutatea și repetările propuse, după ultimele antrenamente"
 
     // Workout home + routines
     const val startEmptyWorkout = "Începe un antrenament gol"
@@ -1016,6 +1100,7 @@ object Strings {
         "foam_roll" to "Rulou de spumă",
         "other" to "Altele",
     )
+    const val pullUpBar = "Bară de tracțiuni"
     private val levelNames = mapOf("beginner" to "Începător", "intermediate" to "Intermediar", "expert" to "Avansat")
     private val categoryNames = mapOf(
         "strength" to "Forță",

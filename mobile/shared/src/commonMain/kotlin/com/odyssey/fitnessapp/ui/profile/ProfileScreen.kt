@@ -5,6 +5,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -50,6 +54,7 @@ import com.odyssey.fitnessapp.data.remote.ApiException
 import com.odyssey.fitnessapp.data.repository.Profile
 import com.odyssey.fitnessapp.data.repository.ProfileRepository
 import com.odyssey.fitnessapp.data.repository.TrainingProfileRepository
+import com.odyssey.fitnessapp.data.repository.WorkoutRepository
 import com.odyssey.fitnessapp.domain.TrainingProfile
 import com.odyssey.fitnessapp.data.sync.SyncCoordinator
 import com.odyssey.fitnessapp.data.sync.SyncEngine
@@ -71,12 +76,20 @@ class ProfileViewModel(
     private val sync: SyncCoordinator,
     syncEngine: SyncEngine,
     trainingProfiles: TrainingProfileRepository,
+    private val workouts: WorkoutRepository,
 ) : ViewModel() {
     val profile: StateFlow<Profile?> = profileRepository.observe()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val training: StateFlow<TrainingProfile?> = trainingProfiles.observe()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val suggestions: StateFlow<Boolean> = workouts.observeSuggestionsEnabled()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    fun setSuggestions(enabled: Boolean) {
+        viewModelScope.launch { workouts.setSuggestionsEnabled(enabled) }
+    }
 
     val pending: StateFlow<Long> = syncEngine.observePendingChanges()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -123,6 +136,7 @@ fun ProfileScreen(
     onOpenHealthPrivacy: () -> Unit,
 ) {
     val training by viewModel.training.collectAsStateWithLifecycle()
+    val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val pending by viewModel.pending.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
@@ -176,6 +190,27 @@ fun ProfileScreen(
                     unitError?.let {
                         Spacer(Modifier.height(Space.xs))
                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Spacer(Modifier.height(Space.sm))
+                OdysseyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(suggestions, role = Role.Switch, onValueChange = viewModel::setSuggestions)
+                            .padding(Space.md),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(Strings.suggestions, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                Strings.suggestionsHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(suggestions, onCheckedChange = null)
                     }
                 }
             }

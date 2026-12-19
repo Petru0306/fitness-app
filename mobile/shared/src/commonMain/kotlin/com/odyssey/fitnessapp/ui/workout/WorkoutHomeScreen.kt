@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,10 +57,13 @@ import com.odyssey.fitnessapp.data.repository.WorkoutRepository
 import com.odyssey.fitnessapp.data.sync.SyncCoordinator
 import com.odyssey.fitnessapp.domain.Journey
 import com.odyssey.fitnessapp.domain.RoutineRotation
+import com.odyssey.fitnessapp.data.repository.Split
+import com.odyssey.fitnessapp.data.repository.SplitRepository
 import com.odyssey.fitnessapp.ui.Strings
 import com.odyssey.fitnessapp.ui.components.AppIcons
 import com.odyssey.fitnessapp.ui.components.ConfirmDialog
 import com.odyssey.fitnessapp.ui.components.EmptyState
+import com.odyssey.fitnessapp.ui.components.GhostButton
 import com.odyssey.fitnessapp.ui.components.HelmetMark
 import com.odyssey.fitnessapp.ui.components.Loading
 import com.odyssey.fitnessapp.ui.components.OdysseyCard
@@ -84,9 +88,15 @@ import kotlin.time.Instant
 data class RoutineCardData(val routine: RoutineSummary, val lastDone: Instant?)
 
 data class WorkoutHome(
+    /** The active split, if any; its [days] in order. */
+    val split: Split?,
+    val days: List<RoutineCardData>,
+    /** The routines that aren't part of any split; all of them while no split is active. */
     val routines: List<RoutineCardData>,
-    /** The routine the start card offers: the one after the last done, else the first. */
+    /** The routine the start card offers: the one after the last done, else the first (of the split, when there is one). */
     val next: RoutineCardData?,
+    /** Catalogue key of the split to propose; null while one is active, or for someone planning alone. */
+    val recommended: String?,
     val journey: Journey,
     /** Consecutive weeks with a workout: the lit stars of the constellation. */
     val weekStreak: Int,
@@ -94,6 +104,7 @@ data class WorkoutHome(
 
 class WorkoutHomeViewModel(
     private val routineRepository: RoutineRepository,
+    splits: SplitRepository,
     private val workouts: WorkoutRepository,
     private val sync: SyncCoordinator,
 ) : ViewModel() {
@@ -101,15 +112,27 @@ class WorkoutHomeViewModel(
         routineRepository.observeRoutines(),
         workouts.observeHistory(),
         workouts.observeWorkoutDays(),
-    ) { routines, history, days ->
+        splits.observeSplits(),
+        splits.observeRecommended(),
+    ) { routines, history, days, allSplits, recommended ->
         // History is newest first: the first entry per routine is its last time.
         val lastDone = mutableMapOf<String, Instant>()
         history.forEach { entry -> entry.routineId?.let { lastDone.getOrPut(it) { entry.startedAt } } }
         val cards = routines.map { RoutineCardData(it, lastDone[it.id]) }
-        val nextId = RoutineRotation.next(routines.map { it.id }, lastDone)
+        // A split without days yet can't offer anything: as if there were none.
+        val split = allSplits.firstOrNull { it.active && it.days.isNotEmpty() }
+        val inSplits = allSplits.flatMapTo(mutableSetOf()) { s -> s.days.map { it.id } }
+        // With no active split, the days of the others are routines like any other.
+        val free = if (split == null) cards else cards.filter { it.routine.id !in inSplits }
+        val splitDays = split?.days.orEmpty().map { RoutineCardData(it, lastDone[it.id]) }
+        val candidates = if (split != null) splitDays else free
+        val nextId = RoutineRotation.next(candidates.map { it.routine.id }, lastDone)
         WorkoutHome(
-            routines = cards,
-            next = cards.firstOrNull { it.routine.id == nextId },
+            split = split,
+            days = splitDays,
+            routines = free,
+            next = candidates.firstOrNull { it.routine.id == nextId },
+            recommended = recommended?.template?.key.takeIf { split == null },
             journey = Journey(history.size),
             weekStreak = TrainingCalendar(days, workouts.today()).currentWeekStreak,
         )
@@ -144,11 +167,28 @@ fun WorkoutHomeScreen(
     onOpenWorkout: () -> Unit,
     onEditRoutine: (String?) -> Unit,
     onOpenJourney: () -> Unit,
+    onOpenSplits: () -> Unit,
+    onOpenSplit: (String) -> Unit,
+    onOpenTemplate: (String) -> Unit,
 ) {
     val home by viewModel.home.collectAsStateWithLifecycle()
     val active by viewModel.active.collectAsStateWithLifecycle()
     var deleting by remember { mutableStateOf<RoutineSummary?>(null) }
     val now = remember { Clock.System.now() }
+
+    fun LazyListScope.routineCards(cards: List<RoutineCardData>, h: WorkoutHome, now: Instant, canStart: Boolean) =
+        items(cards, key = { it.routine.id }) { card ->
+            RoutineCard(
+                card = card,
+                daysAgo = card.lastDone?.let { daysAgo(it, now) },
+                canStart = canStart,
+                isNext = canStart && card.routine.id == h.next?.routine?.id,
+                onStart = { viewModel.start(card.routine.id, onOpenWorkout) },
+                onEdit = { onEditRoutine(card.routine.id) },
+                onDelete = { deleting = card.routine },
+                modifier = Modifier.animateItem(),
+            )
+        }
 
     val part = remember(now) { DayPart.of(now.toLocalDateTime(TimeZone.currentSystemDefault()).hour) }
     Box(Modifier.fillMaxSize()) {
@@ -178,13 +218,24 @@ fun WorkoutHomeScreen(
                 h.next != null -> HeroCard(
                     overline = Strings.cantoAwaits(Canto.roman(h.journey.workouts + 1)),
                     title = h.next.routine.name,
-                    subtitle = Strings.routineShape(h.next.routine.exerciseNames.size, h.next.routine.totalSets) +
-                        " · " + Strings.lastDone(h.next.lastDone?.let { daysAgo(it, now) }),
+                    subtitle = Strings.routineShape(h.next.routine.exerciseNames.size, h.next.routine.totalSets).let { shape ->
+                        if (h.split != null) "${Strings.splitDayOf(h.days.indexOf(h.next) + 1, h.days.size)} · $shape"
+                        else shape + " · " + Strings.lastDone(h.next.lastDone?.let { daysAgo(it, now) })
+                    },
                     detail = h.next.routine.exerciseNames.joinToString(" · "),
                     action = Strings.raiseAnchor,
                     onAction = { viewModel.start(h.next.routine.id, onOpenWorkout) },
                     ship = true,
                 )
+                h.recommended != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    EmptyState(
+                        title = Strings.splitName(h.recommended),
+                        text = Strings.firstSplitText,
+                        actionLabel = Strings.seeSplit,
+                        onAction = { onOpenTemplate(h.recommended) },
+                    )
+                    GhostButton(Strings.buildMyOwn, { onEditRoutine(null) })
+                }
                 else -> EmptyState(
                     title = Strings.noRoutinesTitle,
                     text = Strings.noRoutines,
@@ -209,27 +260,39 @@ fun WorkoutHomeScreen(
                 )
             }
         }
-        if (h.routines.isNotEmpty()) {
+        // The split above the free routines: its days in order, or the way to choose one.
+        if (h.split != null) {
+            item(key = "split-header") {
+                SectionHeader(
+                    h.split.name,
+                    modifier = Modifier.padding(top = Space.sm),
+                    actionLabel = Strings.manageSplit,
+                    onAction = { onOpenSplit(h.split.id) },
+                )
+            }
+            routineCards(h.days, h, now, inProgress == null)
+        }
+        item(key = "splits") {
+            SplitsCard(
+                when {
+                    h.split != null -> Strings.changeSplit
+                    h.recommended != null && h.next != null -> Strings.chooseRecommended(Strings.splitName(h.recommended))
+                    else -> Strings.chooseSplitHint
+                },
+                title = if (h.split != null) Strings.splits else Strings.chooseSplit,
+                onClick = onOpenSplits,
+            )
+        }
+        if (h.routines.isNotEmpty() || h.split != null) {
             item(key = "routines-header") {
                 SectionHeader(
-                    Strings.routines,
+                    if (h.split != null) Strings.freeRoutines else Strings.routines,
                     modifier = Modifier.padding(top = Space.sm),
                     actionLabel = Strings.newRoutine,
                     onAction = { onEditRoutine(null) },
                 )
             }
-            items(h.routines, key = { it.routine.id }) { card ->
-                RoutineCard(
-                    card = card,
-                    daysAgo = card.lastDone?.let { daysAgo(it, now) },
-                    canStart = inProgress == null,
-                    isNext = inProgress == null && card.routine.id == h.next?.routine?.id,
-                    onStart = { viewModel.start(card.routine.id, onOpenWorkout) },
-                    onEdit = { onEditRoutine(card.routine.id) },
-                    onDelete = { deleting = card.routine },
-                    modifier = Modifier.animateItem(),
-                )
-            }
+            routineCards(h.routines, h, now, inProgress == null)
         }
     }
 
@@ -402,6 +465,20 @@ private fun VoyageTile(
     }
 }
 
+/** The way to the splits: one quiet row, whatever the state of the plan. */
+@Composable
+private fun SplitsCard(text: String, title: String, onClick: () -> Unit) {
+    OdysseyCard(Modifier.fillMaxWidth(), onClick = onClick, contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable
 private fun RoutineCard(
     card: RoutineCardData,
@@ -432,12 +509,19 @@ private fun RoutineCard(
                     )
                 }
                 Text(routine.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Two short lines: on one, between the buttons, the second half was cut off.
                 Text(
-                    Strings.routineShape(routine.exerciseNames.size, routine.totalSets) + " · " + Strings.lastDone(daysAgo),
+                    Strings.routineShape(routine.exerciseNames.size, routine.totalSets),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
                 )
+                if (daysAgo != null) {
+                    Text(
+                        Strings.lastDone(daysAgo),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Box {
                 IconButton(onClick = { menu = true }) {

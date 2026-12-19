@@ -14,7 +14,12 @@ import kotlinx.serialization.Serializable
 @Serializable data class WorkoutSummaryRoute(val sessionId: String)
 @Serializable data object JourneyRoute
 @Serializable data object CalendarRoute
-@Serializable data class RoutineEditorRoute(val routineId: String? = null)
+/** [splitId]: the split a new routine is added to. */
+@Serializable data class RoutineEditorRoute(val routineId: String? = null, val splitId: String? = null)
+@Serializable data object SplitsRoute
+/** [template] is a catalogue key. */
+@Serializable data class SplitPreviewRoute(val template: String)
+@Serializable data class SplitDetailRoute(val splitId: String)
 @Serializable data object ExercisePickerRoute
 @Serializable data class SessionDetailRoute(val sessionId: String)
 @Serializable data class ExerciseDetailRoute(val exerciseId: String)

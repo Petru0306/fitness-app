@@ -166,6 +166,56 @@ class SyncIntegrationTest {
         assertThat(syncService.pull(bob.getId(), null).trainingProfile()).isNull();
     }
 
+    @Test
+    void aSplitKeepsItsOrderAndSurvivesTheDeletionOfOneOfItsRoutines() {
+        UUID splitId = UUID.randomUUID();
+        UUID upper = UUID.randomUUID();
+        UUID lower = UUID.randomUUID();
+        assertThat(pushSplit(user, split(splitId, "Upper / Lower", List.of(upper, lower), t0, t0))).isEqualTo(Status.APPLIED);
+        assertThat(pushSplit(user, split(splitId, "Older", List.of(lower), null, t0.minusMinutes(1)))).isEqualTo(Status.STALE);
+        assertThat(pushSplit(user, split(splitId, "Upper / Lower", List.of(lower, upper), t0, t0.plusMinutes(1)))).isEqualTo(Status.APPLIED);
+
+        assertThat(syncService.push(user, new SyncPushRequest(null, null, null,
+                List.of(new SyncDeletion("routine", upper, t0.plusMinutes(2))))).results().getFirst().status()).isEqualTo(Status.APPLIED);
+
+        assertThat(syncService.pull(user.getId(), null).splits()).singleElement().satisfies(s -> {
+            assertThat(s.name()).isEqualTo("Upper / Lower");
+            assertThat(s.templateKey()).isEqualTo("upper_lower");
+            assertThat(s.routineIds()).containsExactly(lower, upper);
+            assertThat(s.activatedAt()).isEqualTo(t0);
+        });
+
+        OffsetDateTime cursor = syncService.pull(user.getId(), null).cursor();
+        assertThat(syncService.push(user, new SyncPushRequest(null, null, null,
+                List.of(new SyncDeletion("split", splitId, t0.plusMinutes(3))))).results().getFirst().status()).isEqualTo(Status.APPLIED);
+        assertThat(syncService.pull(user.getId(), null).splits()).isEmpty();
+        assertThat(syncService.pull(user.getId(), cursor).deletions()).extracting(SyncDeletion::entityType).contains("split");
+    }
+
+    @Test
+    void invalidAndForeignSplitsAreRejected() {
+        UUID splitId = UUID.randomUUID();
+        UUID day = UUID.randomUUID();
+        pushSplit(user, split(splitId, "Mine", List.of(day), null, t0));
+
+        assertThat(pushSplit(newUser(), split(splitId, "Theirs", List.of(day), null, t0.plusMinutes(1)))).isEqualTo(Status.REJECTED);
+        assertThat(pushSplit(user, split(splitId, "Twice", List.of(day, day), null, t0.plusMinutes(1)))).isEqualTo(Status.REJECTED);
+        assertThat(pushSplit(user, split(splitId, " ", List.of(day), null, t0.plusMinutes(1)))).isEqualTo(Status.REJECTED);
+        assertThat(pushSplit(user, split(splitId, "Future", List.of(day), OffsetDateTime.now().plusDays(1), t0.plusMinutes(1))))
+                .isEqualTo(Status.REJECTED);
+
+        assertThat(syncService.pull(user.getId(), null).splits()).extracting(SyncSplit::name).containsExactly("Mine");
+    }
+
+    private Status pushSplit(User owner, SyncSplit split) {
+        return syncService.push(owner, new SyncPushRequest(null, null, null, null, null, null, null, null, null, null, null,
+                List.of(split))).results().getFirst().status();
+    }
+
+    private static SyncSplit split(UUID id, String name, List<UUID> routines, OffsetDateTime activatedAt, OffsetDateTime modifiedAt) {
+        return new SyncSplit(id, name, "upper_lower", routines, activatedAt, modifiedAt);
+    }
+
     private Status pushProfile(User owner, SyncTrainingProfile profile) {
         return syncService.push(owner, new SyncPushRequest(null, null, null, null, null, null, null, null, null, null,
                 List.of(profile))).results().getFirst().status();

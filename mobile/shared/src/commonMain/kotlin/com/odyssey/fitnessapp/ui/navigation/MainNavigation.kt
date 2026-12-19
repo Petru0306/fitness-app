@@ -101,6 +101,13 @@ import com.odyssey.fitnessapp.ui.profile.TrainingProfileScreen
 import com.odyssey.fitnessapp.ui.profile.TrainingProfileViewModel
 import com.odyssey.fitnessapp.ui.routine.RoutineEditorScreen
 import com.odyssey.fitnessapp.ui.routine.RoutineEditorViewModel
+import com.odyssey.fitnessapp.domain.SplitCatalog
+import com.odyssey.fitnessapp.ui.split.SplitDetailScreen
+import com.odyssey.fitnessapp.ui.split.SplitDetailViewModel
+import com.odyssey.fitnessapp.ui.split.SplitPreviewScreen
+import com.odyssey.fitnessapp.ui.split.SplitPreviewViewModel
+import com.odyssey.fitnessapp.ui.split.SplitsScreen
+import com.odyssey.fitnessapp.ui.split.SplitsViewModel
 import com.odyssey.fitnessapp.ui.workout.ActiveWorkoutScreen
 import com.odyssey.fitnessapp.ui.workout.ActiveWorkoutViewModel
 import com.odyssey.fitnessapp.ui.workout.WorkoutHomeScreen
@@ -177,10 +184,39 @@ fun MainNavigation(container: AppContainer) {
         ) {
             composable<WorkoutTab> {
                 WorkoutHomeScreen(
-                    viewModel = viewModel { WorkoutHomeViewModel(container.routines, container.workouts, container.sync) },
+                    viewModel = viewModel { WorkoutHomeViewModel(container.routines, container.splits, container.workouts, container.sync) },
                     onOpenWorkout = { navController.navigate(ActiveWorkoutRoute) { launchSingleTop = true } },
                     onEditRoutine = { navController.navigate(RoutineEditorRoute(it)) },
                     onOpenJourney = { navController.navigate(JourneyRoute) },
+                    onOpenSplits = { navController.navigate(SplitsRoute) },
+                    onOpenSplit = { navController.navigate(SplitDetailRoute(it)) },
+                    onOpenTemplate = { navController.navigate(SplitPreviewRoute(it)) },
+                )
+            }
+            composable<SplitsRoute> {
+                SplitsScreen(
+                    viewModel = viewModel { SplitsViewModel(container.splits, container.sync) },
+                    onOpenSplit = { navController.navigate(SplitDetailRoute(it)) },
+                    onOpenTemplate = { navController.navigate(SplitPreviewRoute(it)) },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<SplitPreviewRoute> { entry ->
+                val template = SplitCatalog.byKey(entry.toRoute<SplitPreviewRoute>().template) ?: return@composable
+                SplitPreviewScreen(
+                    viewModel = viewModel { SplitPreviewViewModel(template, container.splits, container.trainingProfiles, container.sync) },
+                    // It's the active split now: back to the start card, which offers its first day.
+                    onAdopted = { navController.popBackStack<WorkoutTab>(inclusive = false) },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<SplitDetailRoute> { entry ->
+                val splitId = entry.toRoute<SplitDetailRoute>().splitId
+                SplitDetailScreen(
+                    viewModel = viewModel { SplitDetailViewModel(splitId, container.splits, container.routines, container.sync) },
+                    onEditRoutine = { navController.navigate(RoutineEditorRoute(it)) },
+                    onNewRoutine = { navController.navigate(RoutineEditorRoute(splitId = splitId)) },
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable<NutritionTab> {
@@ -341,7 +377,7 @@ fun MainNavigation(container: AppContainer) {
             }
             composable<ProfileTab> {
                 ProfileScreen(
-                    viewModel = viewModel { ProfileViewModel(container.profile, container.auth, container.sync, container.syncEngine, container.trainingProfiles) },
+                    viewModel = viewModel { ProfileViewModel(container.profile, container.auth, container.sync, container.syncEngine, container.trainingProfiles, container.workouts) },
                     health = container.health,
                     onOpenTrainingProfile = { navController.navigate(TrainingProfileRoute) },
                     onOpenHealthPrivacy = { navController.navigate(HealthPrivacyRoute) },
@@ -390,7 +426,8 @@ fun MainNavigation(container: AppContainer) {
             composable<RoutineEditorRoute> { entry ->
                 val route = entry.toRoute<RoutineEditorRoute>()
                 val viewModel = viewModel {
-                    RoutineEditorViewModel(route.routineId, container.routines, container.exercises, container.sync)
+                    RoutineEditorViewModel(route.routineId, container.routines, container.exercises, container.sync,
+                        container.splits, route.splitId)
                 }
                 val picked by entry.savedStateHandle.getStateFlow<String?>(PICKED_EXERCISE_KEY, null).collectAsStateWithLifecycle()
                 LaunchedEffect(picked) {

@@ -59,7 +59,8 @@ internal fun EquipmentChoices(profile: TrainingProfile, edit: EditProfile) {
         Column(Modifier.padding(top = Space.xs)) {
             FieldCaption(Strings.equipmentCaption, Modifier.padding(bottom = Space.xxs))
             MultiChoiceChips(
-                Strings.equipmentOrder.filter { it != "other" }.map { it to Strings.equipment(it) },
+                Strings.equipmentOrder.filter { it != "other" }.map { it to Strings.equipment(it) } +
+                    (TrainingProfileRules.PULL_UP_BAR to Strings.pullUpBar),
                 profile.equipment,
             ) { key -> edit { TrainingProfileRules.toggleEquipment(it, key) } }
         }

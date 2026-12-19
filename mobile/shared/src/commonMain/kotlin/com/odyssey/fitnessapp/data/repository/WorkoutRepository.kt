@@ -135,6 +135,14 @@ class WorkoutRepository(
 
     // ------------------------------------------------------------------ reading
 
+    /** Whether a workout proposes weights and reps (on unless turned off; kept on this phone). */
+    fun observeSuggestionsEnabled(): Flow<Boolean> =
+        db.localStateQueries.selectValue(SUGGESTIONS_KEY).asFlow().mapToOneOrNull(database.io).map { it != "0" }
+
+    suspend fun setSuggestionsEnabled(enabled: Boolean) = withContext(database.io) {
+        db.localStateQueries.putValue(SUGGESTIONS_KEY, if (enabled) "1" else "0")
+    }
+
     /** The workout in progress (at most one), live. */
     fun observeActive(): Flow<Workout?> =
         db.workoutSessionQueries.selectActive().asFlow().mapToOneOrNull(database.io)
@@ -463,5 +471,6 @@ class WorkoutRepository(
         const val MAX_REPS = 1000
         const val MAX_SETS_PER_EXERCISE = 100
         const val MAX_SETS_PER_WORKOUT = 500
+        private const val SUGGESTIONS_KEY = "workout.suggestions"
     }
 }

@@ -13,7 +13,8 @@ enum class EntityType(val wire: String) {
     PHOTO("photo"),
 
     /** One per account; its id is the account's. Only ever edited, never deleted. */
-    TRAINING_PROFILE("training_profile");
+    TRAINING_PROFILE("training_profile"),
+    SPLIT("split");
 
     companion object {
         fun fromWire(value: String?): EntityType? = entries.firstOrNull { it.wire == value }

@@ -94,6 +94,11 @@ class RoutineRepository(
 
     /** Creates or replaces the routine locally and queues it for sync. Returns its id. */
     suspend fun save(draft: RoutineDraft): String = withContext(database.io) {
+        db.transactionWithResult { saveInTransaction(draft) }
+    }
+
+    /** [save], as part of a larger change; call on the database's dispatcher. */
+    internal fun saveInTransaction(draft: RoutineDraft): String {
         validate(draft)?.let { throw RoutineValidationException(it) }
         val id = draft.id ?: newId()
         val groups = RoutineRules.supersetGroups(draft.exercises.map { it.linkedToNext })
@@ -110,11 +115,14 @@ class RoutineRepository(
             }
             db.outboxQueries.enqueue(EntityType.ROUTINE.wire, id, Operation.UPSERT, null, stamp)
         }
-        id
+        return id
     }
 
     /** Past workouts keep their sets; they just no longer point at the routine (as on the server). */
-    suspend fun delete(id: String) = withContext(database.io) {
+    suspend fun delete(id: String) = withContext(database.io) { deleteInTransaction(id) }
+
+    /** [delete], as part of a larger change. Splits that had it as a day simply skip it. */
+    internal fun deleteInTransaction(id: String) {
         val now = clock.nowMicros()
         db.transaction {
             db.routineQueries.deleteExercises(id)

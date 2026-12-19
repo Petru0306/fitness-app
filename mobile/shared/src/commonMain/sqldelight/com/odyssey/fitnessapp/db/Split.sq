@@ -1,0 +1,29 @@
+import kotlin.String;
+import kotlin.collections.List;
+
+-- The user's training plans: their routines in the order they are done. routine_ids may name
+-- routines that are gone; readers skip them. The active split is the one activated last
+-- (activated_at NULL = not active). template_key: the catalogue split it was copied from.
+CREATE TABLE split (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    template_key TEXT,
+    routine_ids TEXT AS List<String> NOT NULL DEFAULT '[]',
+    activated_at INTEGER,
+    modified_at INTEGER NOT NULL
+);
+
+selectAll:
+SELECT * FROM split ORDER BY name COLLATE NOCASE, id;
+
+selectById:
+SELECT * FROM split WHERE id = ?;
+
+upsert:
+INSERT OR REPLACE INTO split VALUES ?;
+
+deleteById:
+DELETE FROM split WHERE id = ?;
+
+deleteAll:
+DELETE FROM split;

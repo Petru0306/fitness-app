@@ -61,3 +61,7 @@ DELETE FROM exercise WHERE id = ?;
 
 deleteAll:
 DELETE FROM exercise;
+
+-- Library exercises with what planning a split needs.
+selectForPlanning:
+SELECT id, name, equipment, category, primary_muscles, secondary_muscles FROM exercise WHERE custom = 0;

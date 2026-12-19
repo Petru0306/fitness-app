@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -109,10 +110,11 @@ class ActiveWorkoutViewModel(
             _contexts.value = emptyMap()
             contextsUnit = unit
         }
+        val suggest = workouts.observeSuggestionsEnabled().first()
         for (exercise in workout.exercises) {
             if (exercise.exerciseId in _contexts.value) continue
             val last = workouts.recentPerformances(exercise.exerciseId, excludeSessionId = workout.id).firstOrNull()
-            val suggestion = plan(exercise)?.let { plan ->
+            val suggestion = plan(exercise)?.takeIf { suggest }?.let { plan ->
                 val recent = workouts.recentPerformances(
                     exercise.exerciseId, excludeSessionId = workout.id, requireWorkingSet = true,
                     limit = Progression.LOOKBACK.toLong(),

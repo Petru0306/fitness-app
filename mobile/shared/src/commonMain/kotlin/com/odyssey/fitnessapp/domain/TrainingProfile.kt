@@ -37,15 +37,18 @@ object TrainingProfileRules {
     val MINUTE_CHOICES = listOf(30, 45, 60, 75, 90, 120)
     const val BODY_ONLY = "body_only"
 
+    /** Not a library key (there a pull-up is "body_only"), but without one there are no pull-ups. */
+    const val PULL_UP_BAR = "pull_up_bar"
+
     /** More than this and "priority" stops meaning anything. */
     const val MAX_PRIORITY_MUSCLES = 3
 
     /** What such a place usually has; the user corrects it. "other" is never asked about. */
     fun usualEquipment(gym: GymType): Set<String> = when (gym) {
         GymType.COMMERCIAL -> setOf("barbell", "dumbbell", "cable", "machine", BODY_ONLY, "kettlebells", "bands",
-            "ez_curl_bar", "medicine_ball", "exercise_ball", "foam_roll")
+            "ez_curl_bar", "medicine_ball", "exercise_ball", "foam_roll", PULL_UP_BAR)
         GymType.HOME -> setOf("dumbbell", "bands", BODY_ONLY)
-        GymType.CROSSFIT -> setOf("barbell", "dumbbell", "kettlebells", "medicine_ball", "bands", BODY_ONLY)
+        GymType.CROSSFIT -> setOf("barbell", "dumbbell", "kettlebells", "medicine_ball", "bands", BODY_ONLY, PULL_UP_BAR)
         GymType.BODYWEIGHT -> setOf(BODY_ONLY)
     }
 

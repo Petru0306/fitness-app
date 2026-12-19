@@ -12,7 +12,8 @@ public enum SyncEntityType {
     MEASUREMENT,
     PHOTO,
     /** One per account (id = user id); it is only ever edited, so it never has a tombstone. */
-    TRAINING_PROFILE;
+    TRAINING_PROFILE,
+    SPLIT;
 
     public String toDbValue() {
         return name().toLowerCase();

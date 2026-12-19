@@ -8,6 +8,7 @@ import com.odyssey.fitnessapp.db.Nutrition_goal
 import com.odyssey.fitnessapp.db.Routine_exercise
 import com.odyssey.fitnessapp.db.Session_exercise
 import com.odyssey.fitnessapp.db.User_profile
+import com.odyssey.fitnessapp.db.Split
 import com.odyssey.fitnessapp.db.Training_profile
 import com.odyssey.fitnessapp.db.Workout_set
 import kotlinx.coroutines.CoroutineDispatcher
@@ -50,6 +51,7 @@ class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher, photoDirecto
             repsAdapter = IntColumnAdapter,
             rirAdapter = IntColumnAdapter,
         ),
+        splitAdapter = Split.Adapter(routine_idsAdapter = StringListAdapter),
         training_profileAdapter = Training_profile.Adapter(
             days_per_weekAdapter = IntColumnAdapter,
             session_minutesAdapter = IntColumnAdapter,
@@ -84,6 +86,7 @@ class LocalDatabase(driver: SqlDriver, val io: CoroutineDispatcher, photoDirecto
             db.workoutSessionQueries.deleteAllSessionExercises()
             db.workoutSessionQueries.deleteAllSets()
             db.workoutSessionQueries.deleteAll()
+            db.splitQueries.deleteAll()
             db.routineQueries.deleteAllExercises()
             db.routineQueries.deleteAll()
             db.exerciseQueries.deleteAll()

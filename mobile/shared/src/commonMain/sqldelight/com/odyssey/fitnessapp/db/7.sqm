@@ -1,0 +1,13 @@
+-- v7 -> v8: splits (server V23).
+CREATE TABLE split (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    template_key TEXT,
+    routine_ids TEXT NOT NULL DEFAULT '[]',
+    activated_at INTEGER,
+    modified_at INTEGER NOT NULL
+);
+
+-- A v7 app skipped the splits (and a v6 one the RIR) made meanwhile on another phone, with its
+-- cursor already past them: start over with one full pull.
+DELETE FROM sync_state WHERE key = 'pull_cursor';

@@ -8,6 +8,7 @@ import com.odyssey.fitnessapp.data.repository.RoutineDraft
 import com.odyssey.fitnessapp.data.repository.RoutineExerciseDraft
 import com.odyssey.fitnessapp.data.repository.RoutineProblem
 import com.odyssey.fitnessapp.data.repository.RoutineRepository
+import com.odyssey.fitnessapp.data.repository.SplitRepository
 import com.odyssey.fitnessapp.data.sync.SyncCoordinator
 import com.odyssey.fitnessapp.domain.Recommendation
 import com.odyssey.fitnessapp.domain.TrainingGuidance
@@ -110,6 +111,9 @@ class RoutineEditorViewModel(
     private val routines: RoutineRepository,
     private val exercises: ExerciseRepository,
     private val sync: SyncCoordinator,
+    /** A new routine made from a split's page becomes its last day. */
+    private val splits: SplitRepository,
+    private val splitId: String? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(RoutineEditorState(loading = routineId != null, isNew = routineId == null))
@@ -227,7 +231,8 @@ class RoutineEditorViewModel(
         }
         _state.update { it.copy(saving = true) }
         viewModelScope.launch {
-            routines.save(draft)
+            val savedId = routines.save(draft)
+            if (routineId == null && splitId != null) splits.addDays(splitId, listOf(savedId))
             sync.requestSync()
             onSaved()
         }
